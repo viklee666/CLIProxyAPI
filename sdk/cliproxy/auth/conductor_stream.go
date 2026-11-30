@@ -301,31 +301,25 @@ func (m *Manager) wrapStreamResultWithCancel(ctx context.Context, auth *Auth, pr
 		}
 		emit := func(chunk cliproxyexecutor.StreamChunk) bool {
 			committed = committed || chunk.Committed
-			if chunk.Err != nil && !failed {
-				resultCtx := ctx
-				if ctx.Err() != nil {
-					if !retainedStreamFailureAfterCancellation(chunk.Err) {
-						return false
-					}
-					resultCtx = context.WithoutCancel(ctx)
-				}
-				failed = true
-				action, okAction := recordFailure(resultCtx, chunk.Err)
-				if ctx.Err() != nil {
-					return false
-				}
-				if okAction && !isRequestTerminatedError(chunk.Err) && !isRequestStopError(chunk.Err) && !isTOSViolationError(chunk.Err) {
-					if isRequestScopedStop(action, okAction) {
-						chunk.Err = wrapRequestStopError(chunk.Err)
-					} else {
-						chunk.Err = wrapRequestScopedContinueError(chunk.Err)
-					}
-				}
+			completedChunk, incompleteChunk := streamPayloadCompletionFlags(chunk.Payload)
+			sawCompleted = sawCompleted || completedChunk
+			sawIncomplete = sawIncomplete || incompleteChunk
+			if chunk.Err != nil && !failed && requestCancellation(ctx, chunk.Err) == nil {
+				entry := logEntryWithRequestID(ctx)
+				warnLogUpstreamFailure(ctx, entry, provider, resultModel, auth, time.Since(streamStart), chunk.Err)
+				rerr := resultErrorFromError(chunk.Err)
+				action, okAction := matchRequestScopedErrorAction(auth, chunk.Err, m.runtimeConfigSnapshot())
+				result := Result{AuthID: auth.ID, Provider: provider, Model: resultModel, RouteModel: routeModel, Success: false, Error: rerr, Options: opts}
+				result.RetryAfter = retryAfterFromError(chunk.Err)
+				result.CredentialScope = isCredentialScopedError(chunk.Err)
+				applyRequestScopedActionToResult(action, okAction, &result)
+				m.recordExecutionResult(ctx, result, auth, ephemeralResult)
 			}
 			if !forward {
 				return false
 			}
 			if chunk.Err != nil {
+				failed = true
 				if committed {
 					// Record the upstream failure before preventing outer bootstrap replay.
 					chunk.Err = wrapRequestStopError(chunk.Err)
@@ -395,42 +389,22 @@ func (m *Manager) wrapStreamResultWithCancel(ctx context.Context, auth *Auth, pr
 				return
 			}
 		}
-		for {
-			var (
-				chunk cliproxyexecutor.StreamChunk
-				open  bool
-			)
-			if ctx != nil {
-				// Prefer a chunk that is already available so an upstream error delivered
-				// together with cancellation can still record its RetryAfter cooldown.
-				select {
-				case chunk, open = <-remaining:
-				default:
-					select {
-					case <-ctx.Done():
-						if cancelAttempt != nil {
-							cancelAttempt()
-						}
-						discardRemaining()
-						return
-					case chunk, open = <-remaining:
-					}
-				}
-			} else {
-				chunk, open = <-remaining
-			}
-			if !open {
-				break
-			}
-			if !forward {
-				continue
-			}
-			if ok := emit(chunk); !ok {
-				if cancelAttempt != nil {
-					cancelAttempt()
-				}
-				discardRemaining()
+		var done <-chan struct{}
+		if ctx != nil {
+			done = ctx.Done()
+		}
+		for remaining != nil {
+			select {
+			case <-done:
+				discardStreamChunks(remaining)
 				return
+			case chunk, ok := <-remaining:
+				if !ok {
+					remaining = nil
+				} else if !emit(chunk) {
+					discardStreamChunks(remaining)
+					return
+				}
 			}
 		}
 		if forward {
@@ -443,8 +417,8 @@ func (m *Manager) wrapStreamResultWithCancel(ctx context.Context, auth *Auth, pr
 				}
 			}
 		}
-		if !failed && (ctx == nil || ctx.Err() == nil) {
-			m.recordExecutionResult(ctx, Result{AuthID: auth.ID, Provider: provider, Model: resultModel, RouteModel: routeModel, Success: true, CompletedResponse: sawCompleted && !sawIncomplete, Options: opts, AccessToken: accessToken, CredentialVersion: auth.CredentialVersion, RegistrationEpoch: auth.RegistrationEpoch, ExecutionSeq: executionSeq}, auth, ephemeralResult)
+		if !failed && requestCancellation(ctx, nil) == nil {
+			m.recordExecutionResult(ctx, Result{AuthID: auth.ID, Provider: provider, Model: resultModel, RouteModel: routeModel, Success: true, CompletedResponse: sawCompleted && !sawIncomplete, Options: opts}, auth, ephemeralResult)
 		}
 	}()
 	return &cliproxyexecutor.StreamResult{Headers: headers, Chunks: out}
@@ -852,11 +826,11 @@ func (m *Manager) executeStreamWithModelPool(ctx context.Context, executor Provi
 				warnLogUpstreamFailure(execCtx, entry, provider, execModel, auth, durationStream, errStream)
 			}
 		}
-		if !ephemeralResult {
-			if errCancel := claudeOAuthRequestCancellation(execCtx, auth, errStream); errCancel != nil {
-				abandonAttempt(streamResult)
-				return nil, errCancel
+		if errCancel := requestCancellation(ctx, errStream); errCancel != nil {
+			if streamResult != nil {
+				discardStreamChunks(streamResult.Chunks)
 			}
+			return nil, errCancel
 		}
 		streamResult, errStream = validateStreamResult(streamResult, errStream)
 		errStream = markUpstreamExecutionAttemptFromContext(attemptCtx, errStream)
@@ -1015,11 +989,9 @@ func (m *Manager) executeStreamWithModelPool(ctx context.Context, executor Provi
 				warnLogUpstreamFailure(execCtx, entry, provider, execModel, auth, time.Since(startStream), bootstrapErr)
 			}
 		}
-		if !ephemeralResult {
-			if errCancel := claudeOAuthRequestCancellation(execCtx, auth, bootstrapErr); errCancel != nil {
-				abandonAttempt(streamResult)
-				return nil, errCancel
-			}
+		if errCancel := requestCancellation(ctx, bootstrapErr); errCancel != nil {
+			discardStreamChunks(streamResult.Chunks)
+			return nil, errCancel
 		}
 		if bootstrapErr != nil {
 			abandonAttempt(streamResult)

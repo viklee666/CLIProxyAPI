@@ -48,7 +48,7 @@ func (t *adaptiveAttemptTracker) begin(m *Manager, auth *Auth) error {
 		return nil
 	}
 	t.release()
-	releaseLimit, errLimit := m.requestLimiter.acquire(auth)
+	releaseLimit, errLimit := m.AcquireRequestSlot(auth)
 	if errLimit != nil {
 		return errLimit
 	}

@@ -20,15 +20,13 @@ import (
 	"time"
 	"unsafe"
 
-	"github.com/MoeForge/moego/json"
-	"github.com/MoeForge/moego/ojson"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/logging"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/registry"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/util"
-	cliproxyexecutor "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/executor"
-	cliproxysession "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/session"
-	coreusage "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/usage"
-	sdktranslator "github.com/router-for-me/CLIProxyAPI/v8/sdk/translator"
+	"github.com/router-for-me/CLIProxyAPI/v7/internal/clienterror"
+	"github.com/router-for-me/CLIProxyAPI/v7/internal/logging"
+	"github.com/router-for-me/CLIProxyAPI/v7/internal/util"
+	cliproxyexecutor "github.com/router-for-me/CLIProxyAPI/v7/sdk/cliproxy/executor"
+	cliproxysession "github.com/router-for-me/CLIProxyAPI/v7/sdk/cliproxy/session"
+	coreusage "github.com/router-for-me/CLIProxyAPI/v7/sdk/cliproxy/usage"
+	sdktranslator "github.com/router-for-me/CLIProxyAPI/v7/sdk/translator"
 	log "github.com/sirupsen/logrus"
 )
 
@@ -45,14 +43,11 @@ func newUpstreamAttemptContext(ctx context.Context) context.Context {
 	return cliproxyexecutor.WithUpstreamAttemptTracker(ctx)
 }
 
-func claudeOAuthRequestCancellation(ctx context.Context, auth *Auth, err error) error {
-	if auth == nil || !strings.EqualFold(strings.TrimSpace(auth.Provider), "claude") || !strings.EqualFold(strings.TrimSpace(auth.ReadAttribute("auth_kind")), "oauth") {
-		return nil
-	}
+func requestCancellation(ctx context.Context, err error) error {
 	if ctx != nil && errors.Is(ctx.Err(), context.Canceled) {
 		return ctx.Err()
 	}
-	if errors.Is(err, context.Canceled) {
+	if clienterror.HTTPStatusFromError(err) == clienterror.StatusClientClosedRequest {
 		return err
 	}
 	return nil
@@ -875,8 +870,9 @@ type requestToFormatResolver interface {
 	RequestToFormat(req cliproxyexecutor.Request, opts cliproxyexecutor.Options) sdktranslator.Format
 }
 
-type credentialTerminatedError struct {
-	terminal *cliproxyexecutor.RequestTerminatedError
+func isRequestTerminatedError(err error) bool {
+	var terminated *cliproxyexecutor.RequestTerminatedError
+	return requestCancellation(nil, err) != nil || errors.As(err, &terminated) && terminated != nil
 }
 
 func (e *credentialTerminatedError) Error() string {
@@ -1299,13 +1295,14 @@ func (m *Manager) executeMixedOnce(ctx context.Context, providers []string, req 
 			return cliproxyexecutor.Response{}, errPick
 		}
 
-		entry := logEntryWithRequestID(ctx)
-		debugLogAuthSelection(entry, auth, provider, routeModel)
 		if errLimit := attempt.begin(m, auth); errLimit != nil {
 			tried[auth.ID] = struct{}{}
 			lastErr = errLimit
 			continue
 		}
+		entry := logEntryWithRequestID(ctx)
+		debugLogAuthSelection(entry, auth, provider, routeModel)
+		publishSelectedAuthMetadata(opts.Metadata, auth)
 
 		tried[auth.ID] = struct{}{}
 		execCtx := ctx
@@ -1341,14 +1338,7 @@ func (m *Manager) executeMixedOnce(ctx context.Context, providers []string, req 
 			}
 		}
 		if errPrepare != nil {
-			if preparedAuth != nil {
-				auth = preparedAuth
-			}
-			errPrepare = markUpstreamExecutionAttemptFromContext(execCtx, errPrepare)
-			if errCtx := execCtx.Err(); errCtx != nil {
-				return cliproxyexecutor.Response{}, errCtx
-			}
-			if errCancel := claudeOAuthRequestCancellation(execCtx, auth, errPrepare); errCancel != nil {
+			if errCancel := requestCancellation(execCtx, errPrepare); errCancel != nil {
 				return cliproxyexecutor.Response{}, errCancel
 			}
 			stateModel := m.selectionModelKeyForAuth(auth, routeModel)
@@ -1500,7 +1490,7 @@ func (m *Manager) executeMixedOnce(ctx context.Context, providers []string, req 
 					warnLogUpstreamFailure(execCtx, entry, provider, upstreamModel, auth, durationExec, errExec)
 				}
 			}
-			if errCancel := claudeOAuthRequestCancellation(execCtx, auth, errExec); errCancel != nil {
+			if errCancel := requestCancellation(execCtx, errExec); errCancel != nil {
 				return cliproxyexecutor.Response{}, errCancel
 			}
 			result := Result{AuthID: auth.ID, Provider: provider, Model: resultModel, RouteModel: routeModel, Success: errExec == nil, CompletedResponse: errExec == nil && !resp.Incomplete && isCompletedExecutionPayload(resp.Payload), Options: execOpts, AccessToken: authAccessTokenForRequest(execCtx, auth, execOpts.Headers), RefreshToken: authRefreshToken(auth), CredentialVersion: auth.CredentialVersion, RegistrationEpoch: auth.RegistrationEpoch, ExecutionSeq: executionSeq}
@@ -1654,13 +1644,14 @@ func (m *Manager) executeCountMixedOnce(ctx context.Context, providers []string,
 			return cliproxyexecutor.Response{}, errPick
 		}
 
-		entry := logEntryWithRequestID(ctx)
-		debugLogAuthSelection(entry, auth, provider, routeModel)
 		if errLimit := attempt.begin(m, auth); errLimit != nil {
 			tried[auth.ID] = struct{}{}
 			lastErr = errLimit
 			continue
 		}
+		entry := logEntryWithRequestID(ctx)
+		debugLogAuthSelection(entry, auth, provider, routeModel)
+		publishSelectedAuthMetadata(opts.Metadata, auth)
 
 		tried[auth.ID] = struct{}{}
 		execCtx := ctx
@@ -1684,14 +1675,7 @@ func (m *Manager) executeCountMixedOnce(ctx context.Context, providers []string,
 		}
 		preparedAuth, errPrepare := m.prepareRequestAuth(execCtx, executor, auth)
 		if errPrepare != nil {
-			if preparedAuth != nil {
-				auth = preparedAuth
-			}
-			errPrepare = markUpstreamExecutionAttemptFromContext(execCtx, errPrepare)
-			if errCtx := execCtx.Err(); errCtx != nil {
-				return cliproxyexecutor.Response{}, errCtx
-			}
-			if errCancel := claudeOAuthRequestCancellation(execCtx, auth, errPrepare); errCancel != nil {
+			if errCancel := requestCancellation(execCtx, errPrepare); errCancel != nil {
 				return cliproxyexecutor.Response{}, errCancel
 			}
 			stateModel := m.selectionModelKeyForAuth(auth, routeModel)
@@ -1844,7 +1828,7 @@ func (m *Manager) executeCountMixedOnce(ctx context.Context, providers []string,
 					warnLogUpstreamFailure(execCtx, entry, provider, upstreamModel, auth, durationExec, errExec)
 				}
 			}
-			if errCancel := claudeOAuthRequestCancellation(execCtx, auth, errExec); errCancel != nil {
+			if errCancel := requestCancellation(execCtx, errExec); errCancel != nil {
 				return cliproxyexecutor.Response{}, errCancel
 			}
 			result := Result{AuthID: auth.ID, Provider: provider, Model: resultModel, RouteModel: routeModel, Success: errExec == nil, Options: execOpts, SkipQuotaObservation: true, AccessToken: authAccessTokenForRequest(execCtx, auth, execOpts.Headers), RefreshToken: authRefreshToken(auth), CredentialVersion: auth.CredentialVersion, RegistrationEpoch: auth.RegistrationEpoch, ExecutionSeq: executionSeq}
@@ -2110,14 +2094,6 @@ func (m *Manager) executeStreamMixedOnce(ctx context.Context, providers []string
 			}
 		}
 
-		entry := logEntryWithRequestID(ctx)
-		debugLogAuthSelection(entry, auth, provider, routeModel)
-		if selection != nil {
-			if errRuntimeAuth := m.bindHomeSelectionRuntimeAuth(ctx, opts, selection); errRuntimeAuth != nil {
-				selection.End("runtime_auth_bind_failed")
-				return nil, errRuntimeAuth
-			}
-		}
 		if errLimit := attempt.begin(m, auth); errLimit != nil {
 			tried[auth.ID] = struct{}{}
 			lastErr = errLimit
@@ -2129,6 +2105,15 @@ func (m *Manager) executeStreamMixedOnce(ctx context.Context, providers []string
 			}
 			continue
 		}
+		entry := logEntryWithRequestID(ctx)
+		debugLogAuthSelection(entry, auth, provider, routeModel)
+		if selection != nil {
+			if errRuntimeAuth := m.bindHomeSelectionRuntimeAuth(ctx, opts, selection); errRuntimeAuth != nil {
+				selection.End("runtime_auth_bind_failed")
+				return nil, errRuntimeAuth
+			}
+		}
+		publishSelectedAuthMetadata(opts.Metadata, auth)
 
 		tried[auth.ID] = struct{}{}
 		execCtx := ctx
@@ -2218,10 +2203,12 @@ func (m *Manager) executeStreamMixedOnce(ctx context.Context, providers []string
 				lastHomeAuthID = auth.ID
 				homeSameAuthRetryPending = !excludeAuth
 			}
-			if selection == nil {
-				if errCancel := claudeOAuthRequestCancellation(execCtx, auth, errPrepare); errCancel != nil {
-					return nil, errCancel
+			if errCancel := requestCancellation(ctx, errPrepare); errCancel != nil {
+				if selection != nil {
+					releaseAttempt()
+					selection.End("attempt_canceled")
 				}
+				return nil, errCancel
 			}
 			stateModel := m.selectionModelKeyForAuth(auth, routeModel)
 			if stateModel == "" {
@@ -2362,6 +2349,13 @@ func (m *Manager) executeStreamMixedOnce(ctx context.Context, providers []string
 					selection.End("request_stopped")
 				}
 				return nil, errStream
+			}
+			if errCancel := requestCancellation(ctx, errStream); errCancel != nil {
+				if selection != nil {
+					releaseAttempt()
+					selection.End("attempt_canceled")
+				}
+				return nil, errCancel
 			}
 			if selection != nil {
 				excludeAuth := shouldExcludeHomeAuthAfterStreamError(execCtx, auth, errStream)
@@ -3714,10 +3708,7 @@ func warnLogUpstreamFailure(ctx context.Context, entry *log.Entry, provider, mod
 	if err == nil {
 		return
 	}
-	if ctx != nil && errors.Is(ctx.Err(), context.Canceled) {
-		return
-	}
-	if errors.Is(err, context.Canceled) {
+	if requestCancellation(ctx, err) != nil {
 		return
 	}
 	if isRequestInvalidError(err) {
@@ -3871,11 +3862,26 @@ func (m *Manager) HttpRequest(ctx context.Context, auth *Auth, req *http.Request
 
 	recoveryTried := false
 	for {
+		release, errLimit := m.AcquireRequestSlot(auth)
+		if errLimit != nil {
+			return nil, errLimit
+		}
 		attemptReq, errClone := cloneHTTPRequestForAttempt(ctx, req)
 		if errClone != nil {
+			release()
 			return nil, errClone
 		}
 		resp, errDo := exec.HttpRequest(ctx, auth, attemptReq)
+		if errDo != nil || resp == nil || resp.Body == nil || resp.Body == http.NoBody {
+			release()
+		} else {
+			if ctx.Done() != nil {
+				finish := release
+				stop := context.AfterFunc(ctx, finish)
+				release = func() { stop(); finish() }
+			}
+			resp.Body = &requestLimitBody{ReadCloser: resp.Body, release: release}
+		}
 		recoveryErr := errDo
 		// Only inspect a 401 body when this executor can actually repair request-scoped
 		// auth; otherwise the probe would consume a body the caller still owns.

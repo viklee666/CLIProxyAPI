@@ -1557,84 +1557,14 @@ func cooldownReason(statusMessage string, quota QuotaState, lastErr *Error) stri
 	return ""
 }
 
-// nextExecutionSeq stamps a new upstream dispatch with the next monotonic
-// execution sequence. The stamp travels on the execution's Result so that
-// MarkResult can order the execution against cooldowns recorded meanwhile.
-// NextExecutionSeq allocates the next monotonic execution sequence number for
-// ordering concurrent MarkResult updates against newly recorded cooldowns.
-func (m *Manager) NextExecutionSeq() uint64 {
-	return m.nextExecutionSeq()
-}
-
-func (m *Manager) nextExecutionSeq() uint64 {
-	if m == nil {
-		return 0
-	}
-	return m.executionSeq.Add(1)
-}
-
-// currentExecutionSeq returns the latest execution sequence issued so far.
-// Capturing it as the cooldown watermark when a cooldown is recorded marks
-// every execution dispatched up to that moment as predating the cooldown.
-func (m *Manager) currentExecutionSeq() uint64 {
-	if m == nil {
-		return 0
-	}
-	return m.executionSeq.Load()
-}
-
-// isStaleExecutionResult reports whether an execution result originated from a superseded
-// credential version or an earlier registration epoch than the currently active auth.
-func isStaleExecutionResult(result Result, current *Auth) bool {
-	if current == nil {
-		return false
-	}
-	staleEpoch := result.RegistrationEpoch > 0 && result.RegistrationEpoch < current.RegistrationEpoch
-	if staleEpoch {
-		return true
-	}
-	staleVersion := result.CredentialVersion < current.CredentialVersion && (result.CredentialVersion > 0 || current.CredentialVersion > 1)
-	if staleVersion && result.Error != nil &&
-		(strings.EqualFold(strings.TrimSpace(result.Provider), "antigravity") || strings.EqualFold(strings.TrimSpace(current.Provider), "antigravity")) &&
-		isAntigravityValidationRequiredError(result.Error) {
-		// An Antigravity account validation challenge applies to the account, so a
-		// plain OAuth access-token refresh (same credential, identical refresh token)
-		// must not discard the signal. Conversely, a stale-version validation result
-		// must only be accepted when both refresh tokens are non-empty and equal, so
-		// replacing refresh_token (even if access_token temporarily matches or is
-		// empty) never carries an old account's challenge onto the new credential.
-		refreshNow := authRefreshToken(current)
-		if refreshNow != "" && result.RefreshToken != "" && refreshNow == result.RefreshToken {
-			return false
-		}
-		return true
-	}
-	if result.AccessToken != "" && authMatchesTokenPartition(current, result.AccessToken) {
-		return false
-	}
-	if isTOSViolationResultError(result.Error) {
-		// A service-scoped TOS suspension applies to the account, so a plain OAuth
-		// access-token refresh (same credential, refresh token retained) must not
-		// discard the terminal signal. A genuine credential replacement under the
-		// same auth ID is a different account: an old request's TOS result must
-		// not disable the fresh credential. The access token alone cannot tell
-		// these apart, so exempt only when the refresh credential proves the same
-		// account (identical refresh token) or the result carries no account hint
-		// (internal/token-less paths where replacement cannot be detected).
-		if result.AccessToken == "" {
-			return false
-		}
-		refreshNow := authRefreshToken(current)
-		if refreshNow != "" && result.RefreshToken != "" && refreshNow == result.RefreshToken {
-			return false
-		}
-	}
-	return staleVersion
+func isCanceledResult(err *Error) bool {
+	return err != nil && (err.HTTPStatus == clienterror.StatusClientClosedRequest ||
+		(err.HTTPStatus == 0 && err.Message == context.Canceled.Error()))
 }
 
 // MarkResult records an execution result and notifies hooks.
 func (m *Manager) MarkResult(ctx context.Context, result Result) {
-	if result.AuthID == "" {
+	if result.AuthID == "" || isCanceledResult(result.Error) {
 		return
 	}
 	if ctx == nil {
@@ -3263,6 +3193,9 @@ func resultErrorFromError(err error) *Error {
 	}
 	if resultErr.HTTPStatus == 0 {
 		resultErr.HTTPStatus = statusCodeFromError(err)
+		if resultErr.HTTPStatus == 0 && errors.Is(err, context.Canceled) {
+			resultErr.HTTPStatus = clienterror.StatusClientClosedRequest
+		}
 	}
 	type tosMetadataProvider interface {
 		TOSAppealMetadata() map[string]string

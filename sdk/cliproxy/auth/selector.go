@@ -1482,7 +1482,7 @@ func sessionAffinityTransientAuthIDsFromContext(ctx context.Context) map[string]
 	return authIDs
 }
 
-func shouldRebindSessionAffinityOnError(err *Error) bool {
+func isQuotaOrAuthFailure(err *Error) bool {
 	if err == nil || shouldSkipCredentialCooldown(err) {
 		return false
 	}
@@ -1549,10 +1549,10 @@ func isStateBlockedByQuotaOrAuth(unavailable bool, quota QuotaState, nextRetryAf
 	}
 	blocked, _, _ := availabilityBlock(unavailable, quota.Exceeded, nextRetryAfter, quota.NextRecoverAt, now)
 	if !blocked {
-		return lastErr != nil && shouldRebindSessionAffinityOnError(lastErr)
+		return lastErr != nil && isQuotaOrAuthFailure(lastErr)
 	}
 	if lastErr != nil {
-		return shouldRebindSessionAffinityOnError(lastErr)
+		return isQuotaOrAuthFailure(lastErr)
 	}
 	return nextRetryAfter.IsZero() && quota.NextRecoverAt.IsZero()
 }
@@ -2354,9 +2354,7 @@ func (s *SessionAffinitySelector) OnResult(res Result) {
 		// selected credential is unhealthy, so preserve both explicit and LCP bindings.
 		return
 	}
-	if !res.Success && (s.rebindOnNever || (s.rebindOnQuotaOnly && !shouldRebindSessionAffinityOnError(res.Error))) {
-		// Under session-affinity-rebind-on: never (or quota on transient failures),
-		// keep the session bound to its original credential.
+	if !res.Success && (s.rebindOnNever || s.rebindOnQuotaOnly && !isQuotaOrAuthFailure(res.Error)) {
 		return
 	}
 

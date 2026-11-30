@@ -285,11 +285,10 @@ func (m *Manager) executeHomeOnce(ctx context.Context, providers []string, req c
 		}
 		preparedAuth, errPrepare := m.prepareHomeRequestAuth(execCtx, selection.Executor, selection)
 		if errPrepare != nil {
-			errPrepare = markUpstreamExecutionAttemptFromContext(execCtx, errPrepare)
-			if errCtx := execCtx.Err(); errCtx != nil {
+			if errCancel := requestCancellation(ctx, errPrepare); errCancel != nil {
 				releaseAttempt()
 				selection.End("attempt_canceled")
-				return cliproxyexecutor.Response{}, errCtx
+				return cliproxyexecutor.Response{}, errCancel
 			}
 			stateModel := m.selectionModelKeyForAuth(auth, routeModel)
 			if stateModel == "" {
@@ -432,10 +431,10 @@ func (m *Manager) executeHomeOnce(ctx context.Context, providers []string, req c
 			}
 			errExecute = markUpstreamExecutionAttemptFromContext(execCtx, errExecute)
 			durationHomeExec := time.Since(startHomeExec)
-			if errCtx := execCtx.Err(); errCtx != nil {
+			if errCancel := requestCancellation(ctx, errExecute); errCancel != nil {
 				releaseAttempt()
 				selection.End("attempt_canceled")
-				return cliproxyexecutor.Response{}, errCtx
+				return cliproxyexecutor.Response{}, errCancel
 			}
 			if countTokens {
 				if _, fingerprint := getEffectiveAuth(); isUnauthorizedError(errExecute) {

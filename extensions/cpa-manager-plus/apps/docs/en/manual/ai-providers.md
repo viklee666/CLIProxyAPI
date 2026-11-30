@@ -39,6 +39,8 @@ Every configured provider and auth-file credential supports a concurrent request
 
 Open a provider's editor or an auth file's field editor to change these values. Existing xAI and Meta API-key records have a dedicated limits section on AI Providers. OpenAI-compatible providers share their limits across all API keys in the same provider record. Each other provider record or auth-file credential has its own budget.
 
+Client keys, client groups, and admin requests that use the same upstream entry share its budget. A limit of 3 caps overlapping upstream requests for that entry, not incoming requests across all eligible entries. Switching client keys or using a different API route does not reset the budget.
+
 Concurrency remains occupied until a response finishes, including the full lifetime of a stream. RPM uses a rolling 60-second window. When an entry has reached its limit, CPA can select another eligible entry before sending an upstream request. If no entry can admit the request, CPA returns HTTP 429 without cooling down the credentials. Counters are local to the running CPA process and reset on restart.
 
 ## Custom Upstream Error Handling

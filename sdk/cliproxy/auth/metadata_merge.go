@@ -239,7 +239,7 @@ func mergeAuthContent(base, current, updated *Auth) *Auth {
 	// 1. Three-way merge for Metadata (excluding proxy_url which has dedicated canonical merge)
 	if updated.Metadata != nil {
 		for k, v := range updated.Metadata {
-			if strings.EqualFold(strings.TrimSpace(k), "proxy_url") {
+			if isRequestLimitMetadataKey(k) || strings.EqualFold(strings.TrimSpace(k), "proxy_url") {
 				continue
 			}
 			if updated.CodexRefreshPatch != nil && codex.IsCodexCredentialKey(strings.ToLower(strings.TrimSpace(k))) {
@@ -286,8 +286,7 @@ func mergeAuthContent(base, current, updated *Auth) *Auth {
 		// Deletions by executor: only delete if user didn't modify the field concurrently
 		if baseMeta != nil {
 			for k, baseVal := range baseMeta {
-				trimmedKey := strings.ToLower(strings.TrimSpace(k))
-				if trimmedKey == "proxy_url" || trimmedKey == "siwc" || trimmedKey == "use_siwc" {
+				if isRequestLimitMetadataKey(k) || strings.EqualFold(strings.TrimSpace(k), "proxy_url") {
 					continue
 				}
 				if _, inUpdated := updated.Metadata[k]; !inUpdated {
@@ -406,6 +405,9 @@ func mergeAuthContent(base, current, updated *Auth) *Auth {
 			baseAttrs = base.Attributes
 		}
 		for k, v := range updated.Attributes {
+			if k == AttributeRequestLimitGroup || k == AttributeVirtualSource {
+				continue
+			}
 			baseVal, hadInBase := baseAttrs[k]
 			currentVal, hadInCurrent := current.Attributes[k]
 
@@ -418,6 +420,9 @@ func mergeAuthContent(base, current, updated *Auth) *Auth {
 		}
 		if baseAttrs != nil {
 			for k, baseVal := range baseAttrs {
+				if k == AttributeRequestLimitGroup || k == AttributeVirtualSource {
+					continue
+				}
 				if _, inUpdated := updated.Attributes[k]; !inUpdated {
 					if currentVal, ok := current.Attributes[k]; ok {
 						if baseVal == currentVal {
@@ -430,4 +435,14 @@ func mergeAuthContent(base, current, updated *Auth) *Auth {
 	}
 
 	return merged
+}
+
+// A token refresh or request-auth preparation is not a configuration update.
+func isRequestLimitMetadataKey(key string) bool {
+	switch CanonicalCredentialMetadataKey(key) {
+	case "concurrency_limit", "rpm_limit":
+		return true
+	default:
+		return false
+	}
 }

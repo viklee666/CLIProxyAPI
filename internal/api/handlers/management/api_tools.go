@@ -12,12 +12,11 @@ import (
 
 	"github.com/MoeForge/moego/json"
 	"github.com/gin-gonic/gin"
-	xaiauth "github.com/router-for-me/CLIProxyAPI/v8/internal/auth/xai"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/clienterror"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/config"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/runtime/executor"
-	coreauth "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/auth"
-	"github.com/router-for-me/CLIProxyAPI/v8/sdk/proxyutil"
+	"github.com/router-for-me/CLIProxyAPI/v7/internal/clienterror"
+	"github.com/router-for-me/CLIProxyAPI/v7/internal/config"
+	"github.com/router-for-me/CLIProxyAPI/v7/internal/runtime/executor"
+	coreauth "github.com/router-for-me/CLIProxyAPI/v7/sdk/cliproxy/auth"
+	"github.com/router-for-me/CLIProxyAPI/v7/sdk/proxyutil"
 	log "github.com/sirupsen/logrus"
 )
 
@@ -236,6 +235,14 @@ func (h *Handler) APICall(c *gin.Context) {
 		}
 		resp, errDo = h.authManager.HttpRequest(requestCtx, auth, req)
 	} else {
+		if auth != nil {
+			release, errLimit := h.authManager.AcquireRequestSlot(auth)
+			if errLimit != nil {
+				c.JSON(clienterror.HTTPStatusFromErrorOr(errLimit, http.StatusBadGateway), gin.H{"error": errLimit.Error()})
+				return
+			}
+			defer release()
+		}
 		httpClient := &http.Client{
 			Timeout:   defaultAPICallTimeout,
 			Transport: h.apiCallTransport(auth, requestProxyURL),
@@ -247,6 +254,10 @@ func (h *Handler) APICall(c *gin.Context) {
 			_ = resp.Body.Close()
 		}
 		log.WithError(errDo).Debug("management APICall request failed")
+		if clienterror.HTTPStatusFromError(errDo) == http.StatusTooManyRequests {
+			c.JSON(http.StatusTooManyRequests, gin.H{"error": errDo.Error()})
+			return
+		}
 		c.JSON(http.StatusBadGateway, gin.H{"error": "request failed"})
 		return
 	}

@@ -1003,12 +1003,15 @@ func (m *Manager) availableAuthsForSelector(ctx context.Context, selector Select
 		// scheduler predicate does, including when only a lower tier has weight.
 		auths = positiveWeightAuths(auths)
 	}
-	auths = m.credentialCandidatesForSelection(ctx, auths, routeModel, priorityHealthMetadata(ctx), now, clientHeaders...)
+	auths = m.credentialCandidatesForSelection(ctx, auths, routeModel, priorityHealthMetadata(ctx), now)
+	if m.priorityHealth != nil {
+		auths, err = m.priorityHealth.filter(auths, routeModel, priorityHealthMetadata(ctx), now, sessionAffinity)
+		if err != nil {
+			return nil, nil, err
+		}
+	}
 	if sessionAffinity {
 		strictTier := m.priorityHealth != nil && pinnedAuthIDFromMetadata(priorityHealthMetadata(ctx)) == ""
-		if strictTier {
-			auths = m.priorityHealth.filterViable(auths, routeModel, priorityHealthMetadata(ctx), now)
-		}
 		tier := highestPriorityAuths(auths)
 		tried := priorityHealthTried(ctx)
 		retained, errRetained := m.availableAuthsForRouteModelForRequest(ctx, filterAuthsExcluding(auths, tried), provider, routeModel, now, true, clientHeaders...)
@@ -1026,9 +1029,6 @@ func (m *Manager) availableAuthsForSelector(ctx context.Context, selector Select
 		return priorityAuths, selectorAuths, errRetained
 	}
 
-	if m.priorityHealth != nil {
-		auths = m.priorityHealth.filter(auths, routeModel, priorityHealthMetadata(ctx), now)
-	}
 	if tried := priorityHealthTried(ctx); len(tried) > 0 {
 		auths = filterAuthsExcluding(auths, tried)
 	}
@@ -2548,18 +2548,12 @@ func (m *Manager) pickNextLegacy(ctx context.Context, provider, model string, op
 		return nil, nil, &Error{Code: "auth_not_found", Message: "no auth available"}
 	}
 	now := time.Now()
-	var (
-		available     []*Auth
-		selectorAuths []*Auth
-		errAvailable  error
-	)
-	if len(candidates) > 0 {
-		available, selectorAuths, errAvailable = m.availableAuthsForSelector(ctx, selector, candidates, provider, model, now, schedulerAcross, opts.Headers)
-		if errAvailable != nil && !canInspectUnavailableAffinity && !(hasAffinity && pluginScheduler == nil && len(selectorAuths) > 0) {
-			m.mu.RUnlock()
-			m.warnLogAuthUnavailable(ctx, []string{provider}, model, opts, tried, errAvailable)
-			return nil, nil, errAvailable
-		}
+	available, selectorAuths, errAvailable := m.availableAuthsForSelector(ctx, selector, candidates, provider, model, now)
+	_, atLimit := errAvailable.(*requestLimitError)
+	if errAvailable != nil && (atLimit || !(hasAffinity && pluginScheduler == nil && (affinitySelector.rebindOnNever || len(selectorAuths) > 0))) {
+		m.mu.RUnlock()
+		m.warnLogAuthUnavailable(ctx, []string{provider}, model, opts, tried, errAvailable)
+		return nil, nil, errAvailable
 	}
 	var accountingAuths []*Auth
 	if trackPinnedAccounting && len(candidates) > 0 && errAvailable == nil {
@@ -2851,10 +2845,7 @@ func (m *Manager) pickNext(ctx context.Context, provider, model string, opts cli
 			if !eligibility.allows(candidate) {
 				continue
 			}
-			if _, used := tried[candidate.ID]; used {
-				continue
-			}
-			if m.routeAwareSelectionRequired(candidate, model) || requestAwareCredSelectionRequired(ctx, candidate, opts.Headers) {
+			if m.routeAwareSelectionRequired(candidate, model) {
 				m.mu.RUnlock()
 				return m.pickNextLegacy(ctx, provider, model, opts, tried)
 			}
@@ -3131,18 +3122,13 @@ func (m *Manager) pickNextMixedLegacy(ctx context.Context, providers []string, m
 		return nil, nil, "", &Error{Code: "auth_not_found", Message: "no auth available"}
 	}
 	now := time.Now()
-	var (
-		available     []*Auth
-		selectorAuths []*Auth
-		errAvailable  error
-	)
-	if len(candidates) > 0 {
-		available, selectorAuths, errAvailable = m.availableAuthsForSelector(ctx, selector, candidates, "mixed", model, now, schedulerAcross, opts.Headers)
-		if errAvailable != nil && !canInspectUnavailableAffinity && !(hasAffinity && pluginScheduler == nil && len(selectorAuths) > 0) {
-			m.mu.RUnlock()
-			m.warnLogAuthUnavailable(ctx, providers, model, opts, tried, errAvailable)
-			return nil, nil, "", errAvailable
-		}
+	available, selectorAuths, errAvailable := m.availableAuthsForSelector(ctx, selector, candidates, "mixed", model, now)
+	transientAuthIDs := m.transientlyUnavailableSessionAffinityAuthIDs(ctx, selector, affinityCandidates, model, now)
+	_, atLimit := errAvailable.(*requestLimitError)
+	if errAvailable != nil && (atLimit || !(hasAffinity && pluginScheduler == nil && (affinitySelector.rebindOnNever || len(selectorAuths) > 0))) {
+		m.mu.RUnlock()
+		m.warnLogAuthUnavailable(ctx, providers, model, opts, tried, errAvailable)
+		return nil, nil, "", errAvailable
 	}
 	var accountingAuths []*Auth
 	if trackPinnedAccounting && len(candidates) > 0 && errAvailable == nil {
@@ -3304,10 +3290,7 @@ func (m *Manager) pickNextMixed(ctx context.Context, providers []string, model s
 			if !eligibility.allows(candidate) {
 				continue
 			}
-			if _, used := tried[candidate.ID]; used {
-				continue
-			}
-			if m.routeAwareSelectionRequired(candidate, model) || requestAwareCredSelectionRequired(ctx, candidate, opts.Headers) {
+			if m.routeAwareSelectionRequired(candidate, model) {
 				m.mu.RUnlock()
 				return m.pickNextMixedLegacy(ctx, providers, model, opts, tried)
 			}

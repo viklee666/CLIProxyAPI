@@ -95,6 +95,12 @@ func (h *Handler) HandleDirectWebsocket(c *gin.Context) {
 		selection.Retain()
 		defer selection.End("session_closed")
 	}
+	releaseSlot, errLimit := h.authManager.AcquireRequestSlot(selected)
+	if errLimit != nil {
+		writeSelectionError(c, errLimit)
+		return
+	}
+	defer releaseSlot()
 	logging.SetGinCPATraceID(c, selected.EnsureIndex())
 
 	upstreamURL := h.directRealtimeURL(requestedModel)

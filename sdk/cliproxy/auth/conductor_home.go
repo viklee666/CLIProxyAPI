@@ -1933,14 +1933,18 @@ func (m *Manager) tryAntigravityCreditsExecuteCandidates(ctx context.Context, re
 	defer attempt.release()
 	for _, c := range candidates {
 		attempt.release()
-		if errCtx := ctx.Err(); errCtx != nil {
-			return cliproxyexecutor.Response{}, false, errCtx
+		if ctx.Err() != nil {
+			return cliproxyexecutor.Response{}, false, ctx.Err()
 		}
 		if _, refused := refusedAuths[c.auth.ID]; refused {
 			continue
 		}
-		if maxRetryCredentials > 0 && len(attempted) >= maxRetryCredentials {
-			break
+		preparedAuth, errPrepare := m.prepareRequestAuth(creditsCtx, c.executor, c.auth)
+		if errPrepare != nil {
+			if errCancel := requestCancellation(ctx, errPrepare); errCancel != nil {
+				return cliproxyexecutor.Response{}, false, errCancel
+			}
+			continue
 		}
 		models, pooled, aliasResult, routing := m.executionModelCandidatesWithAlias(c.auth, routeModel)
 		if len(models) == 0 {
@@ -1976,69 +1980,12 @@ func (m *Manager) tryAntigravityCreditsExecuteCandidates(ctx context.Context, re
 			resultModel := m.stateModelForExecution(c.auth, routeModel, upstreamModel, pooled)
 			execReq := req
 			execReq.Model = upstreamModel
-			execOpts := creditsOpts
-			payload := execOpts.OriginalRequest
-			if len(payload) == 0 {
-				payload = execReq.Payload
-			}
-			execOpts.Metadata = ensureCanonicalSessionMetadata(execOpts.Metadata, execOpts.Headers, payload)
-			var errIntercept error
-			execReq, execOpts, errIntercept = prepareRequestAfterAuth(creditsCtx, c.executor, c.auth, c.provider, execReq, execOpts, requestedModelAliasFromOptions(execOpts, routeModel))
-			if errIntercept != nil {
-				if isCredentialTerminatedError(errIntercept) {
-					recordRequestRefusedAuth(ctx, c.auth.ID)
-					break
-				}
-				return cliproxyexecutor.Response{}, false, errIntercept
-			}
-			var activeAuth atomic.Pointer[Auth]
-			activeAuth.Store(c.auth)
-			refreshExecCtx := func(base context.Context) context.Context {
-				return m.withExecutionAuthRefresh(syncMetadataSessionToContext(base, execOpts.Metadata), executionAuthRefreshOptions{
-					onAuthUpdated: func(updated *Auth) {
-						if updated != nil {
-							activeAuth.Store(updated.Clone())
-						}
-					},
-				})
-			}
-			syncActiveAuth := func() {
-				if currentAuth := activeAuth.Load(); currentAuth != nil && currentAuth != c.auth {
-					c.auth = currentAuth
-				}
-			}
-			creditsCtx = refreshExecCtx(creditsCtx)
-			executionSeq := m.nextExecutionSeq()
-			resp, errExec := c.executor.Execute(creditsCtx, c.auth, execReq, execOpts)
-			syncActiveAuth()
-			errExec = markUpstreamExecutionAttemptFromContext(creditsCtx, errExec)
-			if errExec != nil {
-				if errCtx := creditsCtx.Err(); errCtx != nil {
-					return cliproxyexecutor.Response{}, false, errCtx
-				}
-				refreshed, okRefresh := m.tryRefreshAfterUnauthorized(newUpstreamAttemptContext(creditsCtx), c.auth, errExec, didRefreshOnUnauthorized, execOpts.Headers)
-				if errCtx := creditsCtx.Err(); errCtx != nil {
-					return cliproxyexecutor.Response{}, false, errCtx
-				}
-				if okRefresh {
-					c.auth = refreshed
-					activeAuth.Store(c.auth)
-					publishSelectedAuthMetadata(execOpts.Metadata, c.auth)
-					didRefreshOnUnauthorized = true
-					creditsCtx = refreshExecCtx(m.newUpstreamAttemptContext(creditsCtx))
-					executionSeq = m.nextExecutionSeq()
-					resp, errExec = c.executor.Execute(creditsCtx, c.auth, execReq, execOpts)
-					syncActiveAuth()
-					errExec = markUpstreamExecutionAttemptFromContext(creditsCtx, errExec)
-					if errCtx := creditsCtx.Err(); errCtx != nil {
-						return cliproxyexecutor.Response{}, false, errCtx
-					}
-				}
-			}
-			if errCancel := claudeOAuthRequestCancellation(creditsCtx, c.auth, errExec); errCancel != nil {
+			creditsCtx = syncMetadataSessionToContext(creditsCtx, creditsOpts.Metadata)
+			resp, errExec := c.executor.Execute(creditsCtx, c.auth, execReq, creditsOpts)
+			if errCancel := requestCancellation(ctx, errExec); errCancel != nil {
 				return cliproxyexecutor.Response{}, false, errCancel
 			}
-			result := Result{AuthID: c.auth.ID, Provider: c.provider, Model: resultModel, RouteModel: routeModel, Success: errExec == nil, CompletedResponse: errExec == nil && !resp.Incomplete && isCompletedExecutionPayload(resp.Payload), Options: execOpts, AccessToken: authAccessTokenForRequest(creditsCtx, c.auth, execOpts.Headers), RefreshToken: authRefreshToken(c.auth), CredentialVersion: c.auth.CredentialVersion, RegistrationEpoch: c.auth.RegistrationEpoch, ExecutionSeq: executionSeq}
+			result := Result{AuthID: c.auth.ID, Provider: c.provider, Model: resultModel, RouteModel: routeModel, Success: errExec == nil, Options: creditsOpts}
 			if errExec != nil {
 				result.Error = resultErrorFromError(errExec)
 				if ra := retryAfterFromError(errExec); ra != nil {
@@ -2097,14 +2044,18 @@ func (m *Manager) tryAntigravityCreditsExecuteStreamCandidates(ctx context.Conte
 	defer attempt.release()
 	for _, c := range candidates {
 		attempt.release()
-		if errCtx := ctx.Err(); errCtx != nil {
-			return nil, false, errCtx
+		if ctx.Err() != nil {
+			return nil, false, ctx.Err()
 		}
 		if _, refused := refusedAuths[c.auth.ID]; refused {
 			continue
 		}
-		if maxRetryCredentials > 0 && len(attempted) >= maxRetryCredentials {
-			break
+		preparedAuth, errPrepare := m.prepareRequestAuth(creditsCtx, c.executor, c.auth)
+		if errPrepare != nil {
+			if errCancel := requestCancellation(ctx, errPrepare); errCancel != nil {
+				return nil, false, errCancel
+			}
+			continue
 		}
 		models, pooled, aliasResult, routing := m.executionModelCandidatesWithAlias(c.auth, routeModel)
 		if len(models) == 0 {
@@ -2137,22 +2088,8 @@ func (m *Manager) tryAntigravityCreditsExecuteStreamCandidates(ctx context.Conte
 		creditsCtx = syncMetadataSessionToContext(creditsCtx, creditsOpts.Metadata)
 		result, errStream := m.executeStreamWithModelPool(creditsCtx, c.executor, c.auth, c.provider, req, creditsOpts, routeModel, "", models, pooled, aliasResult, routing, true, false, attempt.handoff())
 		if errStream != nil {
-			if isCredentialTerminatedError(errStream) {
-				recordRequestRefusedAuth(ctx, c.auth.ID)
-				continue
-			}
-			if errCtx := creditsCtx.Err(); errCtx != nil {
-				return nil, false, errCtx
-			}
-			if isRequestTerminatedError(errStream) || isRequestStopError(errStream) || isTOSViolationError(errStream) {
-				return nil, false, errStream
-			}
-			action, okAction := matchRequestScopedErrorAction(c.auth, errStream, m.requestScopedErrorConfig(creditsCtx))
-			if isRequestScopedStop(action, okAction) {
-				return nil, false, wrapRequestStopError(errStream)
-			}
-			if !okAction && (isRequestInvalidError(errStream) || isAntigravityValidationRequiredError(errStream) || cliproxyexecutor.IsUpstreamWebsocketTurnError(errStream)) {
-				return nil, false, errStream
+			if errCancel := requestCancellation(ctx, errStream); errCancel != nil {
+				return nil, false, errCancel
 			}
 			continue
 		}

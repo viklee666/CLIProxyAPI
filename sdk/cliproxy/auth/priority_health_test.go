@@ -140,21 +140,21 @@ func TestPriorityHealthScopeIsolationAndConcurrencyGate(t *testing.T) {
 	health.nowFunc = func() time.Time { return now }
 	high := &Auth{ID: "high", Attributes: map[string]string{"priority": "10"}, Metadata: map[string]any{"concurrency_limit": 1}}
 	low := &Auth{ID: "low", Attributes: map[string]string{"priority": "0"}}
-	if got := health.filter([]*Auth{high, low}, "model", nil, now); len(got) != 1 || got[0].ID != low.ID {
+	if got, err := health.filter([]*Auth{high, low}, "model", nil, now, false); err != nil || len(got) != 1 || got[0].ID != low.ID {
 		t.Fatalf("at-cap high tier = %#v, want low tier", got)
 	}
 	limits.states["auth:high"].active = 0
-	if got := health.filter([]*Auth{high, low}, "model", nil, now); len(got) != 1 || got[0].ID != high.ID {
+	if got, err := health.filter([]*Auth{high, low}, "model", nil, now, false); err != nil || len(got) != 1 || got[0].ID != high.ID {
 		t.Fatalf("below-cap high tier = %#v, want high tier", got)
 	}
 	high.Metadata["concurrency_limit"] = 0
 	limits.states["auth:high"].active = 1
-	if got := health.filter([]*Auth{high, low}, "model", nil, now); len(got) != 1 || got[0].ID != high.ID {
+	if got, err := health.filter([]*Auth{high, low}, "model", nil, now, false); err != nil || len(got) != 1 || got[0].ID != high.ID {
 		t.Fatalf("unlimited high tier = %#v, want high tier", got)
 	}
 	limits.states["auth:high"].active = 0
 	limits.states["auth:high"].starts = make([]time.Time, 12)
-	if got := health.filter([]*Auth{high, low}, "model", nil, now); len(got) != 1 || got[0].ID != high.ID {
+	if got, err := health.filter([]*Auth{high, low}, "model", nil, now, false); err != nil || len(got) != 1 || got[0].ID != high.ID {
 		t.Fatalf("RPM-only high tier = %#v, want high tier", got)
 	}
 

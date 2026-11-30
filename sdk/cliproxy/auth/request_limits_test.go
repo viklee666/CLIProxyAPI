@@ -4,7 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -187,6 +189,9 @@ func TestManagerStreamHoldsConcurrencyUntilCloseOrCancel(t *testing.T) {
 			if errStream != nil {
 				t.Fatal(errStream)
 			}
+			if chunk := <-stream.Chunks; len(chunk.Payload) == 0 {
+				t.Fatal("expected first payload before testing an idle upstream")
+			}
 			if _, errExecute := manager.ExecuteCount(context.Background(), []string{auth.Provider}, cliproxyexecutor.Request{Model: model}, cliproxyexecutor.Options{}); errExecute == nil {
 				t.Fatal("active stream released concurrency early")
 			}
@@ -208,11 +213,11 @@ func TestManagerStreamHoldsConcurrencyUntilCloseOrCancel(t *testing.T) {
 }
 
 func TestManagerLimitedCredentialFallsBackWithoutUpstreamAttempt(t *testing.T) {
-	manager := NewManager(nil, nil, nil)
+	manager := NewManager(nil, &FillFirstSelector{}, nil)
 	executor := &retryContractHomeExecutor{}
 	manager.RegisterExecutor(executor)
 	model := "request-limit-fallback-model"
-	for index, priority := range []string{"10", "0"} {
+	for index, priority := range []string{"10", "10", "0"} {
 		auth := &Auth{ID: fmt.Sprintf("limited-fallback-%d", index), Provider: executor.Identifier(), Status: StatusActive, Attributes: map[string]string{"priority": priority}, Metadata: map[string]any{"rpm_limit": 1}}
 		if _, errRegister := manager.Register(context.Background(), auth); errRegister != nil {
 			t.Fatal(errRegister)
@@ -224,6 +229,10 @@ func TestManagerLimitedCredentialFallsBackWithoutUpstreamAttempt(t *testing.T) {
 		if _, errExecute := manager.Execute(context.Background(), []string{executor.Identifier()}, cliproxyexecutor.Request{Model: model}, cliproxyexecutor.Options{}); errExecute != nil {
 			t.Fatal(errExecute)
 		}
+	}
+	var limited *requestLimitError
+	if _, err := manager.Execute(context.Background(), []string{executor.Identifier()}, cliproxyexecutor.Request{Model: model}, cliproxyexecutor.Options{}); !errors.As(err, &limited) {
+		t.Fatalf("RPM exhaustion of both peers used a lower tier: %v", err)
 	}
 	calls := executor.Calls()
 	if len(calls) != 2 || calls[0] != "limited-fallback-0" || calls[1] != "limited-fallback-1" {
@@ -240,5 +249,76 @@ func TestValidateAuthRequestLimits(t *testing.T) {
 	}
 	if (&Auth{Metadata: map[string]any{"concurrency-limit": 2, "rpm-limit": 10}}).RequestLimits() != (internalconfig.RequestLimits{ConcurrencyLimit: 2, RPMLimit: 10}) {
 		t.Fatal("legacy limit keys not recognized")
+	}
+}
+
+type rawLimitExecutor struct {
+	retryContractHomeExecutor
+	rawCalls int
+}
+
+func (e *rawLimitExecutor) HttpRequest(context.Context, *Auth, *http.Request) (*http.Response, error) {
+	e.rawCalls++
+	return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader("raw response"))}, nil
+}
+
+func TestRequestLimitRawHTTPUsesCurrentPolicyAndHoldsBody(t *testing.T) {
+	ctx := context.Background()
+	m := NewManager(nil, nil, nil)
+	e := &rawLimitExecutor{}
+	m.RegisterExecutor(e)
+	selected, err := m.Register(ctx, &Auth{ID: t.Name(), Provider: e.Identifier(), Status: StatusActive})
+	if err != nil {
+		t.Fatal(err)
+	}
+	updated := selected.Clone()
+	updated.Metadata = map[string]any{"concurrency_limit": 1, "rpm_limit": 2}
+	if _, err := m.Update(ctx, updated); err != nil {
+		t.Fatal(err)
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "https://example.invalid/", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	first, err := m.HttpRequest(ctx, selected, req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer first.Body.Close()
+	var limit *requestLimitError
+	if _, err := m.HttpRequest(ctx, selected, req); !errors.As(err, &limit) || limit.limit != "concurrency" {
+		t.Fatalf("second raw request: got %v, want local concurrency rejection", err)
+	}
+	if _, err := io.ReadAll(first.Body); err != nil {
+		t.Fatal(err)
+	}
+	second, err := m.HttpRequest(ctx, selected, req)
+	if err != nil {
+		t.Fatalf("after body EOF: %v", err)
+	}
+	if err := second.Body.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := m.AcquireRequestSlot(selected); !errors.As(err, &limit) || limit.limit != "RPM" {
+		t.Fatalf("after two admitted HTTP requests: got %v, want local RPM rejection", err)
+	}
+	if e.rawCalls != 2 {
+		t.Fatalf("upstream raw requests = %d, want 2", e.rawCalls)
+	}
+}
+
+func TestRequestLimitsSurviveExecutorAuthUpdates(t *testing.T) {
+	base := &Auth{ID: "old", Metadata: map[string]any{"concurrency_limit": 3, "rpm_limit": 15}, Attributes: map[string]string{AttributeRequestLimitGroup: "provider-pool"}}
+	updated := base.Clone()
+	updated.Metadata = map[string]any{"access_token": "new", "rpm_limit": 0}
+	updated.Attributes = map[string]string{}
+	for _, merge := range []func(*Auth, *Auth, *Auth) *Auth{MergePreparedAuth, MergeRefreshedAuth} {
+		merged := merge(base, base, updated)
+		if merged.RequestLimits() != base.RequestLimits() || requestLimitKey(merged) != requestLimitKey(base) {
+			t.Fatalf("executor changed policy: limits=%+v key=%q", merged.RequestLimits(), requestLimitKey(merged))
+		}
+		if merged.ReadMetadataString("access_token") != "new" {
+			t.Fatal("operator limits prevented the token update")
+		}
 	}
 }
