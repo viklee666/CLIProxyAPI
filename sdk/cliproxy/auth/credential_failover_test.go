@@ -282,6 +282,91 @@ func TestCredentialFailoverSkipsPreviouslyCoolingFile(t *testing.T) {
 	}
 }
 
+func TestCredentialFailoverTriedPrefixedModelKeepsTier(t *testing.T) {
+	manager, _, auths := newCredentialSweepManager(t, &RoundRobinSelector{}, 2)
+	const route = "team/credential-sweep-model"
+	auths[0].Prefix = "team"
+	registry.GetGlobalRegistry().RegisterClient(auths[1].ID, "codex", []*registry.ModelInfo{{ID: route}})
+	ctx := context.Background()
+	for _, auth := range auths {
+		if _, err := manager.Update(ctx, auth); err != nil {
+			t.Fatal(err)
+		}
+	}
+	opts := cliproxyexecutor.Options{}
+	selected, _, _, err := manager.pickNextMixed(ctx, []string{"codex"}, route, opts, nil)
+	if err != nil || selected == nil || selected.ID != auths[0].ID {
+		t.Fatalf("initial selection=%v err=%v, want the preferred prefixed credential", selected, err)
+	}
+	tried := map[string]struct{}{selected.ID: {}}
+	ctx = withCredentialFailover(ctx, selected, opts, customStatusError{code: 502, msg: "bad gateway"})
+	if got, _, _, err := manager.pickNextMixed(ctx, []string{"codex"}, route, opts, tried); got != nil || err == nil {
+		t.Fatalf("mixed retry selected=%v err=%v, want no lower tier", got, err)
+	}
+	if got, _, err := manager.pickNext(ctx, "codex", route, opts, tried); got != nil || err == nil {
+		t.Fatalf("single retry selected=%v err=%v, want no lower tier", got, err)
+	}
+}
+
+func TestCredentialFailoverTransientStaysInTier(t *testing.T) {
+	for _, group := range []bool{false, true} {
+		for _, mode := range []string{"execute", "count", "stream", "bootstrap"} {
+			t.Run(fmt.Sprintf("group=%t/%s", group, mode), func(t *testing.T) {
+				manager, exec, auths := newCredentialSweepManager(t, &RoundRobinSelector{}, 3)
+				opts := cliproxyexecutor.Options{}
+				if group {
+					manager.SetCredentialGroupResolver(testCredentialGroupResolver{memberships: map[string]map[int64]int{
+						auths[0].Index: {1: 10}, auths[1].Index: {1: 10}, auths[2].Index: {1: 1},
+					}})
+					opts = clientGroupOptions("1", false)
+				} else {
+					auths[1].Attributes["priority"] = auths[0].Attributes["priority"]
+					if _, err := manager.Update(context.Background(), auths[1]); err != nil {
+						t.Fatal(err)
+					}
+				}
+				exec.bootstrap = mode == "bootstrap"
+				delay := time.Minute
+				exec.fail = func(_ context.Context, auth *Auth) error {
+					if auth.ID == auths[2].ID {
+						t.Fatalf("one transient error per peer unlocked lower tier: %v", exec.attempts)
+					}
+					return customStatusError{code: 502, msg: "bad gateway", retryAfter: &delay}
+				}
+				err := runCredentialSweep(t, mode, manager, context.Background(), opts)
+				if statusCodeFromError(err) != 502 || len(exec.attempts) != 2 || exec.attempts[0] == exec.attempts[1] {
+					t.Fatalf("attempts=%v err=%v; want both preferred peers once and the upstream error", exec.attempts, err)
+				}
+				if err = runCredentialSweep(t, mode, manager, context.Background(), opts); err == nil || len(exec.attempts) != 2 {
+					t.Fatalf("new request while both peers cool: attempts=%v err=%v", exec.attempts, err)
+				}
+			})
+		}
+	}
+}
+
+func TestCredentialFailoverTransientDemotesAtHealthThreshold(t *testing.T) {
+	manager, exec, auths := newCredentialSweepManager(t, &FillFirstSelector{}, 2)
+	auths[0].Metadata = map[string]any{"disable_cooling": true}
+	if _, err := manager.Update(context.Background(), auths[0]); err != nil {
+		t.Fatal(err)
+	}
+	exec.fail = func(_ context.Context, auth *Auth) error {
+		if auth.ID == auths[0].ID {
+			return customStatusError{code: 503, msg: "service unavailable"}
+		}
+		return nil
+	}
+	for i := 1; i < priorityHealthFailureStreak; i++ {
+		if err := runCredentialSweep(t, "execute", manager, context.Background(), cliproxyexecutor.Options{}); statusCodeFromError(err) != 503 || len(exec.attempts) != i {
+			t.Fatalf("failure %d: attempts=%v err=%v", i, exec.attempts, err)
+		}
+	}
+	if err := runCredentialSweep(t, "execute", manager, context.Background(), cliproxyexecutor.Options{}); err != nil || len(exec.attempts) != priorityHealthFailureStreak+1 || exec.attempts[priorityHealthFailureStreak] != auths[1].ID {
+		t.Fatalf("threshold crossing: attempts=%v err=%v", exec.attempts, err)
+	}
+}
+
 func TestCredentialFailoverKeepsAdmissionAndTenantBoundaries(t *testing.T) {
 	for _, fast := range []bool{false, true} {
 		for _, boundary := range []string{"RPM", "concurrency", "tenant", "zero-weight"} {

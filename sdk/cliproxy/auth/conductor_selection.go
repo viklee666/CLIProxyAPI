@@ -596,11 +596,14 @@ func (m *Manager) availableAuthsForSelector(ctx context.Context, selector Select
 		auths = positiveWeightAuths(auths)
 	}
 	auths = m.credentialCandidatesForSelection(ctx, auths, routeModel, priorityHealthMetadata(ctx), now)
+	if m.priorityHealth != nil {
+		auths, err = m.priorityHealth.filter(auths, routeModel, priorityHealthMetadata(ctx), now, sessionAffinity)
+		if err != nil {
+			return nil, nil, err
+		}
+	}
 	if sessionAffinity {
 		strictTier := m.priorityHealth != nil && pinnedAuthIDFromMetadata(priorityHealthMetadata(ctx)) == ""
-		if strictTier {
-			auths = m.priorityHealth.filterViable(auths, routeModel, priorityHealthMetadata(ctx), now)
-		}
 		tier := highestPriorityAuths(auths)
 		tried := priorityHealthTried(ctx)
 		retained, errRetained := m.availableAuthsForRouteModelWithPriorityMode(filterAuthsExcluding(auths, tried), provider, routeModel, now, true)
@@ -615,9 +618,6 @@ func (m *Manager) availableAuthsForSelector(ctx context.Context, selector Select
 		return priorityAuths, selectorAuths, errRetained
 	}
 
-	if m.priorityHealth != nil {
-		auths = m.priorityHealth.filter(auths, routeModel, priorityHealthMetadata(ctx), now)
-	}
 	if tried := priorityHealthTried(ctx); len(tried) > 0 {
 		auths = filterAuthsExcluding(auths, tried)
 	}
@@ -1725,7 +1725,8 @@ func (m *Manager) pickNextLegacy(ctx context.Context, provider, model string, op
 	}
 	now := time.Now()
 	available, selectorAuths, errAvailable := m.availableAuthsForSelector(ctx, selector, candidates, provider, model, now)
-	if errAvailable != nil && !(hasAffinity && pluginScheduler == nil && (affinitySelector.rebindOnNever || len(selectorAuths) > 0)) {
+	_, atLimit := errAvailable.(*requestLimitError)
+	if errAvailable != nil && (atLimit || !(hasAffinity && pluginScheduler == nil && (affinitySelector.rebindOnNever || len(selectorAuths) > 0))) {
 		m.mu.RUnlock()
 		m.warnLogAuthUnavailable(ctx, []string{provider}, model, opts, tried, errAvailable)
 		return nil, nil, errAvailable
@@ -1958,9 +1959,6 @@ func (m *Manager) pickNext(ctx context.Context, provider, model string, opts cli
 			if !eligibility.allows(candidate) {
 				continue
 			}
-			if _, used := tried[candidate.ID]; used {
-				continue
-			}
 			if m.routeAwareSelectionRequired(candidate, model) {
 				m.mu.RUnlock()
 				return m.pickNextLegacy(ctx, provider, model, opts, tried)
@@ -2132,7 +2130,8 @@ func (m *Manager) pickNextMixedLegacy(ctx context.Context, providers []string, m
 	now := time.Now()
 	available, selectorAuths, errAvailable := m.availableAuthsForSelector(ctx, selector, candidates, "mixed", model, now)
 	transientAuthIDs := m.transientlyUnavailableSessionAffinityAuthIDs(ctx, selector, affinityCandidates, model, now)
-	if errAvailable != nil && !(hasAffinity && pluginScheduler == nil && (affinitySelector.rebindOnNever || len(selectorAuths) > 0)) {
+	_, atLimit := errAvailable.(*requestLimitError)
+	if errAvailable != nil && (atLimit || !(hasAffinity && pluginScheduler == nil && (affinitySelector.rebindOnNever || len(selectorAuths) > 0))) {
 		m.mu.RUnlock()
 		m.warnLogAuthUnavailable(ctx, providers, model, opts, tried, errAvailable)
 		return nil, nil, "", errAvailable
@@ -2228,9 +2227,6 @@ func (m *Manager) pickNextMixed(ctx context.Context, providers []string, model s
 				continue
 			}
 			if !eligibility.allows(candidate) {
-				continue
-			}
-			if _, used := tried[candidate.ID]; used {
 				continue
 			}
 			if m.routeAwareSelectionRequired(candidate, model) {

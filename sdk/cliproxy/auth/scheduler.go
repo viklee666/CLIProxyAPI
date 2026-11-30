@@ -300,37 +300,39 @@ func (s *authScheduler) resetAuthGenerationLocked(authID string) {
 	}
 }
 
-func (s *authScheduler) highestReadyPriorityForRequestLocked(ctx context.Context, shard *modelScheduler, model string, opts cliproxyexecutor.Options, pinnedAuthID string, basePredicate, selectionPredicate func(*scheduledAuth) bool) (int, bool) {
+func (s *authScheduler) highestReadyPriorityForRequestLocked(ctx context.Context, shard *modelScheduler, model string, opts cliproxyexecutor.Options, pinnedAuthID string, basePredicate, selectionPredicate func(*scheduledAuth) bool) (best int, found, limited bool) {
 	if shard == nil {
-		return 0, false
+		return 0, false, false
 	}
 	shard.promoteExpiredLocked(time.Now())
 	if s.priorityHealth == nil || pinnedAuthID != "" {
-		return shard.highestReadyPriorityLocked(selectionPredicate)
+		best, found = shard.highestReadyPriorityLocked(selectionPredicate)
+		return best, found, false
 	}
 	now := s.priorityHealth.now()
 	scope := priorityHealthScope(opts.Metadata)
 	model = canonicalModelKey(model)
-	best, found := 0, false
-	failed := credentialFailoverFailures(ctx)
-	// Configured providers retain strict health gating. Stored credentials in
-	// cooldown, or already attempted during a failover sweep, cannot anchor a tier.
+	exhausted := credentialFailoverExhausted(ctx)
 	for _, entry := range shard.entries {
 		if entry == nil || entry.meta == nil || !basePredicate(entry) || isAuthDisabled(entry.auth) ||
-			s.priorityHealth.unhealthyInScope(entry.auth, model, scope, now) || s.priorityHealth.concurrencyAtLimit(entry.auth) {
+			s.priorityHealth.unhealthyInScope(entry.auth, model, scope, now) {
 			continue
 		}
 		if isStoredCredential(entry.auth) {
-			_, failedCredential := failed[entry.auth.ID]
-			if entry.state != scheduledStateReady || failedCredential {
+			_, exhaustedHere := exhausted[entry.auth.ID]
+			if exhaustedHere || entry.state != scheduledStateReady && credentialBlockUnlocksTier(entry.auth, shard.modelKey, now) {
 				continue
 			}
+		}
+		if s.priorityHealth.concurrencyAtLimit(entry.auth) {
+			limited = limited || entry.state == scheduledStateReady && selectionPredicate(entry)
+			continue
 		}
 		if !found || entry.meta.priority > best {
 			best, found = entry.meta.priority, true
 		}
 	}
-	return best, found
+	return best, found, limited
 }
 
 // pickSingle returns the next auth for a single provider/model request using scheduler state.
@@ -363,7 +365,7 @@ func (s *authScheduler) pickSingleWithStrategy(ctx context.Context, provider, mo
 	}
 	basePredicate := scheduledAuthPredicate(eligibility, nil, pinnedAuthID, strategy == schedulerStrategyWeightedRoundRobin)
 	predicate := scheduledAuthPredicate(eligibility, tried, pinnedAuthID, strategy == schedulerStrategyWeightedRoundRobin)
-	priority, ready := s.highestReadyPriorityForRequestLocked(ctx, shard, model, opts, pinnedAuthID, basePredicate, predicate)
+	priority, ready, limited := s.highestReadyPriorityForRequestLocked(ctx, shard, model, opts, pinnedAuthID, basePredicate, predicate)
 	if ready {
 		pickPredicate := predicate
 		if s.priorityHealth != nil && pinnedAuthID == "" {
@@ -375,6 +377,9 @@ func (s *authScheduler) pickSingleWithStrategy(ctx context.Context, provider, mo
 		if picked := shard.pickReadyAtPriorityLocked(preferWebsocket, priority, strategy, pickPredicate); picked != nil {
 			return picked, nil
 		}
+	}
+	if !ready && limited {
+		return nil, concurrencyLimitError()
 	}
 	return nil, shard.unavailableErrorLocked(provider, model, predicate)
 }
@@ -445,6 +450,7 @@ func (s *authScheduler) pickMixedWithStrategy(ctx context.Context, providers []s
 	candidateShards := make([]*modelScheduler, len(normalized))
 	bestPriority := 0
 	hasCandidate := false
+	limited := false
 	now := time.Now()
 	for providerIndex, providerKey := range normalized {
 		providerState := s.providers[providerKey]
@@ -456,7 +462,8 @@ func (s *authScheduler) pickMixedWithStrategy(ctx context.Context, providers []s
 		if shard == nil {
 			continue
 		}
-		priorityReady, okPriority := s.highestReadyPriorityForRequestLocked(ctx, shard, model, opts, pinnedAuthID, basePredicate, predicate)
+		priorityReady, okPriority, atLimit := s.highestReadyPriorityForRequestLocked(ctx, shard, model, opts, pinnedAuthID, basePredicate, predicate)
+		limited = limited || atLimit
 		if !okPriority {
 			continue
 		}
@@ -466,6 +473,9 @@ func (s *authScheduler) pickMixedWithStrategy(ctx context.Context, providers []s
 		}
 	}
 	if !hasCandidate {
+		if limited {
+			return nil, "", concurrencyLimitError()
+		}
 		return nil, "", s.mixedUnavailableErrorLocked(normalized, model, predicate)
 	}
 

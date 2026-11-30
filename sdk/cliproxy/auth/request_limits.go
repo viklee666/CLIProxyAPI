@@ -3,6 +3,7 @@ package auth
 import (
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"path/filepath"
 	"strconv"
@@ -102,14 +103,60 @@ func ParseRequestLimit(value any) (int, error) {
 	return limit, nil
 }
 
+// AcquireRequestSlot admits a credential-backed upstream request. The caller must
+// release the slot after the response body or upgraded connection is finished.
+func (m *Manager) AcquireRequestSlot(auth *Auth) (func(), error) {
+	if auth == nil || m == nil {
+		return nil, &Error{Code: "auth_not_found", Message: "no auth available"}
+	}
+	// Selection and session reuse return snapshots. A concurrent operator update
+	// must take effect at admission, including on a previously selected key.
+	if auth.RegistrationEpoch != 0 {
+		m.mu.RLock()
+		defer m.mu.RUnlock()
+		if current := m.auths[auth.ID]; current != nil {
+			auth = current
+		}
+	}
+	return m.requestLimiter.acquire(auth)
+}
+
+// Non-model HTTP callers own the response body after the executor returns.
+type requestLimitBody struct {
+	io.ReadCloser
+	release func()
+}
+
+func (b *requestLimitBody) Read(p []byte) (int, error) {
+	n, err := b.ReadCloser.Read(p)
+	if err == io.EOF {
+		b.release()
+	}
+	return n, err
+}
+
+func (b *requestLimitBody) Close() error {
+	defer b.release()
+	return b.ReadCloser.Close()
+}
+
+func requestLimitKey(auth *Auth) string {
+	if group := auth.ReadAttribute(AttributeRequestLimitGroup); group != "" {
+		return "provider:" + group
+	}
+	if source := auth.ReadAttribute(AttributeVirtualSource); source != "" {
+		return "file:" + filepath.Clean(source)
+	}
+	return "auth:" + auth.ID
+}
+
+func concurrencyLimitError() *requestLimitError {
+	return &requestLimitError{limit: "concurrency", retryAfter: time.Second}
+}
+
 func (limiter *requestLimiter) acquire(auth *Auth) (func(), error) {
 	limits := auth.RequestLimits()
-	key := "auth:" + auth.ID
-	if group := auth.Attributes[AttributeRequestLimitGroup]; group != "" {
-		key = "provider:" + group
-	} else if source := auth.Attributes[AttributeVirtualSource]; source != "" {
-		key = "file:" + filepath.Clean(source)
-	}
+	key := requestLimitKey(auth)
 	limiter.mu.Lock()
 	now := time.Now()
 	if limiter.nowFunc != nil {
@@ -137,12 +184,12 @@ func (limiter *requestLimiter) acquire(auth *Auth) (func(), error) {
 		first++
 	}
 	if first > 0 {
-		state.starts = append([]time.Time(nil), state.starts[first:]...)
+		state.starts = state.starts[first:]
 	}
 	state.lastUsed = now
 	if limits.ConcurrencyLimit > 0 && state.active >= limits.ConcurrencyLimit {
 		limiter.mu.Unlock()
-		return nil, &requestLimitError{limit: "concurrency", retryAfter: time.Second}
+		return nil, concurrencyLimitError()
 	}
 	if limits.RPMLimit > 0 && len(state.starts) >= limits.RPMLimit {
 		retryAfter := state.starts[len(state.starts)-limits.RPMLimit].Add(time.Minute).Sub(now)

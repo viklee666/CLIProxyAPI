@@ -3,11 +3,13 @@ package auth
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"sync/atomic"
 	"testing"
 
 	"github.com/google/uuid"
+	"github.com/router-for-me/CLIProxyAPI/v7/internal/clienterror"
 	"github.com/router-for-me/CLIProxyAPI/v7/internal/registry"
 	cliproxyexecutor "github.com/router-for-me/CLIProxyAPI/v7/sdk/cliproxy/executor"
 )
@@ -114,6 +116,9 @@ func requireClaudeCancellationNeutral(t *testing.T, manager *Manager, authID, mo
 	auth, ok := manager.GetByID(authID)
 	if !ok || auth == nil {
 		t.Fatalf("GetByID(%q) did not return auth", authID)
+	}
+	if auth.Failed != 0 || auth.Success != 0 {
+		t.Fatalf("cancellation counted: failed=%d success=%d", auth.Failed, auth.Success)
 	}
 	if auth.Unavailable || !auth.NextRetryAfter.IsZero() {
 		t.Fatalf("auth was cooled: unavailable=%t next=%v", auth.Unavailable, auth.NextRetryAfter)
@@ -270,12 +275,8 @@ func TestManagerClaudeStreamTailCancellationIsAvailabilityNeutral(t *testing.T) 
 	for range stream.Chunks {
 	}
 
-	results := hook.Results()
-	if len(results) != 1 || results[0].Success || results[0].Error == nil {
-		t.Fatalf("results = %#v, want one failed cancellation result", results)
-	}
-	if results[0].Error.Code != requestScopedErrorCode || results[0].Error.StatusCode() != 0 {
-		t.Fatalf("cancellation result = %#v, want request-scoped status 0", results[0].Error)
+	if results := hook.Results(); len(results) != 0 {
+		t.Fatalf("cancellation reported as a credential outcome: %#v", results)
 	}
 	requireClaudeCancellationNeutral(t, manager, auth.ID, model)
 }
@@ -302,16 +303,26 @@ func TestManagerClaudeUpstreamFailureStillCoolsCredential(t *testing.T) {
 	}
 }
 
-func TestClaudeRequestCancellationDoesNotChangeOtherProviders(t *testing.T) {
-	ctx, cancel := context.WithCancel(context.Background())
-	cancel()
-	tests := []*Auth{
-		{Provider: "codex", Attributes: map[string]string{"auth_kind": "oauth"}},
-		{Provider: "claude", Attributes: map[string]string{"auth_kind": "api_key"}},
-	}
-	for _, auth := range tests {
-		if errCancel := claudeOAuthRequestCancellation(ctx, auth, context.Canceled); errCancel != nil {
-			t.Fatalf("auth %#v was classified as Claude OAuth cancellation: %v", auth.Attributes, errCancel)
+func TestClientCancellationStopsCredentialRouting(t *testing.T) {
+	for _, mode := range []string{"execute", "count", "stream", "bootstrap", "committed"} {
+		for name, cancelErr := range map[string]error{
+			"status":  &Error{HTTPStatus: clienterror.StatusClientClosedRequest, Message: "client disconnected"},
+			"wrapped": fmt.Errorf("read response: %w", context.Canceled),
+		} {
+			t.Run(mode+"/"+name, func(t *testing.T) {
+				m, exec, auths := newCredentialSweepManager(t, &FillFirstSelector{}, 2)
+				m.SetRetryConfig(3, 0, 0)
+				exec.bootstrap = mode == "bootstrap"
+				exec.committed = mode == "committed"
+				exec.fail = func(context.Context, *Auth) error { return cancelErr }
+				err := runCredentialSweep(t, mode, m, context.Background(), cliproxyexecutor.Options{})
+				if !errors.Is(err, cancelErr) || len(exec.attempts) != 1 || exec.attempts[0] != auths[0].ID {
+					t.Fatalf("error = %v, attempts = %v; want original cancellation on first credential", err, exec.attempts)
+				}
+				for _, auth := range auths {
+					requireClaudeCancellationNeutral(t, m, auth.ID, "credential-sweep-model")
+				}
+			})
 		}
 	}
 }

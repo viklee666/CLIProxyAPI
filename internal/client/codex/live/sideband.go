@@ -412,6 +412,12 @@ func (h *Handler) HandleSideband(c *gin.Context) {
 		ctx = attemptCtx
 		defer releaseAttempt()
 	}
+	releaseSlot, errLimit := h.authManager.AcquireRequestSlot(selected)
+	if errLimit != nil {
+		writeSelectionError(c, errLimit)
+		return
+	}
+	defer releaseSlot()
 	logging.SetGinCPATraceID(c, selected.EnsureIndex())
 
 	upstreamURL := buildSidebandURL(h.sidebandAPIBaseURL, style, callID)

@@ -3,7 +3,6 @@ package auth
 import (
 	"context"
 	"errors"
-	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -283,12 +282,7 @@ func (h *priorityHealthTracker) concurrencyAtLimit(auth *Auth) bool {
 	if limit <= 0 {
 		return false
 	}
-	key := "auth:" + auth.ID
-	if group := auth.ReadAttribute(AttributeRequestLimitGroup); group != "" {
-		key = "provider:" + group
-	} else if source := auth.ReadAttribute(AttributeVirtualSource); source != "" {
-		key = "file:" + filepath.Clean(source)
-	}
+	key := requestLimitKey(auth)
 	h.limits.mu.Lock()
 	state := h.limits.states[key]
 	full := state != nil && state.active >= limit
@@ -302,22 +296,20 @@ func (h *priorityHealthTracker) viable(auth *Auth, model string, metadata map[st
 
 // Select the tier before cooldown and tried-ID filtering. Only unhealthy or
 // concurrency-saturated targets permit demotion; explicit pins never fail over.
-func (h *priorityHealthTracker) filter(auths []*Auth, model string, metadata map[string]any, now time.Time) []*Auth {
+func (h *priorityHealthTracker) filter(auths []*Auth, model string, metadata map[string]any, now time.Time, allPriorities bool) ([]*Auth, error) {
 	if pinnedAuthIDFromMetadata(metadata) != "" {
-		return auths
-	}
-	return highestPriorityAuths(h.filterViable(auths, model, metadata, now))
-}
-
-func (h *priorityHealthTracker) filterViable(auths []*Auth, model string, metadata map[string]any, now time.Time) []*Auth {
-	if pinnedAuthIDFromMetadata(metadata) != "" {
-		return auths
+		return auths, nil
 	}
 	scope := priorityHealthScope(metadata)
 	model = canonicalModelKey(model)
 	var filtered []*Auth
+	limited := false
 	for i, auth := range auths {
-		skip := auth == nil || isAuthDisabled(auth) || h.unhealthyInScope(auth, model, scope, now) || h.concurrencyAtLimit(auth)
+		skip := isAuthDisabled(auth) || h.unhealthyInScope(auth, model, scope, now)
+		if !skip && h.concurrencyAtLimit(auth) {
+			skip = true
+			limited = true
+		}
 		if skip && filtered == nil {
 			filtered = make([]*Auth, 0, len(auths)-1)
 			filtered = append(filtered, auths[:i]...)
@@ -326,9 +318,15 @@ func (h *priorityHealthTracker) filterViable(auths []*Auth, model string, metada
 		}
 	}
 	if filtered != nil {
-		return filtered
+		auths = filtered
 	}
-	return auths
+	if len(auths) == 0 && limited {
+		return nil, concurrencyLimitError()
+	}
+	if !allPriorities {
+		auths = highestPriorityAuths(auths)
+	}
+	return auths, nil
 }
 
 func isAuthDisabled(auth *Auth) bool {

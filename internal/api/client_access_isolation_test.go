@@ -132,7 +132,7 @@ func TestClientKeyCatalogAndExecutionStayWithinAssignedGroup(t *testing.T) {
 		{id: "isolation-allowed", model: "isolation-visible-model", groupID: group.ID},
 		{id: "isolation-denied", model: "isolation-hidden-model", groupID: otherGroup.ID},
 	} {
-		registered, errRegister := manager.Register(ctx, &cliproxyauth.Auth{ID: entry.id, Index: entry.id, Provider: executor.Identifier(), Status: cliproxyauth.StatusActive})
+		registered, errRegister := manager.Register(ctx, &cliproxyauth.Auth{ID: entry.id, Index: entry.id, Provider: executor.Identifier(), Status: cliproxyauth.StatusActive, Metadata: map[string]any{"rpm_limit": 1}})
 		if errRegister != nil {
 			t.Fatal(errRegister)
 		}
@@ -202,6 +202,22 @@ func TestClientKeyCatalogAndExecutionStayWithinAssignedGroup(t *testing.T) {
 			t.Errorf("forbidden resource executed: status=%d calls=%d body=%s", recorder.Code, executor.calls-before, recorder.Body.String())
 		}
 	}
+	t.Run("allow-all key shares the restricted key's credential budget", func(t *testing.T) {
+		all := true
+		other, errCreate := service.CreateKey(ctx, clientaccess.KeyCreate{Name: "unrestricted", AllowAllGroups: &all})
+		if errCreate != nil {
+			t.Fatal(errCreate)
+		}
+		request := httptest.NewRequest(http.MethodPost, "/v1/chat/completions", strings.NewReader(`{"model":"isolation-visible-model","messages":[{"role":"user","content":"test"}]}`))
+		request.Header.Set("Authorization", "Bearer "+other.Secret)
+		request.Header.Set("Content-Type", "application/json")
+		recorder := httptest.NewRecorder()
+		before := executor.calls
+		engine.ServeHTTP(recorder, request)
+		if recorder.Code != http.StatusTooManyRequests || executor.calls != before {
+			t.Errorf("status=%d calls=%d, want 429 and no upstream call; body=%s", recorder.Code, executor.calls-before, recorder.Body.String())
+		}
+	})
 	request := httptest.NewRequest(http.MethodGet, "/v1beta/models/isolation-hidden-model", nil)
 	request.Header.Set("Authorization", "Bearer "+key.Secret)
 	recorder := httptest.NewRecorder()

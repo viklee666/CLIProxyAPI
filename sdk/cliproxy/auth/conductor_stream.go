@@ -164,8 +164,7 @@ func (m *Manager) wrapStreamResult(ctx context.Context, auth *Auth, provider, re
 			completedChunk, incompleteChunk := streamPayloadCompletionFlags(chunk.Payload)
 			sawCompleted = sawCompleted || completedChunk
 			sawIncomplete = sawIncomplete || incompleteChunk
-			if chunk.Err != nil && !failed {
-				failed = true
+			if chunk.Err != nil && !failed && requestCancellation(ctx, chunk.Err) == nil {
 				entry := logEntryWithRequestID(ctx)
 				warnLogUpstreamFailure(ctx, entry, provider, resultModel, auth, time.Since(streamStart), chunk.Err)
 				rerr := resultErrorFromError(chunk.Err)
@@ -180,6 +179,7 @@ func (m *Manager) wrapStreamResult(ctx context.Context, auth *Auth, provider, re
 				return false
 			}
 			if chunk.Err != nil {
+				failed = true
 				if committed {
 					// Record the upstream failure before preventing outer bootstrap replay.
 					chunk.Err = wrapRequestStopError(chunk.Err)
@@ -222,10 +222,22 @@ func (m *Manager) wrapStreamResult(ctx context.Context, auth *Auth, provider, re
 				return
 			}
 		}
-		for chunk := range remaining {
-			if ok := emit(chunk); !ok {
+		var done <-chan struct{}
+		if ctx != nil {
+			done = ctx.Done()
+		}
+		for remaining != nil {
+			select {
+			case <-done:
 				discardStreamChunks(remaining)
 				return
+			case chunk, ok := <-remaining:
+				if !ok {
+					remaining = nil
+				} else if !emit(chunk) {
+					discardStreamChunks(remaining)
+					return
+				}
 			}
 		}
 		if tail := finishForceMappedStreamChunks(rewriter); len(tail) > 0 {
@@ -234,7 +246,7 @@ func (m *Manager) wrapStreamResult(ctx context.Context, auth *Auth, provider, re
 				return
 			}
 		}
-		if !failed && (ephemeralResult || claudeOAuthRequestCancellation(ctx, auth, nil) == nil) {
+		if !failed && requestCancellation(ctx, nil) == nil {
 			m.recordExecutionResult(ctx, Result{AuthID: auth.ID, Provider: provider, Model: resultModel, RouteModel: routeModel, Success: true, CompletedResponse: sawCompleted && !sawIncomplete, Options: opts}, auth, ephemeralResult)
 		}
 	}()
@@ -349,10 +361,11 @@ func (m *Manager) executeStreamWithModelPool(ctx context.Context, executor Provi
 				warnLogUpstreamFailure(ctx, entry, provider, execModel, auth, durationStream, errStream)
 			}
 		}
-		if !ephemeralResult {
-			if errCancel := claudeOAuthRequestCancellation(ctx, auth, errStream); errCancel != nil {
-				return nil, errCancel
+		if errCancel := requestCancellation(ctx, errStream); errCancel != nil {
+			if streamResult != nil {
+				discardStreamChunks(streamResult.Chunks)
 			}
+			return nil, errCancel
 		}
 		streamResult, errStream = validateStreamResult(streamResult, errStream)
 		errStream = markUpstreamExecutionAttemptFromContext(ctx, errStream)
@@ -470,11 +483,9 @@ func (m *Manager) executeStreamWithModelPool(ctx context.Context, executor Provi
 				upstreamErr = newStreamBootstrapError(bootstrapErr, streamResult.Headers)
 			}
 		}
-		if !ephemeralResult {
-			if errCancel := claudeOAuthRequestCancellation(ctx, auth, bootstrapErr); errCancel != nil {
-				discardStreamChunks(streamResult.Chunks)
-				return nil, errCancel
-			}
+		if errCancel := requestCancellation(ctx, bootstrapErr); errCancel != nil {
+			discardStreamChunks(streamResult.Chunks)
+			return nil, errCancel
 		}
 		if bootstrapErr != nil {
 			action, okAction := matchRequestScopedErrorAction(auth, bootstrapErr, m.runtimeConfigSnapshot())

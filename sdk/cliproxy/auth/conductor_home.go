@@ -1404,7 +1404,7 @@ func (m *Manager) tryAntigravityCreditsExecute(ctx context.Context, req cliproxy
 	for _, c := range candidates {
 		attempt.release()
 		if ctx.Err() != nil {
-			return cliproxyexecutor.Response{}, false, nil
+			return cliproxyexecutor.Response{}, false, ctx.Err()
 		}
 		creditsCtx := WithAntigravityCredits(ctx)
 		if rt := m.roundTripperFor(c.auth); rt != nil {
@@ -1418,6 +1418,9 @@ func (m *Manager) tryAntigravityCreditsExecute(ctx context.Context, req cliproxy
 		}
 		preparedAuth, errPrepare := m.prepareRequestAuth(creditsCtx, c.executor, c.auth)
 		if errPrepare != nil {
+			if errCancel := requestCancellation(ctx, errPrepare); errCancel != nil {
+				return cliproxyexecutor.Response{}, false, errCancel
+			}
 			continue
 		}
 		c.auth = preparedAuth
@@ -1432,6 +1435,9 @@ func (m *Manager) tryAntigravityCreditsExecute(ctx context.Context, req cliproxy
 			execReq.Model = upstreamModel
 			creditsCtx = syncMetadataSessionToContext(creditsCtx, creditsOpts.Metadata)
 			resp, errExec := c.executor.Execute(creditsCtx, c.auth, execReq, creditsOpts)
+			if errCancel := requestCancellation(ctx, errExec); errCancel != nil {
+				return cliproxyexecutor.Response{}, false, errCancel
+			}
 			result := Result{AuthID: c.auth.ID, Provider: c.provider, Model: resultModel, RouteModel: routeModel, Success: errExec == nil, Options: creditsOpts}
 			if errExec != nil {
 				result.Error = resultErrorFromError(errExec)
@@ -1473,7 +1479,7 @@ func (m *Manager) tryAntigravityCreditsExecuteStream(ctx context.Context, req cl
 	for _, c := range candidates {
 		attempt.release()
 		if ctx.Err() != nil {
-			return nil, false, nil
+			return nil, false, ctx.Err()
 		}
 		creditsCtx := WithAntigravityCredits(ctx)
 		if rt := m.roundTripperFor(c.auth); rt != nil {
@@ -1486,6 +1492,9 @@ func (m *Manager) tryAntigravityCreditsExecuteStream(ctx context.Context, req cl
 		}
 		preparedAuth, errPrepare := m.prepareRequestAuth(creditsCtx, c.executor, c.auth)
 		if errPrepare != nil {
+			if errCancel := requestCancellation(ctx, errPrepare); errCancel != nil {
+				return nil, false, errCancel
+			}
 			continue
 		}
 		c.auth = preparedAuth
@@ -1497,6 +1506,9 @@ func (m *Manager) tryAntigravityCreditsExecuteStream(ctx context.Context, req cl
 		creditsCtx = syncMetadataSessionToContext(creditsCtx, creditsOpts.Metadata)
 		result, errStream := m.executeStreamWithModelPool(creditsCtx, c.executor, c.auth, c.provider, req, creditsOpts, routeModel, "", models, pooled, aliasResult, routing, true, false, attempt.handoff())
 		if errStream != nil {
+			if errCancel := requestCancellation(ctx, errStream); errCancel != nil {
+				return nil, false, errCancel
+			}
 			continue
 		}
 		return result, true, nil

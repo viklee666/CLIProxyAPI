@@ -739,9 +739,14 @@ func cooldownReason(statusMessage string, quota QuotaState, lastErr *Error) stri
 	return ""
 }
 
+func isCanceledResult(err *Error) bool {
+	return err != nil && (err.HTTPStatus == clienterror.StatusClientClosedRequest ||
+		(err.HTTPStatus == 0 && err.Message == context.Canceled.Error()))
+}
+
 // MarkResult records an execution result and notifies hooks.
 func (m *Manager) MarkResult(ctx context.Context, result Result) {
-	if result.AuthID == "" {
+	if result.AuthID == "" || isCanceledResult(result.Error) {
 		return
 	}
 	if ctx == nil {
@@ -1465,6 +1470,9 @@ func resultErrorFromError(err error) *Error {
 	}
 	if resultErr.HTTPStatus == 0 {
 		resultErr.HTTPStatus = statusCodeFromError(err)
+		if resultErr.HTTPStatus == 0 && errors.Is(err, context.Canceled) {
+			resultErr.HTTPStatus = clienterror.StatusClientClosedRequest
+		}
 	}
 	switch {
 	case isExplicitModelNotFoundError(err, ""):
