@@ -809,7 +809,9 @@ func (s *Service) ResolveCredentialAccess(authIndex string, allowedGroupIDs []in
 		}
 		found = true
 	}
-	return found, bestPriority, found
+	// Zero is the default binding value, so it must preserve the credential's
+	// configured priority instead of flattening every resource in the group.
+	return found, bestPriority, found && bestPriority != 0
 }
 
 func generateSecret() (string, error) {
