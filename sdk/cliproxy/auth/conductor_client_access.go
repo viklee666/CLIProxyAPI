@@ -9,6 +9,8 @@ import (
 )
 
 // CredentialGroupResolver applies request-scoped client group access to credentials.
+// priorityOverride controls whether the returned priority replaces the credential's
+// base priority. Default (zero) group bindings inherit that base priority.
 type CredentialGroupResolver interface {
 	ResolveCredentialAccess(authIndex string, allowedGroupIDs []int64, allowAllGroups, allowUngrouped bool) (allowed bool, priority int, priorityOverride bool)
 }

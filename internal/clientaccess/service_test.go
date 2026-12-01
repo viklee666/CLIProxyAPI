@@ -664,6 +664,37 @@ func TestServiceCredentialBindingsReplaceClearDisableAndCascade(t *testing.T) {
 	}
 }
 
+func TestServiceCredentialBindingPriorityInheritance(t *testing.T) {
+	service := newTestService(t)
+	ctx := context.Background()
+	group, errGroup := service.CreateGroup(ctx, GroupCreate{Name: "priority"})
+	if errGroup != nil {
+		t.Fatal(errGroup)
+	}
+	for _, priority := range []int{0, 20, -5} {
+		t.Run(fmt.Sprint(priority), func(t *testing.T) {
+			if errReplace := service.ReplaceCredentialBindings(ctx, CredentialBindingBatch{
+				AuthIndices: []string{"auth-priority"},
+				Groups:      []CredentialGroupInput{{GroupID: group.ID, Priority: priority}},
+			}); errReplace != nil {
+				t.Fatal(errReplace)
+			}
+			allowed, resolved, overridden := service.ResolveCredentialAccess("auth-priority", []int64{group.ID}, false, false)
+			if !allowed || resolved != priority || overridden != (priority != 0) {
+				t.Fatalf("ResolveCredentialAccess() = (%v, %d, %v), want (true, %d, %v)", allowed, resolved, overridden, priority, priority != 0)
+			}
+			allowed, resolved, overridden = service.ResolveCredentialAccess("auth-priority", nil, true, false)
+			if !allowed || resolved != 0 || overridden {
+				t.Fatalf("all-groups must inherit base priority, got (%v, %d, %v)", allowed, resolved, overridden)
+			}
+			allowed, _, overridden = service.ResolveCredentialAccess("auth-priority", nil, false, true)
+			if allowed || overridden {
+				t.Fatal("a grouped credential must remain inaccessible without a matching group")
+			}
+		})
+	}
+}
+
 func TestServiceDeleteCredentialBindingsPreservesOtherCredentials(t *testing.T) {
 	service := newTestService(t)
 	ctx := context.Background()
