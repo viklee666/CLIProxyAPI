@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/Button';
 import { Drawer } from '@/components/ui/Drawer';
 import { Input } from '@/components/ui/Input';
+import { CodexCloakingSelect } from '@/components/providers/CodexCloakingSelect';
 import { RequestLimitsInput } from '@/components/providers/RequestLimitsInput';
 import { requestLimits, requestLimitsChanged, validRequestLimits } from '@/components/providers/requestLimits';
 import { Select } from '@/components/ui/Select';
@@ -90,6 +91,7 @@ const buildCodexBaseline = (form: ProviderFormState) => ({
   prefix: String(form.prefix ?? '').trim(),
   baseUrl: String(form.baseUrl ?? '').trim(),
   websockets: Boolean(form.websockets),
+  codexCloaking: form.codexCloaking,
   disableCooling: Boolean(form.disableCooling),
   proxyUrl: String(form.proxyUrl ?? '').trim(),
   headers: normalizeHeaderEntries(form.headers),
@@ -210,6 +212,7 @@ export function CodexEditDrawer({
       baseline.prefix !== String(form.prefix ?? '').trim() ||
       baseline.baseUrl !== String(form.baseUrl ?? '').trim() ||
       baseline.websockets !== Boolean(form.websockets) ||
+      baseline.codexCloaking !== form.codexCloaking ||
       baseline.disableCooling !== Boolean(form.disableCooling) ||
       baseline.proxyUrl !== String(form.proxyUrl ?? '').trim() ||
       !areKeyValueEntriesEqual(baseline.headers, normalizeHeaderEntries(form.headers)) ||
@@ -474,6 +477,7 @@ export function CodexEditDrawer({
         prefix: form.prefix?.trim() || undefined,
         baseUrl: trimmedBaseUrl,
         websockets: Boolean(form.websockets),
+        codexCloaking: form.codexCloaking,
         proxyUrl: form.proxyUrl?.trim() || undefined,
         headers: buildHeaderObject(form.headers),
         models: entriesToModels(form.modelEntries),
@@ -781,6 +785,11 @@ export function CodexEditDrawer({
               )}
             </div>
 
+            <CodexCloakingSelect
+              value={form.codexCloaking}
+              onChange={(codexCloaking) => setForm((prev) => ({ ...prev, codexCloaking }))}
+              disabled={!canSave}
+            />
             <div className="form-group">
               <label>{t('ai_providers.codex_websockets_label')}</label>
               <ToggleSwitch

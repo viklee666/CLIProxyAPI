@@ -293,6 +293,8 @@ codex:
   # as evidence for TOS enforcement bans; this option only satisfies those odd concerns.
   identity-confuse: false
   # Disable forcing the official Codex User-Agent and Originator headers on HTTP/SSE and WebSocket requests.
+  # Global default; each Codex API key can override with codex-cloaking: true/false,
+  # and each Codex OAuth auth file with codex_cloaking: true/false. Omit to inherit.
   disable-codex-cloaking: false
   # Hold back the frames that carry nothing the client has seen - the handshake (response.created,
   # response.in_progress, the websocket metadata frames), keepalive heartbeats, and the *.added
@@ -529,6 +531,7 @@ nonstream-keepalive-interval: 0
 #         action: "stop-and-cooldown"
 #     base-url: "https://www.example.com" # use the custom codex API endpoint
 #     alpha-search: false # optional: allow this key to serve /v1/alpha/search via base-url + /alpha/search
+#     codex-cloaking: true # optional: force official identity headers; false disables; omit to inherit global
 #     headers:
 #       X-Custom-Header: "custom-value"
 #       # Values starting with "$" dynamically copy the header value from downstream client requests.
@@ -746,9 +749,10 @@ nonstream-keepalive-interval: 0
 #   stabilize-device-profile: false  # optional, default false; set true to enable per-auth/API-key fingerprint pinning
 
 # Default headers for Codex OAuth model requests.
-# These are used only for file-backed/OAuth Codex requests when the client
-# does not send the header. `user-agent` applies to HTTP and websocket requests;
-# `beta-features` only applies to websocket requests. They do not apply to codex-api-key entries.
+# These apply only to file-backed/OAuth Codex requests, not codex-api-key entries.
+# `user-agent` applies to HTTP and websocket requests and takes precedence over the
+# client User-Agent; enabled cloaking overrides it with the built-in identity.
+# `beta-features` fills a missing websocket header only.
 # codex-header-defaults:
 #   user-agent: "codex_cli_rs/0.114.0 (Mac OS 14.2.0; x86_64) vscode/1.111.0"
 #   beta-features: "multi_agent"

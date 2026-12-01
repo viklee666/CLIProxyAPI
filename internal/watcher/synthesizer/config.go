@@ -261,6 +261,9 @@ func (s *ConfigSynthesizer) synthesizeCodexStyleKeys(ctx *SynthesisContext, entr
 		if entry.Websockets {
 			attrs["websockets"] = "true"
 		}
+		if provider == "codex" && entry.CodexCloaking != nil {
+			metadata["codex_cloaking"] = *entry.CodexCloaking
+		}
 		if provider == "codex" && entry.AlphaSearch {
 			attrs[coreauth.AttributeCodexAlphaSearch] = "true"
 		}

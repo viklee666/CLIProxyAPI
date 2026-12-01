@@ -12,6 +12,8 @@ func CanonicalCredentialMetadataKey(key string) string {
 		return "concurrency_limit"
 	case "rpm-limit":
 		return "rpm_limit"
+	case "codex-cloaking":
+		return "codex_cloaking"
 	case "disable-cooling":
 		return "disable_cooling"
 	case "excluded-models":

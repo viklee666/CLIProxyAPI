@@ -1262,8 +1262,16 @@ export function VisualConfigEditor({
                     title={t('config_management.visual.sections.headers.codex_title')}
                   >
                     <SectionGrid>
+                      <ToggleRow
+                        title={t('codex_cloaking.global_label')}
+                        description={t('codex_cloaking.global_hint')}
+                        checked={values.codexCloakingEnabled}
+                        disabled={disabled}
+                        onChange={(codexCloakingEnabled) => onChange({ codexCloakingEnabled })}
+                      />
                       <Input
                         label={t('config_management.visual.sections.headers.user_agent')}
+                        hint={t('codex_cloaking.defaults_hint')}
                         value={values.codexHeaderUserAgent}
                         onChange={(e) => onChange({ codexHeaderUserAgent: e.target.value })}
                         disabled={disabled}

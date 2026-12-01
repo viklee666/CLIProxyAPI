@@ -28,6 +28,7 @@ export type PrefixProxyEditorField =
   | 'priority'
   | 'concurrencyLimit'
   | 'rpmLimit'
+  | 'codexCloaking'
   | 'websockets'
   | 'usingApi'
   | 'note'
@@ -51,6 +52,8 @@ export type PrefixProxyEditorState = {
   priority: string;
   concurrencyLimit?: string;
   rpmLimit?: string;
+  codexCloaking?: boolean;
+  codexCloakingTouched?: boolean;
   websockets: boolean;
   websocketsTouched: boolean;
   usingApi: boolean;
@@ -286,6 +289,13 @@ const buildAuthFileFieldsPatch = (
     }
   }
 
+  if (editor.providerKey === 'codex' && editor.codexCloakingTouched) {
+    const originalCloaking = original.codex_cloaking ?? original['codex-cloaking'];
+    if (editor.codexCloaking !== originalCloaking) {
+      patch.codex_cloaking = editor.codexCloaking ?? null;
+    }
+  }
+
   if (supportsAuthFileWebsockets(editor.providerKey) && editor.websocketsTouched) {
     const originalWebsockets = readAuthFileWebsockets(original);
     const nextWebsockets = Boolean(editor.websockets);
@@ -350,6 +360,11 @@ const buildPrefixProxyUpdatedText = (
 
   if (patch.websockets !== undefined) {
     next = applyAuthFileWebsockets(next, patch.websockets);
+  }
+  if (patch.codex_cloaking !== undefined) {
+    delete next['codex-cloaking'];
+    if (patch.codex_cloaking === null) delete next.codex_cloaking;
+    else next.codex_cloaking = patch.codex_cloaking;
   }
   if (patch.using_api !== undefined) next.using_api = patch.using_api;
 
@@ -488,6 +503,9 @@ export function useAuthFilesPrefixProxyEditor(
           priority: priority !== undefined ? String(priority) : '',
           concurrencyLimit: String(json.concurrency_limit ?? json['concurrency-limit'] ?? 0),
           rpmLimit: String(json.rpm_limit ?? json['rpm-limit'] ?? 0),
+          codexCloaking: typeof (json.codex_cloaking ?? json['codex-cloaking']) === 'boolean'
+            ? (json.codex_cloaking ?? json['codex-cloaking']) as boolean : undefined,
+          codexCloakingTouched: false,
           websockets,
           websocketsTouched: false,
           usingApi,
@@ -520,6 +538,9 @@ export function useAuthFilesPrefixProxyEditor(
       if (field === 'proxyUrl') return { ...prev, proxyUrl: String(value) };
       if (field === 'priority') return { ...prev, priority: String(value) };
       if (field === 'concurrencyLimit' || field === 'rpmLimit') return { ...prev, [field]: String(value) };
+      if (field === 'codexCloaking') {
+        return { ...prev, codexCloaking: value === 'inherit' ? undefined : value === true, codexCloakingTouched: true };
+      }
       if (field === 'websockets') {
         return { ...prev, websockets: Boolean(value), websocketsTouched: true };
       }

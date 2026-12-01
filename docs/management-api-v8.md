@@ -30,6 +30,14 @@ HTTP 499 and client context cancellation stop the request without retrying anoth
 
 Codex stored credentials automatically withhold bounded stream bootstrap events so quota, rate-limit, and overload errors before semantic output can trigger internal failover. Once content or a tool operation is accepted, execution cannot be replayed, even if translation emits no downstream bytes for that event. An error after that boundary is returned in-stream rather than duplicating generation. Configured provider keys retain the explicit bootstrap-buffering setting.
 
+## Codex header cloaking
+
+The visual configuration editor exposes **Codex header cloaking (global default)** under Header Defaults / Codex Header Defaults. It controls `codex.disable-codex-cloaking` with a positive UI switch: on writes `false`, off writes `true`. The legacy default remains enabled.
+
+Each Codex provider editor and Codex auth-file field editor offers **Use global default / Enabled / Disabled**. Provider records persist the optional boolean `codex-cloaking`; OAuth auth files persist `codex_cloaking`. Explicit true or false takes precedence over the global default on HTTP/SSE and WebSocket requests. Omission inherits the global default; PATCH with null clears an override. Changing the global setting does not rewrite credential overrides. OAuth refresh preserves the policy.
+
+To cloak only selected upstreams, disable the global default and enable cloaking on the desired Codex providers or OAuth credentials. Cloaking forces the built-in Codex `User-Agent` and `Originator` after custom credential headers. Disabling it removes that forced override; normal header defaults still apply. `codex-header-defaults` remains restricted to OAuth credentials, and its User-Agent is overridden when cloaking is enabled. Existing established WebSocket connections keep their handshake headers until a new connection is made.
+
 ## Pelican generation comparison
 
 `GET` and `POST /v8/management/requests/pelican` require management authentication. The manager extension forwards only this explicit v8 path using its saved CPA management key. `GET` resolves one exact runtime target and returns its `auth_id`, `auth_index`, `name`, and published `models`. For configured providers, supply `provider_kind` and the zero-based `config_index`; OpenAI-compatible key entries also use `key_index`. Supported kinds are `gemini`, `interactions`, `codex`, `claude`, `vertex`, `openai`, `xai`, and `meta`. Credential discovery accepts `auth_id` or the file `name` and `auth_index`.

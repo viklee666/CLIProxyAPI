@@ -1,6 +1,8 @@
 import { act, type ReactNode } from 'react';
 import { create, type ReactTestRenderer } from 'react-test-renderer';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { Button } from '@/components/ui/Button';
+import { CodexCloakingSelect } from '@/components/providers/CodexCloakingSelect';
 import { Input } from '@/components/ui/Input';
 import { ModelInputList } from '@/components/ui/ModelInputList';
 import { CodexEditDrawer } from './CodexEditDrawer';
@@ -8,6 +10,7 @@ import { CodexEditDrawer } from './CodexEditDrawer';
 const mocks = vi.hoisted(() => ({
   t: (key: string) => key,
   getCodexConfigs: vi.fn(),
+  updateCodexConfig: vi.fn(),
   updateConfigValue: vi.fn(),
   clearCache: vi.fn(),
   showNotification: vi.fn(),
@@ -20,8 +23,8 @@ vi.mock('react-i18next', () => ({
 }));
 
 vi.mock('@/components/ui/Drawer', () => ({
-  Drawer: ({ open, children }: { open: boolean; children: ReactNode }) =>
-    open ? <div>{children}</div> : null,
+  Drawer: ({ open, children, footer }: { open: boolean; children: ReactNode; footer: ReactNode }) =>
+    open ? <div>{children}{footer}</div> : null,
 }));
 
 vi.mock('@/services/api', () => ({
@@ -30,6 +33,7 @@ vi.mock('@/services/api', () => ({
   modelsApi: { fetchV1ModelsViaApiCall: vi.fn() },
   providersApi: {
     getCodexConfigs: mocks.getCodexConfigs,
+    updateCodexConfig: mocks.updateCodexConfig,
   },
 }));
 
@@ -45,6 +49,24 @@ vi.mock('@/stores', () => ({
 describe('CodexEditDrawer', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+  });
+
+  it.each([true, false, undefined])('saves the selected cloaking policy %s', async (policy) => {
+    const original = { apiKey: 'key', baseUrl: 'https://example.com', codexCloaking: false };
+    mocks.getCodexConfigs.mockResolvedValue([original]);
+    mocks.updateCodexConfig.mockResolvedValue({});
+    let renderer!: ReactTestRenderer;
+    await act(async () => {
+      renderer = create(<CodexEditDrawer open editIndex={0} disabled={false} onClose={vi.fn()} onSaved={vi.fn()} />);
+    });
+    expect(renderer.root.findByType(CodexCloakingSelect).props.value).toBe(false);
+    act(() => renderer.root.findByType(CodexCloakingSelect).props.onChange(policy));
+    await act(async () => {
+      const save = renderer.root.findAllByType(Button).find((button) => button.props.children === 'common.save');
+      await save!.props.onClick();
+    });
+    expect(mocks.updateCodexConfig).toHaveBeenCalledWith(original, expect.objectContaining({ codexCloaking: policy }));
+    act(() => renderer.unmount());
   });
 
   it('loads full provider records so saved custom models are shown when reopened', async () => {

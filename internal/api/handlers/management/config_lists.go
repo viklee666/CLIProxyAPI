@@ -1777,6 +1777,7 @@ func (h *Handler) PatchCodexKey(c *gin.Context) {
 		BaseURL             *string                          `json:"base-url"`
 		ProxyURL            *string                          `json:"proxy-url"`
 		AlphaSearch         *bool                            `json:"alpha-search"`
+		CodexCloaking       json.RawMessage                  `json:"codex-cloaking"`
 		Models              *[]config.CodexModel             `json:"models"`
 		Headers             *map[string]string               `json:"headers"`
 		ExcludedModels      *[]string                        `json:"excluded-models"`
@@ -1870,6 +1871,9 @@ func (h *Handler) PatchCodexKey(c *gin.Context) {
 	}
 	if body.Value.ProxyURL != nil {
 		entry.ProxyURL = strings.TrimSpace(*body.Value.ProxyURL)
+	}
+	if !applyOptionalBoolPatch(c, body.Value.CodexCloaking, &entry.CodexCloaking, "codex-cloaking") {
+		return
 	}
 	if body.Value.AlphaSearch != nil {
 		entry.AlphaSearch = *body.Value.AlphaSearch
@@ -2383,6 +2387,10 @@ func (h *Handler) DeleteMetaKey(c *gin.Context) {
 }
 
 func applyDisableCoolingPatch(c *gin.Context, raw json.RawMessage, target **bool) bool {
+	return applyOptionalBoolPatch(c, raw, target, "disable-cooling")
+}
+
+func applyOptionalBoolPatch(c *gin.Context, raw json.RawMessage, target **bool, field string) bool {
 	if len(raw) == 0 {
 		return true
 	}
@@ -2392,7 +2400,7 @@ func applyDisableCoolingPatch(c *gin.Context, raw json.RawMessage, target **bool
 	}
 	var value bool
 	if errUnmarshal := json.Unmarshal(raw, &value); errUnmarshal != nil {
-		c.JSON(400, gin.H{"error": "disable-cooling must be a boolean or null"})
+		c.JSON(400, gin.H{"error": field + " must be a boolean or null"})
 		return false
 	}
 	*target = &value

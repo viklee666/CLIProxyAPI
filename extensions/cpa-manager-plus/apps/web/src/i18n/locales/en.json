@@ -207,6 +207,16 @@
     "tenant_management": "Tenant Management",
     "tenant_management_short": "Tenants"
   },
+  "codex_cloaking": {
+    "global_label": "Codex header cloaking (global default)",
+    "global_hint": "Force the built-in Codex User-Agent and Originator by default. Individual Codex providers and auth files can override this. To cloak only selected upstreams, turn this off and enable cloaking on those entries.",
+    "label": "Codex header cloaking",
+    "inherit": "Use global default",
+    "enabled": "Enabled",
+    "disabled": "Disabled",
+    "hint": "Applies only to this provider or credential on HTTP/SSE and WebSocket requests. Enabling overrides custom User-Agent and Originator headers; disabling removes that forced override.",
+    "defaults_hint": "For Codex OAuth credentials only. Enabling cloaking on a credential overrides this User-Agent with the built-in value."
+  },
   "client_access": {
     "groups_title": "Client Groups",
     "groups_description": "Partition upstream credentials into resource pools and grant them to client keys.",

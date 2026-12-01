@@ -80,6 +80,7 @@ export type AuthFileFieldsPatch = {
   prefix?: string;
   proxy_url?: string;
   websockets?: boolean;
+  codex_cloaking?: boolean | null;
   using_api?: boolean;
   headers?: Record<string, string>;
   concurrency_limit?: number;
@@ -499,6 +500,12 @@ const applyFieldsPatchToAuthRecord = (
     } else {
       delete next.headers;
     }
+  }
+
+  if (fields.codex_cloaking !== undefined) {
+    delete next['codex-cloaking'];
+    if (fields.codex_cloaking === null) delete next.codex_cloaking;
+    else next.codex_cloaking = fields.codex_cloaking;
   }
 
   if (fields.websockets !== undefined) {
