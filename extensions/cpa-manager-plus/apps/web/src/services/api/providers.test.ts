@@ -714,6 +714,22 @@ describe('providersApi v1.16 provider fields', () => {
 });
 
 describe('providersApi record-level provider mutations', () => {
+  it('loads, patches and clears per-provider Codex cloaking without flattening inheritance', async () => {
+    mocks.get.mockResolvedValueOnce({ 'codex-api-key': [
+      { 'api-key': 'a', 'codex-cloaking': false },
+      { 'api-key': 'b', 'codex-cloaking': true },
+      { 'api-key': 'c' },
+    ] });
+    const configs = await providersApi.getCodexConfigs();
+    expect(configs.map((entry) => entry.codexCloaking)).toEqual([false, true, undefined]);
+    for (const policy of [false, true, undefined]) {
+      await providersApi.updateCodexConfig(configs[0], { ...configs[0], codexCloaking: policy });
+      expect(mocks.patch).toHaveBeenLastCalledWith('/codex-api-key', expect.objectContaining({
+        match: 'a', value: expect.objectContaining({ 'codex-cloaking': policy ?? null }),
+      }));
+    }
+  });
+
   it('creates one Gemini record without downloading or replacing the provider list', async () => {
     mocks.post.mockResolvedValue({});
 

@@ -205,6 +205,10 @@ const normalizeProviderKeyConfig = (item: unknown): ProviderKeyConfig | null => 
   if (baseUrl) config.baseUrl = String(baseUrl);
   const websockets = normalizeBoolean(record?.websockets ?? record?.['websockets']);
   if (websockets !== undefined) config.websockets = websockets;
+  const codexCloaking = normalizeBoolean(
+    record?.['codex-cloaking'] ?? record?.codexCloaking ?? record?.codex_cloaking
+  );
+  if (codexCloaking !== undefined) config.codexCloaking = codexCloaking;
   const disableCooling = normalizeBoolean(
     record?.['disable-cooling'] ?? record?.disableCooling ?? record?.disable_cooling
   );

@@ -429,7 +429,10 @@ func applyAuthFileFieldsPatch(targetAuth *coreauth.Auth, req map[string]json.Raw
 				targetAuth.Metadata[coreauth.AttributeWeight] = weight
 			}
 		} else if rootAuthFileField(fieldPath) == coreauth.AttributeWeight {
-			return &authFileFieldPatchError{message: "weight does not support nested fields"}
+			c.JSON(http.StatusBadRequest, gin.H{"error": "weight does not support nested fields"})
+			return
+		} else if fieldPath == "codex_cloaking" && value == nil {
+			delete(targetAuth.Metadata, "codex_cloaking")
 		} else if fieldPath == "headers" {
 			applyAuthFileHeadersPatch(targetAuth, value)
 		} else if errSet := setAuthFileMetadataValue(targetAuth.Metadata, fieldPath, value); errSet != nil {
@@ -501,6 +504,18 @@ func normalizeAuthFilePatchFields(fields map[string]json.RawMessage) (map[string
 		}
 		originalRoot := parts[0]
 		parts[0] = coreauth.CanonicalCredentialMetadataKey(originalRoot)
+		if parts[0] == "codex_cloaking" {
+			if len(parts) != 1 {
+				return nil, fmt.Errorf("codex_cloaking does not support nested fields")
+			}
+			decoded, errDecode := decodeAuthFileFieldValue(value)
+			if errDecode != nil {
+				return nil, fmt.Errorf("codex_cloaking must be a boolean or null")
+			}
+			if _, ok := decoded.(bool); decoded != nil && !ok {
+				return nil, fmt.Errorf("codex_cloaking must be a boolean or null")
+			}
+		}
 		if parts[0] == "concurrency_limit" || parts[0] == "rpm_limit" {
 			if len(parts) != 1 {
 				return nil, fmt.Errorf("%s does not support nested fields", parts[0])

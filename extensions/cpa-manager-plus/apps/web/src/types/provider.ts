@@ -55,6 +55,7 @@ export interface ProviderKeyConfig extends RequestLimits {
   prefix?: string;
   baseUrl?: string;
   websockets?: boolean;
+  codexCloaking?: boolean;
   proxyUrl?: string;
   headers?: Record<string, string>;
   models?: ModelAlias[];

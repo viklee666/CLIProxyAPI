@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
+import { CodexCloakingSelect } from '@/components/providers/CodexCloakingSelect';
 import { RequestLimitsInput } from '@/components/providers/RequestLimitsInput';
 import { requestLimits, requestLimitsChanged, validRequestLimits } from '@/components/providers/requestLimits';
 import { HeaderInputList } from '@/components/ui/HeaderInputList';
@@ -93,6 +94,7 @@ type CodexFormBaseline = {
   prefix: string;
   baseUrl: string;
   websockets: boolean;
+  codexCloaking?: boolean;
   disableCooling: boolean;
   proxyUrl: string;
   headers: ReturnType<typeof normalizeHeaderEntries>;
@@ -112,6 +114,7 @@ const buildCodexBaseline = (form: ProviderFormState): CodexFormBaseline => ({
   prefix: String(form.prefix ?? '').trim(),
   baseUrl: String(form.baseUrl ?? '').trim(),
   websockets: Boolean(form.websockets),
+  codexCloaking: form.codexCloaking,
   disableCooling: Boolean(form.disableCooling),
   proxyUrl: String(form.proxyUrl ?? '').trim(),
   headers: normalizeHeaderEntries(form.headers),
@@ -289,6 +292,7 @@ export function AiProvidersCodexEditPage() {
     baseline.prefix !== String(form.prefix ?? '').trim() ||
     baseline.baseUrl !== String(form.baseUrl ?? '').trim() ||
     baseline.websockets !== Boolean(form.websockets) ||
+    baseline.codexCloaking !== form.codexCloaking ||
     baseline.disableCooling !== Boolean(form.disableCooling) ||
     baseline.proxyUrl !== String(form.proxyUrl ?? '').trim() ||
     isHeadersDirty ||
@@ -642,6 +646,7 @@ export function AiProvidersCodexEditPage() {
         prefix: form.prefix?.trim() || undefined,
         baseUrl,
         websockets: Boolean(form.websockets),
+        codexCloaking: form.codexCloaking,
         proxyUrl: form.proxyUrl?.trim() || undefined,
         headers: buildHeaderObject(form.headers),
         models: entriesToModels(form.modelEntries),
@@ -787,6 +792,11 @@ export function AiProvidersCodexEditPage() {
               label={t('ai_providers.codex_add_modal_url_label')}
               value={form.baseUrl ?? ''}
               onChange={(e) => setForm((prev) => ({ ...prev, baseUrl: e.target.value }))}
+              disabled={disableControls || saving}
+            />
+            <CodexCloakingSelect
+              value={form.codexCloaking}
+              onChange={(codexCloaking) => setForm((prev) => ({ ...prev, codexCloaking }))}
               disabled={disableControls || saving}
             />
             <div className="form-group">

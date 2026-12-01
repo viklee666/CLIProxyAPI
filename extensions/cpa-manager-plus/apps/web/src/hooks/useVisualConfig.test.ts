@@ -273,6 +273,23 @@ describe('useVisualConfig', () => {
     harness.unmount();
   });
 
+  it('round-trips the Codex cloaking default without changing per-credential overrides', () => {
+    const harness = mountUseVisualConfig();
+    const yaml = 'codex-api-key:\n  - api-key: test\n    codex-cloaking: true\n';
+    act(() => { harness.getCurrent().loadVisualValuesFromYaml(yaml); });
+    expect(harness.getCurrent().visualValues.codexCloakingEnabled).toBe(true);
+    act(() => { harness.getCurrent().setVisualValues({ codexCloakingEnabled: false }); });
+    const saved = harness.getCurrent().applyVisualChangesToYaml(yaml);
+    const parsed = parseYaml(saved);
+    expect(parsed.codex['disable-codex-cloaking']).toBe(true);
+    expect(parsed['codex-api-key'][0]['codex-cloaking']).toBe(true);
+    act(() => { harness.getCurrent().loadVisualValuesFromYaml(saved); });
+    expect(harness.getCurrent().visualValues.codexCloakingEnabled).toBe(false);
+    act(() => { harness.getCurrent().setVisualValues({ codexCloakingEnabled: true }); });
+    expect(parseYaml(harness.getCurrent().applyVisualChangesToYaml(saved)).codex['disable-codex-cloaking']).toBe(false);
+    harness.unmount();
+  });
+
   it('clears camelCase codex identityConfuse when disabling from visual editor', () => {
     const harness = mountUseVisualConfig();
     const yaml = [

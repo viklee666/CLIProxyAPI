@@ -239,7 +239,7 @@ func mergeAuthContent(base, current, updated *Auth) *Auth {
 	// 1. Three-way merge for Metadata (excluding proxy_url which has dedicated canonical merge)
 	if updated.Metadata != nil {
 		for k, v := range updated.Metadata {
-			if isRequestLimitMetadataKey(k) || strings.EqualFold(strings.TrimSpace(k), "proxy_url") {
+			if isCredentialPolicyMetadataKey(k) || strings.EqualFold(strings.TrimSpace(k), "proxy_url") {
 				continue
 			}
 			if updated.CodexRefreshPatch != nil && codex.IsCodexCredentialKey(strings.ToLower(strings.TrimSpace(k))) {
@@ -286,7 +286,7 @@ func mergeAuthContent(base, current, updated *Auth) *Auth {
 		// Deletions by executor: only delete if user didn't modify the field concurrently
 		if baseMeta != nil {
 			for k, baseVal := range baseMeta {
-				if isRequestLimitMetadataKey(k) || strings.EqualFold(strings.TrimSpace(k), "proxy_url") {
+				if isCredentialPolicyMetadataKey(k) || strings.EqualFold(strings.TrimSpace(k), "proxy_url") {
 					continue
 				}
 				if _, inUpdated := updated.Metadata[k]; !inUpdated {
@@ -438,9 +438,9 @@ func mergeAuthContent(base, current, updated *Auth) *Auth {
 }
 
 // A token refresh or request-auth preparation is not a configuration update.
-func isRequestLimitMetadataKey(key string) bool {
+func isCredentialPolicyMetadataKey(key string) bool {
 	switch CanonicalCredentialMetadataKey(key) {
-	case "concurrency_limit", "rpm_limit":
+	case "concurrency_limit", "rpm_limit", "codex_cloaking":
 		return true
 	default:
 		return false

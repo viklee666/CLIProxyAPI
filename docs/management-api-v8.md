@@ -159,63 +159,15 @@ HTTP 499 and client context cancellation stop the request without retrying anoth
 
 Codex stored credentials automatically withhold bounded stream bootstrap events so quota, rate-limit, and overload errors before semantic output can trigger internal failover. Once content or a tool operation is accepted, execution cannot be replayed, even if translation emits no downstream bytes for that event. An error after that boundary is returned in-stream rather than duplicating generation. Configured provider keys retain the explicit bootstrap-buffering setting.
 
-### Codex multi-agent configuration migration
+## Codex header cloaking
 
-`client.codex.optimize-multi-agent-v2` is the sole runtime setting. Loading older
-YAML accepts `providers.codex.optimize-multi-agent-v2`,
-`oauth.providers.codex.optimize-multi-agent-v2`, and the flat
-`codex.optimize-multi-agent-v2` path. The client path always wins conflicts,
-including explicit `false` or `null`. If it is absent, the historical OAuth path
-wins over `providers`, which wins over the flat path.
+The visual configuration editor exposes **Codex header cloaking (global default)** under Header Defaults / Codex Header Defaults. It controls `codex.disable-codex-cloaking` with a positive UI switch: on writes `false`, off writes `true`. The legacy default remains enabled.
 
-These aliases now have client-wide semantics, not OAuth-only scope. Loading does
-not rewrite legacy-only settings; normalization removes aliases conflicting with
-the client path. A successful v8 write migrates the aliases while preserving their
-comments. Historical API paths remain usable. Home configuration publishers
-need matching client schema support before emitting the new path; older YAML
-payloads remain readable.
+Each Codex provider editor and Codex auth-file field editor offers **Use global default / Enabled / Disabled**. Provider records persist the optional boolean `codex-cloaking`; OAuth auth files persist `codex_cloaking`. Explicit true or false takes precedence over the global default on HTTP/SSE and WebSocket requests. Omission inherits the global default; PATCH with null clears an override. Changing the global setting does not rewrite credential overrides. OAuth refresh preserves the policy.
 
-## Operational endpoints
+To cloak only selected upstreams, disable the global default and enable cloaking on the desired Codex providers or OAuth credentials. Cloaking forces the built-in Codex `User-Agent` and `Originator` after custom credential headers. Disabling it removes that forced override; normal header defaults still apply. `codex-header-defaults` remains restricted to OAuth credentials, and its User-Agent is overridden when cloaking is enabled. Existing established WebSocket connections keep their handshake headers until a new connection is made.
 
-All paths below are relative to `/v8/management`. Request and response bodies
-retain the corresponding business operation's fields.
-
-| Path | Methods | Description |
-| --- | --- | --- |
-| `/config/upstream/<provider>` | GET, PUT, PATCH, DELETE | Manage shared provider settings. |
-| `/server/server-id` | GET | Get the active deployment UUID. |
-| `/server/latest-version` | GET | Get latest release information. |
-| `/requests/api-call` | POST | Make an authenticated upstream call. |
-| `/requests/pelican` | GET, POST | Resolve an exact target and its models, or run a pinned comparison challenge. |
-| `/routing/cooldown/reset` | POST | Clear credential cooldown. |
-| `/routing/model-definitions/<channel>` | GET | Get model definitions. |
-| `/observability/logs` | GET, DELETE | Read or clear application logs. |
-| `/observability/logs/errors` | GET | List error-log files. |
-| `/observability/logs/errors/<name>` | GET | Download an error-log file. |
-| `/observability/logs/requests/<id>` | GET | Get a request log. |
-| `/observability/usage/api-keys` | GET | Get API-key usage. |
-| `/observability/usage/queue` | GET | Get queued usage events. |
-| `/credentials` | GET, POST, DELETE | List, upload, or delete credential files. |
-| `/credentials/models` | GET | Get credential models. |
-| `/credentials/download` | GET | Download a credential file. |
-| `/credentials/status` | PATCH | Change credential status. |
-| `/credentials/fields` | PATCH | Change credential fields. |
-| `/credentials/refresh` | POST | Refresh credentials. |
-| `/credentials/verify` | POST | Run an operator-triggered, account-pinned inference verification using an isolated session and minimal 1-token prompt. |
-| `/oauth/import?provider=vertex` | POST | Import a Vertex service account using a multipart `file` upload. |
-| `/oauth/auth-url?provider=<provider>` | GET, POST | Start built-in or plugin OAuth (supports `name`/`auth_index` for targeted credential recovery and optional `verify` opt-in). |
-| `/oauth/siwc/bind` | POST | Start SIWC binding to an existing file-backed Codex OAuth credential. |
-| `/oauth/siwc/status` | GET | Read local SIWC credential status (`off`, `valid`, or `invalid`). |
-| `/oauth/status?state=<state>` | GET | Get login status. |
-| `/oauth/session?state=<state>` | DELETE | Cancel a login session. |
-| `/oauth/callback` | GET, POST | Submit an OAuth callback. |
-| `/plugins` | GET | List installed plugins. |
-| `/plugins/<id>` | DELETE | Delete a plugin. |
-| `/plugins/store` | GET | List the plugin store (supports optional `?refresh=true` to bypass cached release checks). |
-| `/plugins/store/<id>/install` | POST | Install or update a plugin. |
-| `/plugins/<id>/quota` | GET, POST, DELETE | Read, fetch, or reset plugin quota. |
-
-### Pelican generation comparison
+## Pelican generation comparison
 
 `GET` and `POST /v8/management/requests/pelican` require management authentication. The manager extension forwards only this explicit v8 path using its saved CPA management key. `GET` resolves one exact runtime target and returns its `auth_id`, `auth_index`, `name`, and published `models`. For configured providers, supply `provider_kind` and the zero-based `config_index`; OpenAI-compatible key entries also use `key_index`. Supported kinds are `gemini`, `interactions`, `codex`, `claude`, `vertex`, `openai`, `xai`, and `meta`. Credential discovery accepts `auth_id` or the file `name` and `auth_index`.
 

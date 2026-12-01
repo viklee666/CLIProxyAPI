@@ -3,6 +3,7 @@ import { Modal } from '@/components/ui/Modal';
 import { Button } from '@/components/ui/Button';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
 import { Input } from '@/components/ui/Input';
+import { CodexCloakingSelect } from '@/components/providers/CodexCloakingSelect';
 import { RequestLimitsInput } from '@/components/providers/RequestLimitsInput';
 import { validRequestLimits } from '@/components/providers/requestLimits';
 import { ToggleSwitch } from '@/components/ui/ToggleSwitch';
@@ -154,6 +155,13 @@ export function AuthFilesPrefixProxyEditorModal(props: AuthFilesPrefixProxyEdito
                     disabled={disableControls || editor.saving || !editor.json}
                     onChange={(e) => onChange('priority', e.target.value)}
                   />
+                  {editor.providerKey === 'codex' && (
+                    <CodexCloakingSelect
+                      value={editor.codexCloaking}
+                      onChange={(value) => onChange('codexCloaking', value ?? 'inherit')}
+                      disabled={disableControls || editor.saving}
+                    />
+                  )}
                   {supportsAuthFileWebsockets(editor.providerKey) && (
                     <div className="form-group">
                       <label>{t('auth_files.websockets_label')}</label>

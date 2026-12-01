@@ -207,6 +207,16 @@
     "tenant_management": "租戶管理",
     "tenant_management_short": "租戶"
   },
+  "codex_cloaking": {
+    "global_label": "Codex 請求標頭偽裝（全域預設）",
+    "global_hint": "預設強制使用內建 Codex User-Agent 與 Originator。每個 Codex 提供商或認證檔案可單獨覆寫；若只想為部分上游啟用，請關閉此處，再到對應項目中選擇開啟。",
+    "label": "Codex 請求標頭偽裝",
+    "inherit": "跟隨全域",
+    "enabled": "開啟",
+    "disabled": "關閉",
+    "hint": "僅影響此提供商或憑證的 HTTP/SSE 與 WebSocket 請求。開啟會覆寫自訂 User-Agent 與 Originator；關閉則不強制覆寫。",
+    "defaults_hint": "僅用於 Codex OAuth 憑證。該憑證開啟偽裝時，User-Agent 將被內建值覆寫。"
+  },
   "client_access": {
     "groups_title": "客戶端分組",
     "groups_description": "將上游憑證劃分為獨立資源池，並授權給不同客戶端 Key。",

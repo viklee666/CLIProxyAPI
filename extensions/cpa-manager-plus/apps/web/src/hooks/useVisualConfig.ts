@@ -468,6 +468,7 @@ function getNextDirtyFields(
       'claudeHeaderStabilizeDeviceProfile',
       'codexHeaderUserAgent',
       'codexHeaderBetaFeatures',
+      'codexCloakingEnabled',
       'codexIdentityConfuse',
     ] as Array<keyof VisualConfigValues>
   ).forEach(updateScalarDirty);
@@ -867,6 +868,7 @@ export function useVisualConfig() {
           typeof codexHeaderDefaults?.['beta-features'] === 'string'
             ? codexHeaderDefaults['beta-features']
             : '',
+        codexCloakingEnabled: codex?.['disable-codex-cloaking'] !== true,
         codexIdentityConfuse: Boolean(codex?.['identity-confuse'] ?? codex?.identityConfuse),
 
         quotaSwitchProject: Boolean(quotaExceeded?.['switch-project'] ?? false),
@@ -1214,6 +1216,11 @@ export function useVisualConfig() {
             );
           }
           deleteIfMapEmpty(doc, ['codex-header-defaults']);
+        }
+
+        if (isDirty('codexCloakingEnabled')) {
+          ensureMapInDoc(doc, ['codex']);
+          doc.setIn(['codex', 'disable-codex-cloaking'], !values.codexCloakingEnabled);
         }
 
         const codexIdentityConfusePath = ['codex', 'identity-confuse'];

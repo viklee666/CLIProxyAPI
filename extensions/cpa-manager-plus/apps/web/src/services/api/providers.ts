@@ -55,7 +55,7 @@ const COOLING_PROVIDER_KEY_FIELDS = [
   ...COMMON_PROVIDER_KEY_FIELDS,
   ...DISABLE_COOLING_FIELDS,
 ] as const;
-const CODEX_KEY_FIELDS = [...COOLING_PROVIDER_KEY_FIELDS, 'websockets'] as const;
+const CODEX_KEY_FIELDS = [...COOLING_PROVIDER_KEY_FIELDS, 'websockets', 'codex-cloaking', 'codexCloaking', 'codex_cloaking'] as const;
 const CLAUDE_KEY_FIELDS = [
   ...COOLING_PROVIDER_KEY_FIELDS,
   'cloak',
@@ -511,6 +511,7 @@ const serializeProviderKey = (config: ProviderKeyConfig) => {
   if (config.prefix?.trim()) payload.prefix = config.prefix.trim();
   if (config.baseUrl) payload['base-url'] = config.baseUrl;
   if (config.websockets !== undefined) payload.websockets = config.websockets;
+  if (config.codexCloaking !== undefined) payload['codex-cloaking'] = config.codexCloaking;
   if (config.disableCooling !== undefined) payload['disable-cooling'] = config.disableCooling;
   if (config.experimentalCchSigning !== undefined) {
     payload['experimental-cch-signing'] = config.experimentalCchSigning;
@@ -791,7 +792,7 @@ export const providersApi = {
       match: original.apiKey,
       'match-base-url': original.baseUrl ?? '',
       'match-auth-index': original.authIndex,
-      value: serializeProviderKeyPatch(value),
+      value: { ...serializeProviderKeyPatch(value), 'codex-cloaking': value.codexCloaking ?? null },
     }),
 
   deleteCodexConfig: (apiKey: string, baseUrl?: string) =>

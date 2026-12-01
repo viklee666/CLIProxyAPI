@@ -197,17 +197,10 @@ type ClaudeHeaderDefaults struct {
 	ClientRequestID        string   `yaml:"client-request-id,omitempty" json:"client-request-id,omitempty"`
 }
 
-// Supported ClaudeHeaderDefaults.ClientRequestID values. An empty value means
-// ClaudeClientRequestIDOn.
-const (
-	ClaudeClientRequestIDOn          = "on"
-	ClaudeClientRequestIDOff         = "off"
-	ClaudeClientRequestIDPassthrough = "passthrough"
-)
-
-// CodexHeaderDefaults configures fallback header values injected into Codex
-// model requests for OAuth/file-backed auth when the client omits them.
-// UserAgent applies to HTTP and websocket requests; BetaFeatures only applies to websockets.
+// CodexHeaderDefaults configures header values for Codex OAuth/file-backed auth.
+// UserAgent applies to HTTP and websocket requests with precedence over the client
+// header, unless cloaking forces the built-in identity. BetaFeatures only fills a
+// missing websocket header.
 type CodexHeaderDefaults struct {
 	UserAgent    string `yaml:"user-agent" json:"user-agent"`
 	BetaFeatures string `yaml:"beta-features" json:"beta-features"`
@@ -327,13 +320,9 @@ func (c ResponseCompressionConfig) EffectiveMinBytes() int {
 
 // CodexConfig configures provider-wide Codex request behavior.
 type CodexConfig struct {
-	// WebsocketCompression controls upstream and downstream permessage-deflate; unset means enabled.
-	WebsocketCompression *bool `yaml:"websocket-compression,omitempty" json:"websocket-compression,omitempty"`
-	// UpstreamRequestCompression enables zstd request bodies for the ChatGPT Codex backend.
-	UpstreamRequestCompression bool `yaml:"upstream-request-compression" json:"upstream-request-compression"`
-	// UpstreamRequestCompressionMinBytes defaults to 1024 when zero or negative.
-	UpstreamRequestCompressionMinBytes int `yaml:"upstream-request-compression-min-bytes,omitempty" json:"upstream-request-compression-min-bytes,omitempty"`
-	// DisableCodexCloaking disables forcing the official Codex identity headers on HTTP/SSE and WebSocket requests.
+	IdentityConfuse bool `yaml:"identity-confuse" json:"identity-confuse"`
+	// DisableCodexCloaking disables forcing official identity headers by default.
+	// Explicit CodexCloaking credential overrides take precedence on HTTP/SSE and WebSocket.
 	DisableCodexCloaking bool `yaml:"disable-codex-cloaking" json:"disable-codex-cloaking"`
 	// StreamBootstrapBuffering holds back the frames that arrive before generation starts, none of
 	// which the client has seen anything from - the handshake (response.created, response.in_progress,
@@ -926,6 +915,10 @@ type CodexKey struct {
 
 	// Websockets enables the Responses API websocket transport for this credential.
 	Websockets bool `yaml:"websockets,omitempty" json:"websockets,omitempty"`
+
+	// CodexCloaking overrides the global Codex identity-header policy for this credential.
+	// Nil inherits the global policy; true forces the official headers; false preserves custom headers.
+	CodexCloaking *bool `yaml:"codex-cloaking,omitempty" json:"codex-cloaking,omitempty"`
 
 	// AlphaSearch allows this Codex API key to serve the Alpha Search endpoint.
 	AlphaSearch bool `yaml:"alpha-search,omitempty" json:"alpha-search,omitempty"`
