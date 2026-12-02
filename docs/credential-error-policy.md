@@ -4,13 +4,17 @@ Codex OAuth credentials and configured Codex API keys support independent `force
 
 Client groups expose `force_fast` and `force_ultrafast` through the group API and editor. An enabled group's settings apply to every assigned Codex credential, including administrator requests. A credential in several enabled groups uses the strongest enabled tier, combined with its own flags. Removing a binding or disabling a group removes that group's override. Group settings do not grant access to credentials.
 
-All provider families and OAuth credentials expose a custom error policy in their editors. Existing credentials without a policy retain the existing scheduler. Enabling the policy with `{}` uses these defaults:
+All provider families and OAuth credentials expose separate **Custom cooldown status codes** and **Custom disable status codes** switches in their editors. Either switch can be enabled on its own. Turning a switch off preserves its code list and cooldown duration for later use. Both switches off explicitly suppress both policy actions; **Restore default error handling** removes the policy and restores the existing scheduler (or provider-policy inheritance for individual OpenAI-compatible keys).
+
+Existing credentials without a policy retain the existing scheduler. Existing policies without enable flags retain their original behavior. An explicit policy of `{}` still uses both sets of defaults:
 
 | Setting | Default |
 | --- | --- |
 | Cooldown status codes | 401, 404, 408, 429, 500, 502, 504, 520, 521, 522, 523, 524, 525, 526 |
 | Cooldown duration | 600 seconds (10 minutes) |
 | Automatic disable status codes | 503, 403, 402 |
+
+Set `cooldown-enabled` and `disable-enabled` independently within `error-policy` (or OAuth `error_policy`). A `false` flag suppresses its action without clearing the saved list. Omitted or null flags retain the original list-based behavior. For example, `{"cooldown-enabled":true,"disable-enabled":false}` enables only cooldown with its default codes and duration; reversing the flags enables only automatic disabling. Both flags `false` suppress both actions, including legacy HTTP cooldown rules.
 
 The code lists accept HTTP errors from 400 to 599. An omitted or null list uses its defaults. An explicit empty array disables that action. The disable list takes precedence when a code occurs in both lists. Unlisted HTTP errors do not trigger legacy cooldown rules when a custom policy is enabled. Non-HTTP transport and cancellation handling remain unchanged. Explicit custom policies override legacy HTTP cooldown classification, including request-scoped cooldown rules; they do not change request retry/stop decisions.
 
@@ -27,6 +31,8 @@ codex-api-key:
     force-fast: true
     force-ultrafast: false
     error-policy:
+      cooldown-enabled: true
+      disable-enabled: false
       cooldown-status-codes: [429, 500, 502]
       cooldown-seconds: 600
       disable-status-codes: [503, 403, 402]
@@ -40,6 +46,8 @@ OAuth JSON uses the same nested policy field names:
   "force_fast": true,
   "force_ultrafast": false,
   "error_policy": {
+    "cooldown-enabled": true,
+    "disable-enabled": false,
     "cooldown-status-codes": [429, 500, 502],
     "cooldown-seconds": 600,
     "disable-status-codes": [503, 403, 402]

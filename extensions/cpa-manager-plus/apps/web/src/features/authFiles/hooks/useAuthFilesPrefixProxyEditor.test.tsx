@@ -19,7 +19,7 @@ vi.mock('@/stores', () => ({
 }));
 
 describe('OAuth credential cloaking editor', () => {
-  it('saves tier and error policy changes without rewriting tokens, and removes the policy when disabled', async () => {
+  it('saves tier and independent error policy switches without rewriting tokens, and restores default handling', async () => {
     vi.clearAllMocks();
     mocks.downloadText.mockResolvedValue(JSON.stringify({ type: 'codex', refresh_token: 'keep' }));
     mocks.patchFields.mockResolvedValue({});
@@ -32,7 +32,7 @@ describe('OAuth credential cloaking editor', () => {
     let renderer!: ReactTestRenderer;
     act(() => { renderer = create(<Harness />); });
     await act(async () => { await result.openPrefixProxyEditor({ name: 'codex.json', type: 'codex' }); });
-    const policy = { 'cooldown-status-codes': [418], 'disable-status-codes': [], 'cooldown-seconds': 90 };
+    const policy = { 'cooldown-enabled': true, 'disable-enabled': false, 'cooldown-status-codes': [418], 'disable-status-codes': [503], 'cooldown-seconds': 90 };
     act(() => { result.handlePrefixProxyChange('forceFast', true); result.handlePrefixProxyChange('forceUltrafast', true); result.handlePrefixProxyChange('errorPolicy', policy); });
     expect(result.prefixProxyDirty).toBe(true);
     expect(JSON.parse(result.prefixProxyUpdatedText)).toMatchObject({ refresh_token: 'keep', error_policy: policy, force_fast: true, force_ultrafast: true });

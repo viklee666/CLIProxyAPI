@@ -9,6 +9,7 @@ import (
 )
 
 func TestCredentialErrorPolicyActions(t *testing.T) {
+	on, off := true, false
 	for _, tc := range []struct {
 		name       string
 		policy     *config.CredentialErrorPolicy
@@ -17,6 +18,16 @@ func TestCredentialErrorPolicyActions(t *testing.T) {
 		seconds    int
 		coolingOff bool
 	}{
+		{name: "only cooldown enabled", policy: &config.CredentialErrorPolicy{CooldownEnabled: &on, DisableEnabled: &off}, code: 429, seconds: 600},
+		{name: "cooldown alone does not disable", policy: &config.CredentialErrorPolicy{CooldownEnabled: &on, DisableEnabled: &off}, code: 503},
+		{name: "only disable enabled", policy: &config.CredentialErrorPolicy{CooldownEnabled: &off, DisableEnabled: &on}, code: 503, disabled: true},
+		{name: "disable alone does not cool down", policy: &config.CredentialErrorPolicy{CooldownEnabled: &off, DisableEnabled: &on}, code: 429},
+		{name: "both enabled", policy: &config.CredentialErrorPolicy{CooldownEnabled: &on, DisableEnabled: &on}, code: 429, seconds: 600},
+		{name: "both off skips legacy cooldown", policy: &config.CredentialErrorPolicy{CooldownEnabled: &off, DisableEnabled: &off}, code: 429},
+		{name: "both off skips default disable", policy: &config.CredentialErrorPolicy{CooldownEnabled: &off, DisableEnabled: &off}, code: 503},
+		{name: "disabled action retains overlapping codes", policy: &config.CredentialErrorPolicy{CooldownEnabled: &on, DisableEnabled: &off, CooldownStatusCodes: []int{503}, DisableStatusCodes: []int{503}}, code: 503, seconds: 600},
+		{name: "disabled cooldown ignores saved codes", policy: &config.CredentialErrorPolicy{CooldownEnabled: &off, DisableEnabled: &on, CooldownStatusCodes: []int{418}, DisableStatusCodes: []int{402}}, code: 418},
+		{name: "enabled empty lists trigger nothing", policy: &config.CredentialErrorPolicy{CooldownEnabled: &on, DisableEnabled: &on, CooldownStatusCodes: []int{}, DisableStatusCodes: []int{}}, code: 503},
 		{name: "default 503 disables", policy: &config.CredentialErrorPolicy{}, code: 503, disabled: true},
 		{name: "default 403 disables", policy: &config.CredentialErrorPolicy{}, code: 403, disabled: true},
 		{name: "default 402 disables", policy: &config.CredentialErrorPolicy{}, code: 402, disabled: true},

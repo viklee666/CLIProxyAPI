@@ -8,8 +8,9 @@ import (
 )
 
 func TestCredentialErrorPolicySynthesisEveryProvider(t *testing.T) {
-	policy := &config.CredentialErrorPolicy{CooldownStatusCodes: []int{418}, CooldownSeconds: 90, DisableStatusCodes: []int{}}
-	override := &config.CredentialErrorPolicy{CooldownStatusCodes: []int{}, DisableStatusCodes: []int{401}}
+	on, off := true, false
+	policy := &config.CredentialErrorPolicy{CooldownEnabled: &on, DisableEnabled: &off, CooldownStatusCodes: []int{418}, CooldownSeconds: 90, DisableStatusCodes: []int{403}}
+	override := &config.CredentialErrorPolicy{CooldownEnabled: &off, DisableEnabled: &on, CooldownStatusCodes: []int{429}, DisableStatusCodes: []int{401}}
 	cfg := &config.Config{
 		GeminiKey:           []config.GeminiKey{{APIKey: "test", ErrorPolicy: policy}},
 		InteractionsKey:     []config.GeminiKey{{APIKey: "test", ErrorPolicy: policy}},

@@ -535,10 +535,12 @@ nonstream-keepalive-interval: 0
 #     force-fast: false # force service_tier=priority for all requests using this credential
 #     force-ultrafast: false # force service_tier=ultrafast; takes precedence over force-fast
 #     error-policy: # optional for every provider family; omit to retain existing scheduling
+#       cooldown-enabled: true # independent switch; false retains settings but suppresses cooldown
+#       disable-enabled: false # independent switch; true enables automatic disabling
 #       cooldown-status-codes: [401, 404, 408, 429, 500, 502, 504, 520, 521, 522, 523, 524, 525, 526]
 #       cooldown-seconds: 600 # credential-wide cooldown; default 10 minutes
 #       disable-status-codes: [503, 403, 402] # requires manual re-enable; [] disables this action
-#     # Lists omitted inside error-policy use defaults; [] explicitly disables the action.
+#     # Omitted enable flags retain list-based behavior. Omitted lists use defaults; [] disables the action.
 #     headers:
 #       X-Custom-Header: "custom-value"
 #       # Values starting with "$" dynamically copy the header value from downstream client requests.

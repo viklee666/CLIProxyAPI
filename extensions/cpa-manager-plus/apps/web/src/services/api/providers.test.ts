@@ -28,6 +28,17 @@ beforeEach(() => {
 });
 
 describe('provider credential policies', () => {
+  it.each([[true, false], [false, true], [false, false], [true, true]])(
+    'round-trips independent cooldown=%s and disable=%s switches',
+    async (cooldown, disable) => {
+      const policy = { 'cooldown-enabled': cooldown, 'disable-enabled': disable, 'cooldown-status-codes': [418], 'disable-status-codes': [403], 'cooldown-seconds': 90 };
+      mocks.get.mockResolvedValueOnce({ 'codex-api-key': [{ 'api-key': 'key', 'error-policy': policy }] });
+      const [record] = await providersApi.getCodexConfigs();
+      expect(record.errorPolicy).toEqual(policy);
+      await providersApi.updateCodexConfig(record, record);
+      expect(mocks.patch).toHaveBeenCalledWith('/codex-api-key', expect.objectContaining({ value: expect.objectContaining({ 'error-policy': policy }) }));
+    }
+  );
   it('round-trips forced Codex tiers and explicit empty status lists', async () => {
     const policy = { 'cooldown-status-codes': [], 'disable-status-codes': [], 'cooldown-seconds': 75 };
     mocks.get.mockResolvedValueOnce({ 'codex-api-key': [{ 'api-key': 'key', 'force-fast': true, 'force-ultrafast': true, 'error-policy': policy }] });

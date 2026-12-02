@@ -9,7 +9,10 @@ import (
 
 // CredentialErrorPolicy controls credential-wide handling of upstream HTTP errors.
 // Nil code lists use defaults; explicit empty lists disable the corresponding action.
+// Optional enable flags allow each action to be switched off without losing its settings.
 type CredentialErrorPolicy struct {
+	CooldownEnabled     *bool `yaml:"cooldown-enabled,omitempty" json:"cooldown-enabled,omitempty"`
+	DisableEnabled      *bool `yaml:"disable-enabled,omitempty" json:"disable-enabled,omitempty"`
 	CooldownStatusCodes []int `yaml:"cooldown-status-codes" json:"cooldown-status-codes"`
 	CooldownSeconds     int   `yaml:"cooldown-seconds,omitempty" json:"cooldown-seconds,omitempty"`
 	DisableStatusCodes  []int `yaml:"disable-status-codes" json:"disable-status-codes"`
@@ -27,6 +30,12 @@ func (p *CredentialErrorPolicy) UnmarshalJSON(data []byte) error {
 
 func (p CredentialErrorPolicy) MarshalYAML() (any, error) {
 	value := make(map[string]any)
+	if p.CooldownEnabled != nil {
+		value["cooldown-enabled"] = *p.CooldownEnabled
+	}
+	if p.DisableEnabled != nil {
+		value["disable-enabled"] = *p.DisableEnabled
+	}
 	if p.CooldownStatusCodes != nil {
 		value["cooldown-status-codes"] = p.CooldownStatusCodes
 	}
@@ -67,6 +76,9 @@ func (p *CredentialErrorPolicy) Validate() error {
 }
 
 func (p *CredentialErrorPolicy) CooldownCodes() []int {
+	if p != nil && p.CooldownEnabled != nil && !*p.CooldownEnabled {
+		return nil
+	}
 	if p != nil && p.CooldownStatusCodes != nil {
 		return p.CooldownStatusCodes
 	}
@@ -74,6 +86,9 @@ func (p *CredentialErrorPolicy) CooldownCodes() []int {
 }
 
 func (p *CredentialErrorPolicy) DisableCodes() []int {
+	if p != nil && p.DisableEnabled != nil && !*p.DisableEnabled {
+		return nil
+	}
 	if p != nil && p.DisableStatusCodes != nil {
 		return p.DisableStatusCodes
 	}
