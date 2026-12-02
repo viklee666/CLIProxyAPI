@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/Button';
 import { Drawer } from '@/components/ui/Drawer';
 import { Input } from '@/components/ui/Input';
+import { CodexServiceTierInput } from '@/components/providers/CodexServiceTierInput';
 import { CodexCloakingSelect } from '@/components/providers/CodexCloakingSelect';
 import { RequestLimitsInput } from '@/components/providers/RequestLimitsInput';
 import { requestLimits, requestLimitsChanged, validRequestLimits } from '@/components/providers/requestLimits';
@@ -632,6 +633,7 @@ export function CodexEditDrawer({
               disabled={disabled || saving}
               required
             />
+            <CodexServiceTierInput fast={form.forceFast} ultrafast={form.forceUltrafast} onFastChange={(forceFast) => setForm((prev) => ({ ...prev, forceFast }))} onUltrafastChange={(forceUltrafast) => setForm((prev) => ({ ...prev, forceUltrafast }))} disabled={disabled || saving} />
             <RequestLimitsInput value={form} onChange={(limits) => setForm((prev) => ({ ...prev, ...limits }))} disabled={disabled || saving} />
             <Input
               label={t('ai_providers.priority_label')}

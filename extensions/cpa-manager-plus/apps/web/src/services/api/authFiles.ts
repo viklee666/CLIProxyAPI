@@ -77,6 +77,9 @@ export type AuthFilesListQuery = {
 };
 type AuthFileJsonValue = Record<string, unknown> | Record<string, unknown>[];
 export type AuthFileFieldsPatch = {
+  error_policy?: import('@/types/provider').CredentialErrorPolicy | null;
+  force_fast?: boolean;
+  force_ultrafast?: boolean;
   prefix?: string;
   proxy_url?: string;
   websockets?: boolean;
@@ -502,6 +505,13 @@ const applyFieldsPatchToAuthRecord = (
     }
   }
 
+  for (const key of ['error_policy', 'force_fast', 'force_ultrafast'] as const) {
+    if (fields[key] !== undefined) {
+      delete next[key.replace(/_/g, '-')];
+      if (fields[key] === null) delete next[key];
+      else next[key] = fields[key];
+    }
+  }
   if (fields.codex_cloaking !== undefined) {
     delete next['codex-cloaking'];
     if (fields.codex_cloaking === null) delete next.codex_cloaking;

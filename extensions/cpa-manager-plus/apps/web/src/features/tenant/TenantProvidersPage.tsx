@@ -1,3 +1,8 @@
+import { CredentialUnfreezeButton } from '@/components/providers/CredentialUnfreezeButton';
+import type { CredentialErrorPolicy } from '@/types/provider';
+import { CredentialErrorPolicyInput } from '@/components/providers/CredentialErrorPolicyInput';
+import { CodexServiceTierInput } from '@/components/providers/CodexServiceTierInput';
+import { validErrorPolicy } from '@/components/providers/credentialErrorPolicy';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Button } from '@/components/ui/Button';
 import { HeaderInputList } from '@/components/ui/HeaderInputList';
@@ -26,6 +31,9 @@ import styles from './TenantPanel.module.scss';
 type ProviderExtra = Record<string, unknown>;
 
 type ProviderForm = {
+  errorPolicy?: CredentialErrorPolicy | null;
+  forceFast?: boolean;
+  forceUltrafast?: boolean;
   channel: TenantProviderChannel;
   name: string;
   baseURL: string;
@@ -167,6 +175,7 @@ const serializeModels = (entries: ModelEntry[]) => {
 const withoutKnownExtra = (extra: ProviderExtra) => {
   const next = { ...extra };
   for (const key of [
+    'error_policy', 'error-policy', 'force_fast', 'force-fast', 'force_ultrafast', 'force-ultrafast',
     'excluded_models',
     'excluded-models',
     'disable_cooling',
@@ -188,6 +197,8 @@ const withoutKnownExtra = (extra: ProviderExtra) => {
 
 const serializeExtra = (form: ProviderForm): ProviderExtra => {
   const extra = withoutKnownExtra(form.extra);
+  if (form.errorPolicy != null) extra.error_policy = form.errorPolicy;
+  if (form.channel === 'codex') { extra.force_fast = Boolean(form.forceFast); extra.force_ultrafast = Boolean(form.forceUltrafast); }
   const excludedModels = textList(form.excludedModels);
   if (excludedModels.length) extra.excluded_models = excludedModels;
   if (form.channel !== 'vertex' && form.disableCooling) extra.disable_cooling = true;
@@ -236,6 +247,9 @@ const formForProvider = (provider: TenantProvider): ProviderForm => {
   const extra = asRecord(provider.extra);
   const cloak = asRecord(readExtra(extra, 'cloak'));
   return {
+    errorPolicy: readExtra(extra, 'error_policy', 'error-policy') as CredentialErrorPolicy | undefined,
+    forceFast: booleanExtra(extra, 'force_fast', 'force-fast'),
+    forceUltrafast: booleanExtra(extra, 'force_ultrafast', 'force-ultrafast'),
     channel: provider.channel,
     name: provider.name,
     baseURL: provider.base_url,
@@ -330,6 +344,7 @@ export function TenantProvidersPage() {
   };
 
   const save = async () => {
+    if (!validErrorPolicy(form.errorPolicy)) { showNotification('请输入有效的错误码与冷却时长', 'error'); return; }
     if (!form.name.trim()) {
       showNotification('请填写提供商名称', 'error');
       return;
@@ -470,12 +485,23 @@ export function TenantProvidersPage() {
                   <td>{provider.base_url || '默认地址'}</td>
                   <td>{provider.priority}</td>
                   <td>
+                    {provider.cooldown_until && !provider.disabled && Date.parse(provider.cooldown_until) > Date.now() && (
+                      <div>
+                        <span>冷却至 {new Date(provider.cooldown_until).toLocaleString()} </span>
+                        <CredentialUnfreezeButton disabled={loading || saving} onUnfreeze={() => tenantProvidersApi.unfreeze(provider.id)} onComplete={load} />
+                      </div>
+                    )}
+                    {provider.automatic_disabled && <div className={styles.muted}>{provider.disable_reason}</div>}
                     <span className={`${styles.badge} ${provider.disabled ? styles.disabled : styles.enabled}`}>
                       {provider.disabled ? '已停用' : '可用'}
                     </span>
                   </td>
                   <td>
                     <div className={styles.actions}>
+                      {provider.automatic_disabled && <Button size="xs" onClick={async () => {
+                        try { await tenantProvidersApi.update(provider.id, { disabled: false }); await load(); }
+                        catch (err) { showNotification(err instanceof Error ? err.message : '重新启用失败', 'error'); }
+                      }}>重新启用</Button>}
                       <Button size="xs" variant="secondary" onClick={() => void test(provider)}>
                         测试
                       </Button>
@@ -655,6 +681,10 @@ export function TenantProvidersPage() {
               />
             </label>
           ) : null}
+          <div className={styles.fullWidth}>
+            <CredentialErrorPolicyInput value={form.errorPolicy} onChange={(errorPolicy) => setForm((current) => ({ ...current, errorPolicy }))} disabled={saving} />
+            {form.channel === 'codex' && <CodexServiceTierInput fast={form.forceFast} ultrafast={form.forceUltrafast} onFastChange={(forceFast) => setForm((current) => ({ ...current, forceFast }))} onUltrafastChange={(forceUltrafast) => setForm((current) => ({ ...current, forceUltrafast }))} disabled={saving} />}
+          </div>
           {supportsDisableCooling ? (
             <div className={styles.fullWidth}>
               <ToggleSwitch

@@ -17,6 +17,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/router-for-me/CLIProxyAPI/v7/internal/clientaccess"
 	tenantservice "github.com/router-for-me/CLIProxyAPI/v7/internal/tenant"
+	coreauth "github.com/router-for-me/CLIProxyAPI/v7/sdk/cliproxy/auth"
 	"github.com/router-for-me/CLIProxyAPI/v7/sdk/proxyutil"
 )
 
@@ -38,6 +39,7 @@ type failedLogin struct {
 // Handler owns only the tenant-facing API surface. It intentionally does not
 // share the management middleware or any management credentials.
 type Handler struct {
+	authManager  *coreauth.Manager
 	tenants      *tenantservice.Service
 	clientAccess *clientaccess.Service
 	syncAuths    func(context.Context) error
@@ -46,8 +48,13 @@ type Handler struct {
 	attempts   map[string]*failedLogin
 }
 
-func NewHandler(tenants *tenantservice.Service, clientAccess *clientaccess.Service, syncAuths func(context.Context) error) *Handler {
+func NewHandler(tenants *tenantservice.Service, clientAccess *clientaccess.Service, syncAuths func(context.Context) error, managers ...*coreauth.Manager) *Handler {
+	var manager *coreauth.Manager
+	if len(managers) > 0 {
+		manager = managers[0]
+	}
 	return &Handler{
+		authManager:  manager,
 		tenants:      tenants,
 		clientAccess: clientAccess,
 		syncAuths:    syncAuths,
@@ -72,6 +79,7 @@ func (h *Handler) Register(engine *gin.Engine) {
 		tenantAPI.GET("/providers/:id", h.GetProvider)
 		tenantAPI.PATCH("/providers/:id", h.UpdateProvider)
 		tenantAPI.DELETE("/providers/:id", h.DeleteProvider)
+		tenantAPI.POST("/providers/:id/unfreeze", h.UnfreezeProvider)
 		tenantAPI.POST("/providers/:id/test", h.TestProvider)
 		tenantAPI.POST("/providers/:id/models", h.DiscoverProviderModels)
 
@@ -291,6 +299,9 @@ func (h *Handler) ListProviders(c *gin.Context) {
 		writeTenantError(c, errList)
 		return
 	}
+	for i := range providers {
+		h.applyProviderRuntimeStatus(&providers[i])
+	}
 	c.JSON(http.StatusOK, providers)
 }
 
@@ -356,6 +367,19 @@ func (h *Handler) UpdateProvider(c *gin.Context) {
 	if errUpdate != nil {
 		writeTenantError(c, errUpdate)
 		return
+	}
+	if request.Disabled != nil && !*request.Disabled && h.authManager != nil {
+		if auth := h.providerRuntimeAuth(provider); auth != nil && auth.Metadata["automatic_error_disable"] == true {
+			auth.Disabled = false
+			auth.Status = coreauth.StatusActive
+			auth.StatusMessage = ""
+			auth.LastError = nil
+			auth.Metadata["disabled"] = false
+			if _, errRuntime := h.authManager.Update(c.Request.Context(), auth); errRuntime != nil {
+				writeTenantError(c, errRuntime)
+				return
+			}
+		}
 	}
 	if errSync := h.syncTenantAuths(c.Request.Context()); errSync != nil {
 		writeTenantError(c, errSync)

@@ -16,6 +16,7 @@ export interface ModelAlias {
 }
 
 export interface ApiKeyEntry {
+  errorPolicy?: CredentialErrorPolicy | null;
   apiKey: string;
   proxyUrl?: string;
   headers?: Record<string, string>;
@@ -29,7 +30,16 @@ export interface CloakConfig {
   cacheUserId?: boolean;
 }
 
+export interface CredentialErrorPolicy {
+  'cooldown-status-codes'?: number[] | null;
+  'cooldown-seconds'?: number;
+  'disable-status-codes'?: number[] | null;
+}
+
 export interface RequestLimits {
+  errorPolicy?: CredentialErrorPolicy | null;
+  forceFast?: boolean;
+  forceUltrafast?: boolean;
   concurrencyLimit?: number;
   rpmLimit?: number;
 }

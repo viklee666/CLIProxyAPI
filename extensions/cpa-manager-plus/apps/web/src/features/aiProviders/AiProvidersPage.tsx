@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { CoolingCredentials } from '@/components/providers/CoolingCredentials';
+import { AutomaticallyDisabledCredentials } from '@/components/providers/AutomaticallyDisabledCredentials';
 import { NativeProviderLimits } from './NativeProviderLimits';
 import {
   buildProviderRows,
@@ -106,6 +108,7 @@ export function AiProvidersPage() {
   const [editDrawerKind, setEditDrawerKind] = useState<ProviderKind | null>(null);
   const [editDrawerIndex, setEditDrawerIndex] = useState<number | null>(null);
   const [page, setPage] = useState(1);
+  const [credentialPolicyRefresh, setCredentialPolicyRefresh] = useState(0);
   const [pageSize, setPageSize] = useState(PROVIDER_TABLE_DEFAULT_PAGE_SIZE);
 
   const disableControls = connectionStatus !== 'connected';
@@ -157,6 +160,7 @@ export function AiProvidersPage() {
       const message = getErrorMessage(err) || t('notification.refresh_failed');
       setError(message);
     } finally {
+      setCredentialPolicyRefresh((value) => value + 1);
       setLoading(false);
     }
   }, [isCacheValid, t, updateConfigValue]);
@@ -1443,6 +1447,8 @@ export function AiProvidersPage() {
         </div>
       </div>
 
+      <CoolingCredentials disabled={actionsDisabled} refreshVersion={credentialPolicyRefresh} />
+      <AutomaticallyDisabledCredentials disabled={actionsDisabled} refreshVersion={credentialPolicyRefresh} />
       <NativeProviderLimits disabled={actionsDisabled} onPelicanTest={setPelicanTargets} onPelicanTargetsChange={setNativePelicanTargets} />
       <ProviderDetailDrawer
         row={detailRow}

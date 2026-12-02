@@ -256,6 +256,7 @@ func (h *Handler) PutGeminiKeys(c *gin.Context) {
 }
 func (h *Handler) PatchGeminiKey(c *gin.Context) {
 	type geminiKeyPatch struct {
+		credentialPolicyPatch
 		requestLimitsPatch
 		APIKey              *string                          `json:"api-key"`
 		Weight              json.RawMessage                  `json:"weight"`
@@ -326,6 +327,9 @@ func (h *Handler) PatchGeminiKey(c *gin.Context) {
 	}
 
 	entry := h.cfg.GeminiKey[targetIndex]
+	if !body.Value.credentialPolicyPatch.apply(c, &entry.ErrorPolicy) {
+		return
+	}
 	body.Value.requestLimitsPatch.apply(&entry.RequestLimits)
 	if body.Value.Name != nil {
 		entry.Name = strings.TrimSpace(*body.Value.Name)
@@ -488,6 +492,7 @@ func (h *Handler) PutInteractionsKeys(c *gin.Context) {
 }
 func (h *Handler) PatchInteractionsKey(c *gin.Context) {
 	type geminiKeyPatch struct {
+		credentialPolicyPatch
 		requestLimitsPatch
 		APIKey              *string                          `json:"api-key"`
 		Weight              json.RawMessage                  `json:"weight"`
@@ -558,6 +563,9 @@ func (h *Handler) PatchInteractionsKey(c *gin.Context) {
 	}
 
 	entry := h.cfg.InteractionsKey[targetIndex]
+	if !body.Value.credentialPolicyPatch.apply(c, &entry.ErrorPolicy) {
+		return
+	}
 	body.Value.requestLimitsPatch.apply(&entry.RequestLimits)
 	if body.Value.Name != nil {
 		entry.Name = strings.TrimSpace(*body.Value.Name)
@@ -723,6 +731,7 @@ func (h *Handler) PutClaudeKeys(c *gin.Context) {
 }
 func (h *Handler) PatchClaudeKey(c *gin.Context) {
 	type claudeKeyPatch struct {
+		credentialPolicyPatch
 		requestLimitsPatch
 		APIKey                  *string                          `json:"api-key"`
 		FingerprintProfile      *string                          `json:"fingerprint-profile"`
@@ -782,6 +791,9 @@ func (h *Handler) PatchClaudeKey(c *gin.Context) {
 	}
 
 	entry := h.cfg.ClaudeKey[targetIndex]
+	if !body.Value.credentialPolicyPatch.apply(c, &entry.ErrorPolicy) {
+		return
+	}
 	body.Value.requestLimitsPatch.apply(&entry.RequestLimits)
 	if body.Value.Name != nil {
 		entry.Name = strings.TrimSpace(*body.Value.Name)
@@ -962,6 +974,7 @@ func (h *Handler) PutOpenAICompat(c *gin.Context) {
 }
 func (h *Handler) PatchOpenAICompat(c *gin.Context) {
 	type openAICompatPatch struct {
+		credentialPolicyPatch
 		requestLimitsPatch
 		Name                  *string                             `json:"name"`
 		Prefix                *string                             `json:"prefix"`
@@ -1012,6 +1025,9 @@ func (h *Handler) PatchOpenAICompat(c *gin.Context) {
 	}
 
 	entry := h.cfg.OpenAICompatibility[targetIndex]
+	if !body.Value.credentialPolicyPatch.apply(c, &entry.ErrorPolicy) {
+		return
+	}
 	body.Value.requestLimitsPatch.apply(&entry.RequestLimits)
 	if body.Value.Name != nil {
 		entry.Name = strings.TrimSpace(*body.Value.Name)
@@ -1149,6 +1165,7 @@ func (h *Handler) PutVertexCompatKeys(c *gin.Context) {
 }
 func (h *Handler) PatchVertexCompatKey(c *gin.Context) {
 	type vertexCompatPatch struct {
+		credentialPolicyPatch
 		requestLimitsPatch
 		Name           *string                     `json:"name"`
 		APIKey         *string                     `json:"api-key"`
@@ -1205,6 +1222,9 @@ func (h *Handler) PatchVertexCompatKey(c *gin.Context) {
 	}
 
 	entry := h.cfg.VertexCompatAPIKey[targetIndex]
+	if !body.Value.credentialPolicyPatch.apply(c, &entry.ErrorPolicy) {
+		return
+	}
 	body.Value.requestLimitsPatch.apply(&entry.RequestLimits)
 	if body.Value.Name != nil {
 		entry.Name = strings.TrimSpace(*body.Value.Name)
@@ -1770,6 +1790,9 @@ func (h *Handler) PutCodexKeys(c *gin.Context) {
 }
 func (h *Handler) PatchCodexKey(c *gin.Context) {
 	type codexKeyPatch struct {
+		credentialPolicyPatch
+		ForceFast      *bool `json:"force-fast"`
+		ForceUltrafast *bool `json:"force-ultrafast"`
 		requestLimitsPatch
 		APIKey              *string                          `json:"api-key"`
 		Weight              json.RawMessage                  `json:"weight"`
@@ -1828,6 +1851,15 @@ func (h *Handler) PatchCodexKey(c *gin.Context) {
 	}
 
 	entry := h.cfg.CodexKey[targetIndex]
+	if !body.Value.credentialPolicyPatch.apply(c, &entry.ErrorPolicy) {
+		return
+	}
+	if body.Value.ForceFast != nil {
+		entry.ForceFast = *body.Value.ForceFast
+	}
+	if body.Value.ForceUltrafast != nil {
+		entry.ForceUltrafast = *body.Value.ForceUltrafast
+	}
 	body.Value.requestLimitsPatch.apply(&entry.RequestLimits)
 	if body.Value.Name != nil {
 		entry.Name = strings.TrimSpace(*body.Value.Name)
@@ -2010,6 +2042,7 @@ func (h *Handler) PutXAIKeys(c *gin.Context) {
 
 func (h *Handler) PatchXAIKey(c *gin.Context) {
 	type xaiKeyPatch struct {
+		credentialPolicyPatch
 		requestLimitsPatch
 		APIKey              *string                          `json:"api-key"`
 		Name                *string                          `json:"name"`
@@ -2066,6 +2099,9 @@ func (h *Handler) PatchXAIKey(c *gin.Context) {
 	}
 
 	entry := h.cfg.XAIKey[targetIndex]
+	if !body.Value.credentialPolicyPatch.apply(c, &entry.ErrorPolicy) {
+		return
+	}
 	body.Value.requestLimitsPatch.apply(&entry.RequestLimits)
 	if body.Value.Name != nil {
 		entry.Name = strings.TrimSpace(*body.Value.Name)
@@ -2236,6 +2272,7 @@ func (h *Handler) PutMetaKeys(c *gin.Context) {
 
 func (h *Handler) PatchMetaKey(c *gin.Context) {
 	type metaKeyPatch struct {
+		credentialPolicyPatch
 		requestLimitsPatch
 		APIKey              *string                          `json:"api-key"`
 		Priority            *int                             `json:"priority"`
@@ -2281,6 +2318,9 @@ func (h *Handler) PatchMetaKey(c *gin.Context) {
 	}
 
 	entry := h.cfg.MetaKey[targetIndex]
+	if !body.Value.credentialPolicyPatch.apply(c, &entry.ErrorPolicy) {
+		return
+	}
 	body.Value.requestLimitsPatch.apply(&entry.RequestLimits)
 	if body.Value.APIKey != nil {
 		entry.APIKey = strings.TrimSpace(*body.Value.APIKey)

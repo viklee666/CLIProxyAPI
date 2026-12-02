@@ -117,6 +117,11 @@ func (h *Handler) PatchAuthFileStatus(c *gin.Context) {
 		if !okSnapshot {
 			return
 		}
+		applyAuthDisabledState(targetAuth, *req.Disabled)
+		if _, errUpdate := h.authManager.Update(ctx, targetAuth); errUpdate != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": errUpdate.Error()})
+			return
+		}
 		h.reloadConfigAfterManagementSave(ctx, cfgSnapshot)
 		h.invalidateAuthFileCandidateCatalog()
 		if h.tokenStore != nil {
@@ -374,8 +379,8 @@ func (h *Handler) PatchAuthFileFields(c *gin.Context) {
 		} else if rootAuthFileField(fieldPath) == coreauth.AttributeWeight {
 			c.JSON(http.StatusBadRequest, gin.H{"error": "weight does not support nested fields"})
 			return
-		} else if fieldPath == "codex_cloaking" && value == nil {
-			delete(targetAuth.Metadata, "codex_cloaking")
+		} else if (fieldPath == "codex_cloaking" || fieldPath == "error_policy" || fieldPath == "force_fast" || fieldPath == "force_ultrafast") && value == nil {
+			delete(targetAuth.Metadata, fieldPath)
 		} else if fieldPath == "headers" {
 			applyAuthFileHeadersPatch(targetAuth, value)
 		} else if errSet := setAuthFileMetadataValue(targetAuth.Metadata, fieldPath, value); errSet != nil {
@@ -407,6 +412,10 @@ func (h *Handler) PatchAuthFileFields(c *gin.Context) {
 		return
 	}
 
+	if errPolicy := coreauth.ValidateAuthErrorPolicy(targetAuth); errPolicy != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": errPolicy.Error()})
+		return
+	}
 	targetAuth.UpdatedAt = time.Now()
 
 	updatedAuth, err := h.authManager.Update(ctx, targetAuth)
@@ -455,6 +464,11 @@ func normalizeAuthFilePatchFields(fields map[string]json.RawMessage) (map[string
 		}
 		originalRoot := parts[0]
 		parts[0] = coreauth.CanonicalCredentialMetadataKey(originalRoot)
+		if parts[0] == "error_policy" || parts[0] == "force_fast" || parts[0] == "force_ultrafast" {
+			if len(parts) != 1 {
+				return nil, fmt.Errorf("%s does not support nested fields", parts[0])
+			}
+		}
 		if parts[0] == "codex_cloaking" {
 			if len(parts) != 1 {
 				return nil, fmt.Errorf("codex_cloaking does not support nested fields")

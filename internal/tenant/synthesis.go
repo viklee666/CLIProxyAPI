@@ -16,6 +16,9 @@ import (
 )
 
 type providerExtra struct {
+	ErrorPolicy             *config.CredentialErrorPolicy
+	ForceFast               bool
+	ForceUltrafast          bool
 	ExcludedModels          []string
 	DisableCooling          *bool
 	Websockets              bool
@@ -149,6 +152,16 @@ func addTenantProviderExtraAttributes(auth *coreauth.Auth, rawExtra string) erro
 	extra, errExtra := decodeProviderExtra(rawExtra)
 	if errExtra != nil {
 		return errExtra
+	}
+	if auth.Metadata == nil {
+		auth.Metadata = make(map[string]any)
+	}
+	if extra.ErrorPolicy != nil {
+		auth.Metadata["error_policy"] = extra.ErrorPolicy
+	}
+	if auth.Provider == "codex" {
+		auth.Metadata["force_fast"] = extra.ForceFast
+		auth.Metadata["force_ultrafast"] = extra.ForceUltrafast
 	}
 	if extra.Cloak != nil {
 		data, errMarshal := json.Marshal(extra.Cloak)
@@ -292,6 +305,21 @@ func decodeProviderExtra(rawValue string) (providerExtra, error) {
 		return providerExtra{}, errors.New("invalid tenant provider extra")
 	}
 	extra := providerExtra{}
+	if value := firstJSONValue(values, "error_policy", "error-policy"); value != nil {
+		if errDecode := json.Unmarshal(value, &extra.ErrorPolicy); errDecode != nil {
+			return providerExtra{}, fmt.Errorf("invalid tenant provider error policy: %w", errDecode)
+		}
+	}
+	for _, flag := range []struct {
+		key, alias string
+		target     *bool
+	}{{"force_fast", "force-fast", &extra.ForceFast}, {"force_ultrafast", "force-ultrafast", &extra.ForceUltrafast}} {
+		if value := firstJSONValue(values, flag.key, flag.alias); value != nil {
+			if errDecode := json.Unmarshal(value, flag.target); errDecode != nil {
+				return providerExtra{}, fmt.Errorf("invalid tenant provider %s", flag.key)
+			}
+		}
+	}
 	if value := firstJSONValue(values, "excluded_models", "excluded-models"); value != nil {
 		if errUnmarshal := json.Unmarshal(value, &extra.ExcludedModels); errUnmarshal != nil {
 			return providerExtra{}, errors.New("invalid tenant provider excluded models")

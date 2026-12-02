@@ -1,3 +1,4 @@
+import { validErrorPolicy } from '@/components/providers/credentialErrorPolicy';
 import type { Dispatch, SetStateAction } from 'react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { requestLimits, requestLimitsChanged, validRequestLimits } from '@/components/providers/requestLimits';
@@ -103,6 +104,7 @@ const normalizeKeyHeaders = (headers: ApiKeyEntry['headers']) => {
 const normalizeApiKeyEntries = (entries: ApiKeyEntry[]) =>
   (entries ?? []).reduce<
     Array<{
+      errorPolicy: string;
       apiKey: string;
       proxyUrl: string;
       authIndex: string;
@@ -114,7 +116,7 @@ const normalizeApiKeyEntries = (entries: ApiKeyEntry[]) =>
     const authIndex = normalizeAuthIndex(entry?.authIndex) ?? '';
     const headers = normalizeKeyHeaders(entry?.headers);
     if (!apiKey && !proxyUrl && !authIndex && headers.length === 0) return acc;
-    acc.push({ apiKey, proxyUrl, authIndex, headers });
+    acc.push({ apiKey, proxyUrl, authIndex, headers, errorPolicy: JSON.stringify(entry.errorPolicy) });
     return acc;
   }, []);
 
@@ -147,6 +149,7 @@ const areNormalizedApiKeyEntriesEqual = (
     const right = b[i];
     if (!left || !right) return false;
     if (
+      left.errorPolicy !== right.errorPolicy ||
       left.apiKey !== right.apiKey ||
       left.proxyUrl !== right.proxyUrl ||
       left.authIndex !== right.authIndex
@@ -492,7 +495,7 @@ export function AiProvidersOpenAIEditLayout() {
   });
 
   const handleSave = useCallback(async () => {
-    if (!validRequestLimits(form)) return;
+    if (!validRequestLimits(form) || !form.apiKeyEntries.every((entry) => validErrorPolicy(entry.errorPolicy))) return;
     const name = form.name.trim();
     const baseUrl = form.baseUrl.trim();
     const parsedRequestScopedErrors = parseRequestScopedErrors(form.requestScopedErrorsText);
@@ -518,6 +521,7 @@ export function AiProvidersOpenAIEditLayout() {
         baseUrl,
         headers: buildHeaderObject(form.headers),
         apiKeyEntries: form.apiKeyEntries.map((entry: ApiKeyEntry) => ({
+          errorPolicy: entry.errorPolicy,
           apiKey: entry.apiKey.trim(),
           proxyUrl: entry.proxyUrl?.trim() || undefined,
           authIndex: normalizeAuthIndex(entry.authIndex) ?? undefined,

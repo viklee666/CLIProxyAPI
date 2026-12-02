@@ -7,6 +7,7 @@ import type {
   ProviderKeyConfig,
   RequestScopedErrorRule,
 } from '@/types';
+import type { CredentialErrorPolicy } from '@/types/provider';
 import type { Config } from '@/types/config';
 import { buildHeaderObject } from '@/utils/headers';
 
@@ -165,6 +166,7 @@ const normalizeApiKeyEntry = (entry: unknown): ApiKeyEntry | null => {
   const headers = record ? normalizeHeaders(record.headers) : undefined;
 
   const result: ApiKeyEntry = {
+    errorPolicy: (record?.['error-policy'] ?? record?.errorPolicy ?? undefined) as CredentialErrorPolicy | undefined,
     apiKey: trimmed,
     proxyUrl: proxyUrl ? String(proxyUrl) : undefined,
     headers,
@@ -174,6 +176,9 @@ const normalizeApiKeyEntry = (entry: unknown): ApiKeyEntry | null => {
 };
 
 const normalizeRequestLimits = (record: Record<string, unknown> | null) => ({
+  errorPolicy: (record?.['error-policy'] ?? record?.errorPolicy ?? record?.error_policy ?? undefined) as CredentialErrorPolicy | undefined,
+  forceFast: normalizeBoolean(record?.['force-fast'] ?? record?.forceFast ?? record?.force_fast),
+  forceUltrafast: normalizeBoolean(record?.['force-ultrafast'] ?? record?.forceUltrafast ?? record?.force_ultrafast),
   concurrencyLimit: normalizeNumber(record?.['concurrency-limit'] ?? record?.concurrencyLimit ?? record?.concurrency_limit),
   rpmLimit: normalizeNumber(record?.['rpm-limit'] ?? record?.rpmLimit ?? record?.rpm_limit),
 });

@@ -3,6 +3,7 @@ import { create, type ReactTestInstance, type ReactTestRenderer } from 'react-te
 import { describe, expect, it, vi } from 'vitest';
 import type { QuotaCooldownInfo } from '@/services/api/usageService';
 import type { AuthFileItem } from '@/types';
+import { CredentialUnfreezeButton } from '@/components/providers/CredentialUnfreezeButton';
 import { AuthFileCard } from './AuthFileCard';
 
 vi.mock('react-i18next', () => ({
@@ -62,6 +63,18 @@ const textContent = (node: ReactTestInstance): string =>
     .join('');
 
 describe('AuthFileCard quota cooldown presentation', () => {
+  it('offers unfreeze only for enabled credentials with an active local cooldown', () => {
+    let renderer!: ReactTestRenderer;
+    const props = { compact: true, selected: false, resolvedTheme: 'dark' as const, disableControls: false, deleting: null, statusUpdating: {}, statusBarCache: new Map(), onShowModels: vi.fn(), onDownload: vi.fn(), onOpenPrefixProxyEditor: vi.fn(), onDelete: vi.fn(), onToggleStatus: vi.fn(), onToggleSelect: vi.fn(), onUnfrozen: vi.fn() };
+    const coolingFile = { name: 'oauth.json', type: 'codex', auth_index: 'oauth-index', cooldowns: [{ retry_at: new Date(Date.now() + 600000).toISOString() }] };
+    act(() => { renderer = create(<AuthFileCard {...props} file={coolingFile} />); });
+    expect(renderer.root.findByType(CredentialUnfreezeButton).props.onComplete).toBe(props.onUnfrozen);
+    act(() => { renderer.update(<AuthFileCard {...props} file={{ ...coolingFile, disabled: true }} />); });
+    expect(renderer.root.findAllByType(CredentialUnfreezeButton)).toHaveLength(0);
+    act(() => { renderer.update(<AuthFileCard {...props} file={{ ...coolingFile, cooldowns: [] }} />); });
+    expect(renderer.root.findAllByType(CredentialUnfreezeButton)).toHaveLength(0);
+    act(() => renderer.unmount());
+  });
   it('renders xAI cooldown as event-driven xAI automation', () => {
     const badge = findCooldownBadge(
       renderCard({

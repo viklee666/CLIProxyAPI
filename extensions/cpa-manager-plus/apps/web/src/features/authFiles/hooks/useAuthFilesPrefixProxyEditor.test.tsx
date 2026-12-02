@@ -1,4 +1,4 @@
-import { act } from 'react';
+import { act, useLayoutEffect } from 'react';
 import { create, type ReactTestRenderer } from 'react-test-renderer';
 import { describe, expect, it, vi } from 'vitest';
 import {
@@ -19,6 +19,33 @@ vi.mock('@/stores', () => ({
 }));
 
 describe('OAuth credential cloaking editor', () => {
+  it('saves tier and error policy changes without rewriting tokens, and removes the policy when disabled', async () => {
+    vi.clearAllMocks();
+    mocks.downloadText.mockResolvedValue(JSON.stringify({ type: 'codex', refresh_token: 'keep' }));
+    mocks.patchFields.mockResolvedValue({});
+    let result!: UseAuthFilesPrefixProxyEditorResult;
+    function Harness() {
+      const editor = useAuthFilesPrefixProxyEditor({ disableControls: false, loadFiles: async () => {} });
+      useLayoutEffect(() => { result = editor; });
+      return null;
+    }
+    let renderer!: ReactTestRenderer;
+    act(() => { renderer = create(<Harness />); });
+    await act(async () => { await result.openPrefixProxyEditor({ name: 'codex.json', type: 'codex' }); });
+    const policy = { 'cooldown-status-codes': [418], 'disable-status-codes': [], 'cooldown-seconds': 90 };
+    act(() => { result.handlePrefixProxyChange('forceFast', true); result.handlePrefixProxyChange('forceUltrafast', true); result.handlePrefixProxyChange('errorPolicy', policy); });
+    expect(result.prefixProxyDirty).toBe(true);
+    expect(JSON.parse(result.prefixProxyUpdatedText)).toMatchObject({ refresh_token: 'keep', error_policy: policy, force_fast: true, force_ultrafast: true });
+    await act(async () => { await result.handlePrefixProxySave(); });
+    expect(mocks.patchFields).toHaveBeenLastCalledWith('codex.json', { error_policy: policy, force_fast: true, force_ultrafast: true });
+    mocks.downloadText.mockResolvedValue(JSON.stringify({ type: 'codex', error_policy: policy }));
+    await act(async () => { await result.openPrefixProxyEditor({ name: 'codex.json', type: 'codex' }); });
+    act(() => { result.handlePrefixProxyChange('errorPolicy', null); });
+    expect(JSON.parse(result.prefixProxyUpdatedText).error_policy).toBeUndefined();
+    await act(async () => { await result.handlePrefixProxySave(); });
+    expect(mocks.patchFields).toHaveBeenLastCalledWith('codex.json', { error_policy: null });
+    act(() => renderer.unmount());
+  });
   it.each([true, false, 'inherit'] as const)(
     'previews and saves %s without rewriting OAuth tokens',
     async (policy) => {
@@ -30,7 +57,8 @@ describe('OAuth credential cloaking editor', () => {
       let result!: UseAuthFilesPrefixProxyEditorResult;
       const loadFiles = vi.fn().mockResolvedValue(undefined);
       function Harness() {
-        result = useAuthFilesPrefixProxyEditor({ disableControls: false, loadFiles });
+        const editor = useAuthFilesPrefixProxyEditor({ disableControls: false, loadFiles });
+        useLayoutEffect(() => { result = editor; });
         return null;
       }
       let renderer!: ReactTestRenderer;

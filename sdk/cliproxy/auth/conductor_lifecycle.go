@@ -84,6 +84,9 @@ func (m *Manager) Register(ctx context.Context, auth *Auth) (*Auth, error) {
 	if errLimit := ValidateAuthRequestLimits(auth); errLimit != nil {
 		return nil, fmt.Errorf("register auth: %w", errLimit)
 	}
+	if errPolicy := ValidateAuthErrorPolicy(auth); errPolicy != nil {
+		return nil, errPolicy
+	}
 	if errWeight := ValidateAuthWeight(auth); errWeight != nil {
 		return nil, fmt.Errorf("register auth: %w", errWeight)
 	}
@@ -171,6 +174,9 @@ func (m *Manager) updateInternal(ctx context.Context, base, auth *Auth, mode upd
 	if errLimit := ValidateAuthRequestLimits(auth); errLimit != nil {
 		return nil, fmt.Errorf("update auth: %w", errLimit)
 	}
+	if errPolicy := ValidateAuthErrorPolicy(auth); errPolicy != nil {
+		return nil, errPolicy
+	}
 	if errWeight := ValidateAuthWeight(auth); errWeight != nil {
 		return nil, fmt.Errorf("update auth: %w", errWeight)
 	}
@@ -225,6 +231,22 @@ func (m *Manager) updateInternal(ctx context.Context, base, auth *Auth, mode upd
 		auth.Generation++
 	}
 	cooldownStateChanged := false
+	if automaticallyDisabled(existing) {
+		if shouldSkipPersist(ctx) || mode != updateModeReplace {
+			auth.Disabled = true
+			auth.Status = StatusDisabled
+			auth.StatusMessage = existing.StatusMessage
+			auth.LastError = cloneError(existing.LastError)
+			if auth.Metadata == nil {
+				auth.Metadata = make(map[string]any)
+			}
+			auth.Metadata["disabled"] = true
+			auth.Metadata[automaticDisableKey] = true
+		} else if !auth.Disabled {
+			delete(auth.Metadata, automaticDisableKey)
+			cooldownStateChanged = true
+		}
+	}
 	if !existing.Disabled && existing.Status != StatusDisabled && !auth.Disabled && auth.Status != StatusDisabled {
 		if len(auth.ModelStates) == 0 && len(existing.ModelStates) > 0 {
 			auth.ModelStates = existing.ModelStates

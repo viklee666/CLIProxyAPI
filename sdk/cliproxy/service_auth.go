@@ -370,7 +370,11 @@ func (s *Service) prepareCoreAuthForModelRegistration(ctx context.Context, auth 
 			}
 		}
 		op = "update"
-		_, err = s.coreManager.Update(ctx, auth)
+		var updated *coreauth.Auth
+		updated, err = s.coreManager.Update(ctx, auth)
+		if updated != nil {
+			auth = updated
+		}
 	} else {
 		_, err = s.coreManager.Register(ctx, auth)
 	}

@@ -18,6 +18,8 @@ const (
 )
 
 type Group struct {
+	ForceFast       bool      `json:"force_fast"`
+	ForceUltrafast  bool      `json:"force_ultrafast"`
 	ID              int64     `json:"id"`
 	TenantID        int64     `json:"tenant_id,omitempty"`
 	Name            string    `json:"name"`
@@ -107,16 +109,20 @@ type CredentialBindingChangeStats struct {
 }
 
 type GroupCreate struct {
-	TenantID    int64  `json:"-"`
-	Name        string `json:"name"`
-	Description string `json:"description"`
-	Enabled     *bool  `json:"enabled,omitempty"`
+	ForceFast      bool   `json:"force_fast"`
+	ForceUltrafast bool   `json:"force_ultrafast"`
+	TenantID       int64  `json:"-"`
+	Name           string `json:"name"`
+	Description    string `json:"description"`
+	Enabled        *bool  `json:"enabled,omitempty"`
 }
 
 type GroupUpdate struct {
-	Name        *string `json:"name,omitempty"`
-	Description *string `json:"description,omitempty"`
-	Enabled     *bool   `json:"enabled,omitempty"`
+	ForceFast      *bool   `json:"force_fast,omitempty"`
+	ForceUltrafast *bool   `json:"force_ultrafast,omitempty"`
+	Name           *string `json:"name,omitempty"`
+	Description    *string `json:"description,omitempty"`
+	Enabled        *bool   `json:"enabled,omitempty"`
 }
 
 type KeyCreate struct {

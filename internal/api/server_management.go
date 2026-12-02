@@ -213,6 +213,10 @@ func (s *Server) registerManagementRoutes() {
 		mgmt.PATCH("/oauth-request-scoped-errors", s.mgmt.PatchOAuthRequestScopedErrors)
 		mgmt.DELETE("/oauth-request-scoped-errors", s.mgmt.DeleteOAuthRequestScopedErrors)
 
+		mgmt.GET("/credential-error-policy/cooling", s.mgmt.GetCoolingCredentials)
+		mgmt.POST("/credential-error-policy/unfreeze", s.mgmt.UnfreezeCredential)
+		mgmt.GET("/credential-error-policy/disabled", s.mgmt.GetAutomaticallyDisabledCredentials)
+		mgmt.PATCH("/credential-error-policy/reenable", s.mgmt.ReenableAutomaticallyDisabledCredential)
 		mgmt.GET("/auth-files", s.mgmt.ListAuthFiles)
 		mgmt.GET("/auth-files/models", s.mgmt.GetAuthFileModels)
 		mgmt.GET("/model-definitions/:channel", s.mgmt.GetStaticModelDefinitions)

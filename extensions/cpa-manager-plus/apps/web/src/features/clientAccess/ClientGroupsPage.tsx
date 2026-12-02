@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { CodexServiceTierInput } from '@/components/providers/CodexServiceTierInput';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Modal } from '@/components/ui/Modal';
@@ -12,7 +13,7 @@ import { GroupResourceAssignmentsModal } from './GroupResourceAssignmentsModal';
 import { buildProviderResources } from './providerResources';
 import styles from './ClientAccessPage.module.scss';
 
-type GroupForm = { name: string; description: string; enabled: boolean };
+type GroupForm = { name: string; description: string; enabled: boolean; force_fast: boolean; force_ultrafast: boolean };
 type GroupResourceSummary = {
   resourceCount: number;
   credentials: string[];
@@ -20,7 +21,7 @@ type GroupResourceSummary = {
   priorities: number[];
 };
 
-const emptyForm: GroupForm = { name: '', description: '', enabled: true };
+const emptyForm: GroupForm = { name: '', description: '', enabled: true, force_fast: false, force_ultrafast: false };
 const authIndexOf = (file: AuthFileItem) => String(file.authIndex ?? file.auth_index ?? '').trim();
 
 export function ClientGroupsPage() {
@@ -176,7 +177,7 @@ export function ClientGroupsPage() {
 
   const openEdit = (group: ClientGroup) => {
     setEditing(group);
-    setForm({ name: group.name, description: group.description ?? '', enabled: group.enabled });
+    setForm({ name: group.name, description: group.description ?? '', enabled: group.enabled, force_fast: Boolean(group.force_fast), force_ultrafast: Boolean(group.force_ultrafast) });
     setModalOpen(true);
   };
 
@@ -388,6 +389,8 @@ export function ClientGroupsPage() {
           value={form.description}
           onChange={(event) => setForm((value) => ({ ...value, description: event.target.value }))}
         />
+        <CodexServiceTierInput fast={form.force_fast} ultrafast={form.force_ultrafast} onFastChange={(force_fast) => setForm((value) => ({ ...value, force_fast }))} onUltrafastChange={(force_ultrafast) => setForm((value) => ({ ...value, force_ultrafast }))} disabled={saving} />
+        <div className="hint">{t('credential_policy.group_hint')}</div>
         <ToggleSwitch
           checked={form.enabled}
           onChange={(enabled) => setForm((value) => ({ ...value, enabled }))}

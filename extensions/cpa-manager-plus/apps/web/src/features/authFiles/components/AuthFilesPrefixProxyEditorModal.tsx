@@ -3,6 +3,7 @@ import { Modal } from '@/components/ui/Modal';
 import { Button } from '@/components/ui/Button';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
 import { Input } from '@/components/ui/Input';
+import { CodexServiceTierInput } from '@/components/providers/CodexServiceTierInput';
 import { CodexCloakingSelect } from '@/components/providers/CodexCloakingSelect';
 import { RequestLimitsInput } from '@/components/providers/RequestLimitsInput';
 import { validRequestLimits } from '@/components/providers/requestLimits';
@@ -143,8 +144,8 @@ export function AuthFilesPrefixProxyEditorModal(props: AuthFilesPrefixProxyEdito
                     onChange={(e) => onChange('proxyUrl', e.target.value)}
                   />
                   <RequestLimitsInput
-                    value={{ concurrencyLimit: Number(editor.concurrencyLimit || 0), rpmLimit: Number(editor.rpmLimit || 0) }}
-                    onChange={(limits) => { onChange('concurrencyLimit', String(limits.concurrencyLimit)); onChange('rpmLimit', String(limits.rpmLimit)); }}
+                    value={{ errorPolicy: editor.errorPolicy, concurrencyLimit: Number(editor.concurrencyLimit || 0), rpmLimit: Number(editor.rpmLimit || 0) }}
+                    onChange={(limits) => { if (limits.concurrencyLimit !== undefined) onChange('concurrencyLimit', String(limits.concurrencyLimit)); if (limits.rpmLimit !== undefined) onChange('rpmLimit', String(limits.rpmLimit)); if ('errorPolicy' in limits) onChange('errorPolicy', limits.errorPolicy ?? null); }}
                     disabled={disableControls || editor.saving}
                   />
                   <Input
@@ -155,6 +156,7 @@ export function AuthFilesPrefixProxyEditorModal(props: AuthFilesPrefixProxyEdito
                     disabled={disableControls || editor.saving || !editor.json}
                     onChange={(e) => onChange('priority', e.target.value)}
                   />
+                  {editor.providerKey === 'codex' && <CodexServiceTierInput fast={editor.forceFast} ultrafast={editor.forceUltrafast} onFastChange={(value) => onChange('forceFast', value)} onUltrafastChange={(value) => onChange('forceUltrafast', value)} disabled={disableControls || editor.saving} />}
                   {editor.providerKey === 'codex' && (
                     <CodexCloakingSelect
                       value={editor.codexCloaking}

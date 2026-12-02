@@ -1,3 +1,4 @@
+import { CodexServiceTierInput } from '@/components/providers/CodexServiceTierInput';
 import { useCallback, useEffect, useState } from 'react';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
@@ -12,8 +13,8 @@ import {
 import { useNotificationStore } from '@/stores';
 import styles from './TenantPanel.module.scss';
 
-type GroupForm = { name: string; description: string; enabled: boolean };
-const emptyForm: GroupForm = { name: '', description: '', enabled: true };
+type GroupForm = { name: string; description: string; enabled: boolean; force_fast: boolean; force_ultrafast: boolean };
+const emptyForm: GroupForm = { name: '', description: '', enabled: true, force_fast: false, force_ultrafast: false };
 
 export function TenantGroupsPage() {
   const showNotification = useNotificationStore((state) => state.showNotification);
@@ -59,7 +60,7 @@ export function TenantGroupsPage() {
 
   const openEdit = (group: ClientGroup) => {
     setEditing(group);
-    setForm({ name: group.name, description: group.description || '', enabled: group.enabled });
+    setForm({ name: group.name, description: group.description || '', enabled: group.enabled, force_fast: Boolean(group.force_fast), force_ultrafast: Boolean(group.force_ultrafast) });
     setGroupModal(true);
   };
 
@@ -232,6 +233,7 @@ export function TenantGroupsPage() {
               setForm((current) => ({ ...current, description: event.target.value }))
             }
           />
+          <CodexServiceTierInput fast={form.force_fast} ultrafast={form.force_ultrafast} onFastChange={(force_fast) => setForm((current) => ({ ...current, force_fast }))} onUltrafastChange={(force_ultrafast) => setForm((current) => ({ ...current, force_ultrafast }))} disabled={saving} />
           <ToggleSwitch
             checked={form.enabled}
             onChange={(enabled) => setForm((current) => ({ ...current, enabled }))}

@@ -206,7 +206,7 @@ func NewServer(cfg *config.Config, authManager *auth.Manager, accessManager *sdk
 	s.mgmt = managementHandlers.NewHandler(cfg, configFilePath, authManager)
 	s.mgmt.SetClientAccessService(optionState.clientAccessService)
 	s.mgmt.SetTenantService(optionState.tenantService, optionState.tenantAuthSync)
-	s.tenant = tenantHandlers.NewHandler(optionState.tenantService, optionState.clientAccessService, optionState.tenantAuthSync)
+	s.tenant = tenantHandlers.NewHandler(optionState.tenantService, optionState.clientAccessService, optionState.tenantAuthSync, authManager)
 	s.mgmt.SetPluginHost(optionState.pluginHost)
 	s.mgmt.SetConfigReloadHook(optionState.configReloadHook)
 	if optionState.localPassword != "" {

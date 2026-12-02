@@ -21,21 +21,24 @@ const (
 )
 
 type Provider struct {
-	ID        int64             `json:"id"`
-	TenantID  int64             `json:"tenant_id"`
-	Channel   string            `json:"channel"`
-	Name      string            `json:"name"`
-	BaseURL   string            `json:"base_url"`
-	ProxyURL  string            `json:"proxy_url"`
-	Priority  int               `json:"priority"`
-	Prefix    string            `json:"prefix"`
-	Disabled  bool              `json:"disabled"`
-	Headers   map[string]string `json:"headers"`
-	Models    json.RawMessage   `json:"models"`
-	Extra     json.RawMessage   `json:"extra"`
-	AuthIndex string            `json:"auth_index"`
-	CreatedAt time.Time         `json:"created_at"`
-	UpdatedAt time.Time         `json:"updated_at"`
+	CooldownUntil     *time.Time        `json:"cooldown_until,omitempty"`
+	AutomaticDisabled bool              `json:"automatic_disabled,omitempty"`
+	DisableReason     string            `json:"disable_reason,omitempty"`
+	ID                int64             `json:"id"`
+	TenantID          int64             `json:"tenant_id"`
+	Channel           string            `json:"channel"`
+	Name              string            `json:"name"`
+	BaseURL           string            `json:"base_url"`
+	ProxyURL          string            `json:"proxy_url"`
+	Priority          int               `json:"priority"`
+	Prefix            string            `json:"prefix"`
+	Disabled          bool              `json:"disabled"`
+	Headers           map[string]string `json:"headers"`
+	Models            json.RawMessage   `json:"models"`
+	Extra             json.RawMessage   `json:"extra"`
+	AuthIndex         string            `json:"auth_index"`
+	CreatedAt         time.Time         `json:"created_at"`
+	UpdatedAt         time.Time         `json:"updated_at"`
 }
 
 type ProviderCreateInput struct {
