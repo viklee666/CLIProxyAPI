@@ -1,3 +1,5 @@
+import { CredentialErrorPolicyInput } from '@/components/providers/CredentialErrorPolicyInput';
+import { validErrorPolicy } from '@/components/providers/credentialErrorPolicy';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/Button';
@@ -85,6 +87,7 @@ const normalizeKeyHeaders = (headers: ApiKeyEntry['headers']) => {
 const normalizeApiKeyEntries = (entries: ApiKeyEntry[]) =>
   (entries ?? []).reduce<
     Array<{
+      errorPolicy: string;
       apiKey: string;
       proxyUrl: string;
       authIndex: string;
@@ -96,7 +99,7 @@ const normalizeApiKeyEntries = (entries: ApiKeyEntry[]) =>
     const authIndex = normalizeAuthIndex(entry?.authIndex) ?? '';
     const headers = normalizeKeyHeaders(entry?.headers);
     if (!apiKey && !proxyUrl && !authIndex && headers.length === 0) return acc;
-    acc.push({ apiKey, proxyUrl, authIndex, headers });
+    acc.push({ apiKey, proxyUrl, authIndex, headers, errorPolicy: JSON.stringify(entry.errorPolicy) });
     return acc;
   }, []);
 
@@ -128,6 +131,7 @@ const areNormalizedApiKeyEntriesEqual = (
     const right = b[i];
     if (!left || !right) return false;
     if (
+      left.errorPolicy !== right.errorPolicy ||
       left.apiKey !== right.apiKey ||
       left.proxyUrl !== right.proxyUrl ||
       left.authIndex !== right.authIndex
@@ -282,7 +286,7 @@ export function OpenAIEditDrawer({
     }
   }, [availableModels, loaded, testModel]);
 
-  const canSave = validRequestLimits(form) && !disabled && !loading && !saving && !invalidIndex && !isTestingKeys;
+  const canSave = form.apiKeyEntries.every((entry) => validErrorPolicy(entry.errorPolicy)) && validRequestLimits(form) && !disabled && !loading && !saving && !invalidIndex && !isTestingKeys;
 
   const isDirty = useMemo(() => {
     const normalizedPriority =
@@ -661,6 +665,7 @@ export function OpenAIEditDrawer({
         baseUrl,
         headers: buildHeaderObject(form.headers),
         apiKeyEntries: form.apiKeyEntries.map((entry: ApiKeyEntry) => ({
+          errorPolicy: entry.errorPolicy,
           apiKey: entry.apiKey.trim(),
           proxyUrl: entry.proxyUrl?.trim() || undefined,
           authIndex: normalizeAuthIndex(entry.authIndex) ?? undefined,
@@ -811,6 +816,10 @@ export function OpenAIEditDrawer({
                     className={`input ${styles.keyTableInput}`}
                     placeholder={t('ai_providers.openai_proxy_placeholder')}
                   />
+                </div>
+                <div style={{ gridColumn: '1 / -1' }}>
+                  <div className="hint">{t('credential_policy.key_hint')}</div>
+                  <CredentialErrorPolicyInput value={entry.errorPolicy} onChange={(errorPolicy) => setForm((prev) => ({ ...prev, apiKeyEntries: prev.apiKeyEntries.map((key, i) => i === index ? { ...key, errorPolicy } : key) }))} disabled={saving || disabled || isTestingKeys} />
                 </div>
                 <div className={styles.keyTableColAction}>
                   <Button

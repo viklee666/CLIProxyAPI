@@ -2,7 +2,7 @@ import { useTranslation } from 'react-i18next';
 import { Input } from '@/components/ui/Input';
 
 import type { RequestLimits } from '@/types';
-import { requestLimits } from './requestLimits';
+import { CredentialErrorPolicyInput } from './CredentialErrorPolicyInput';
 
 export function RequestLimitsInput({
   value,
@@ -10,7 +10,7 @@ export function RequestLimitsInput({
   disabled = false,
 }: {
   value: RequestLimits;
-  onChange: (limits: Required<RequestLimits>) => void;
+  onChange: (limits: RequestLimits) => void;
   disabled?: boolean;
 }) {
   const { t } = useTranslation();
@@ -27,7 +27,6 @@ export function RequestLimitsInput({
           value={Number.isNaN(value[key]) ? '' : (value[key] ?? 0)}
           onChange={(event) =>
             onChange({
-              ...requestLimits(value),
               [key]: event.target.value === '' ? 0 : Number(event.target.value),
             })
           }
@@ -39,6 +38,7 @@ export function RequestLimitsInput({
           }
         />
       ))}
+      <CredentialErrorPolicyInput value={value.errorPolicy} onChange={(errorPolicy) => onChange({ errorPolicy })} disabled={disabled} />
     </div>
   );
 }

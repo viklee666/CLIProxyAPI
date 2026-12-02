@@ -48,6 +48,7 @@ type openAICompatibilityAPIKeyWithAuthIndex struct {
 }
 
 type openAICompatibilityWithAuthIndex struct {
+	ErrorPolicy *config.CredentialErrorPolicy `json:"error-policy,omitempty"`
 	config.RequestLimits
 	Name                  string                                   `json:"name"`
 	Priority              int                                      `json:"priority,omitempty"`
@@ -1034,6 +1035,7 @@ func (h *Handler) openAICompatibilityWithAuthIndex() []openAICompatibilityWithAu
 			SupportPromptCacheKey: entry.SupportPromptCacheKey,
 			NIMCompat:             entry.NIMCompat,
 			DisableCooling:        entry.DisableCooling,
+			ErrorPolicy:           entry.ErrorPolicy,
 			RequestRetry:          entry.RequestRetry,
 			RequestScopedErrors:   entry.RequestScopedErrors,
 			AuthIndex:             authIndexSets[i].AuthIndex,

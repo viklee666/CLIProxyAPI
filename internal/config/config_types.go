@@ -762,6 +762,7 @@ type CloakConfig struct {
 // ClaudeKey represents the configuration for a Claude API key,
 // including the API key itself and an optional base URL for the API endpoint.
 type ClaudeKey struct {
+	ErrorPolicy   *CredentialErrorPolicy `yaml:"error-policy,omitempty" json:"error-policy,omitempty"`
 	RequestLimits `yaml:",inline"`
 	// Name is an optional user-defined remark used only for display.
 	Name string `yaml:"name,omitempty" json:"name,omitempty"`
@@ -891,7 +892,10 @@ func (m ClaudeModel) GetThinking() *registry.ThinkingSupport { return m.Thinking
 // CodexKey represents the configuration for a Codex API key,
 // including the API key itself and an optional base URL for the API endpoint.
 type CodexKey struct {
-	RequestLimits `yaml:",inline"`
+	ForceFast      bool                   `yaml:"force-fast,omitempty" json:"force-fast,omitempty"`
+	ForceUltrafast bool                   `yaml:"force-ultrafast,omitempty" json:"force-ultrafast,omitempty"`
+	ErrorPolicy    *CredentialErrorPolicy `yaml:"error-policy,omitempty" json:"error-policy,omitempty"`
+	RequestLimits  `yaml:",inline"`
 	// Name is an optional user-defined remark used only for display.
 	Name string `yaml:"name,omitempty" json:"name,omitempty"`
 
@@ -1023,6 +1027,7 @@ type MetaModel = CodexModel
 // GeminiKey represents the configuration for a Gemini API key,
 // including optional overrides for upstream base URL, proxy routing, and headers.
 type GeminiKey struct {
+	ErrorPolicy   *CredentialErrorPolicy `yaml:"error-policy,omitempty" json:"error-policy,omitempty"`
 	RequestLimits `yaml:",inline"`
 	// Name is an optional user-defined remark used only for display.
 	Name string `yaml:"name,omitempty" json:"name,omitempty"`
@@ -1120,6 +1125,7 @@ func (m GeminiModel) GetThinking() *registry.ThinkingSupport { return m.Thinking
 // OpenAICompatibility represents the configuration for OpenAI API compatibility
 // with external providers, allowing model aliases to be routed through OpenAI API format.
 type OpenAICompatibility struct {
+	ErrorPolicy   *CredentialErrorPolicy `yaml:"error-policy,omitempty" json:"error-policy,omitempty"`
 	RequestLimits `yaml:",inline"`
 	// Name is the identifier for this OpenAI compatibility configuration.
 	Name string `yaml:"name" json:"name"`
@@ -1173,6 +1179,7 @@ type OpenAICompatibility struct {
 
 // OpenAICompatibilityAPIKey represents an API key configuration with optional proxy setting.
 type OpenAICompatibilityAPIKey struct {
+	ErrorPolicy *CredentialErrorPolicy `yaml:"error-policy,omitempty" json:"error-policy,omitempty"`
 	// APIKey is the authentication key for accessing the external API services.
 	APIKey string `yaml:"api-key" json:"api-key"`
 

@@ -27,7 +27,7 @@ const AUTH_INDEX_FIELDS = ['auth-index', 'authIndex', 'auth_index'] as const;
 const DISABLE_COOLING_FIELDS = ['disable-cooling', 'disableCooling', 'disable_cooling'] as const;
 const NIM_COMPAT_FIELDS = ['nim-compat', 'nimCompat', 'nim_compat'] as const;
 
-const REQUEST_LIMIT_FIELDS = ['concurrency-limit', 'concurrencyLimit', 'concurrency_limit', 'rpm-limit', 'rpmLimit', 'rpm_limit'] as const;
+const REQUEST_LIMIT_FIELDS = ['error-policy', 'errorPolicy', 'error_policy', 'force-fast', 'forceFast', 'force_fast', 'force-ultrafast', 'forceUltrafast', 'force_ultrafast', 'concurrency-limit', 'concurrencyLimit', 'concurrency_limit', 'rpm-limit', 'rpmLimit', 'rpm_limit'] as const;
 
 const COMMON_PROVIDER_KEY_FIELDS = [
   ...REQUEST_LIMIT_FIELDS,
@@ -302,6 +302,7 @@ const mergeProviderKeyPayload = (
   knownFields: readonly string[]
 ) => {
   const next = mergeKnownFields(raw, payload, knownFields);
+  for (const fields of [['error-policy', 'errorPolicy', 'error_policy'], ['force-fast', 'forceFast', 'force_fast'], ['force-ultrafast', 'forceUltrafast', 'force_ultrafast']]) preserveOmittedRawField(raw, payload, next, fields);
   preserveOmittedRawField(raw, payload, next, ['concurrency-limit', 'concurrencyLimit', 'concurrency_limit']);
   preserveOmittedRawField(raw, payload, next, ['rpm-limit', 'rpmLimit', 'rpm_limit']);
   preserveOmittedRawField(raw, payload, next, DISABLE_COOLING_FIELDS);
@@ -327,6 +328,7 @@ const mergeProviderKeyPayload = (
 
 const mergeOpenAIProviderPayload = (raw: unknown, payload: Record<string, unknown>) => {
   const next = mergeKnownFields(raw, payload, OPENAI_PROVIDER_FIELDS);
+  preserveOmittedRawField(raw, payload, next, ['error-policy', 'errorPolicy', 'error_policy']);
   preserveOmittedRawField(raw, payload, next, ['concurrency-limit', 'concurrencyLimit', 'concurrency_limit']);
   preserveOmittedRawField(raw, payload, next, ['rpm-limit', 'rpmLimit', 'rpm_limit']);
   preserveOmittedRawField(raw, payload, next, DISABLE_COOLING_FIELDS);
@@ -484,6 +486,7 @@ const serializeAuthIndex = (value?: string) => {
 
 const serializeApiKeyEntry = (entry: ApiKeyEntry) => {
   const payload: Record<string, unknown> = {};
+  if (entry.errorPolicy !== undefined) payload['error-policy'] = entry.errorPolicy;
   const apiKey = entry.apiKey?.trim();
   if (apiKey) payload['api-key'] = apiKey;
   const authIndex = serializeAuthIndex(entry.authIndex);
@@ -495,6 +498,9 @@ const serializeApiKeyEntry = (entry: ApiKeyEntry) => {
 };
 
 const serializeRequestLimits = (value: RequestLimits): Record<string, unknown> => ({
+  ...(value.errorPolicy === undefined ? {} : { 'error-policy': value.errorPolicy }),
+  ...(value.forceFast === undefined ? {} : { 'force-fast': value.forceFast }),
+  ...(value.forceUltrafast === undefined ? {} : { 'force-ultrafast': value.forceUltrafast }),
   ...(value.concurrencyLimit === undefined ? {} : { 'concurrency-limit': value.concurrencyLimit }),
   ...(value.rpmLimit === undefined ? {} : { 'rpm-limit': value.rpmLimit }),
 });

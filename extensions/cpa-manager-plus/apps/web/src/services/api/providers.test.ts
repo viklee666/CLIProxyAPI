@@ -27,6 +27,27 @@ beforeEach(() => {
   mocks.patch.mockReset();
 });
 
+describe('provider credential policies', () => {
+  it('round-trips forced Codex tiers and explicit empty status lists', async () => {
+    const policy = { 'cooldown-status-codes': [], 'disable-status-codes': [], 'cooldown-seconds': 75 };
+    mocks.get.mockResolvedValueOnce({ 'codex-api-key': [{ 'api-key': 'key', 'force-fast': true, 'force-ultrafast': true, 'error-policy': policy }] });
+    const [record] = await providersApi.getCodexConfigs();
+    expect(record).toMatchObject({ forceFast: true, forceUltrafast: true, errorPolicy: policy });
+    await providersApi.updateCodexConfig(record, { ...record, forceFast: false, forceUltrafast: false, errorPolicy: null });
+    expect(mocks.patch).toHaveBeenCalledWith('/codex-api-key', expect.objectContaining({ value: expect.objectContaining({ 'force-fast': false, 'force-ultrafast': false, 'error-policy': null }) }));
+  });
+
+  it('keeps separate OpenAI provider and key policies', async () => {
+    const keyPolicy = { 'disable-status-codes': [], 'cooldown-status-codes': [503] };
+    mocks.get.mockResolvedValueOnce({ 'openai-compatibility': [{ name: 'test', 'base-url': 'https://example.com', 'error-policy': {}, 'api-key-entries': [{ 'api-key': 'key', 'error-policy': keyPolicy }] }] });
+    const [record] = await providersApi.getOpenAIProviders();
+    expect(record.errorPolicy).toEqual({});
+    expect(record.apiKeyEntries[0].errorPolicy).toEqual(keyPolicy);
+    await providersApi.updateOpenAIProvider(record.name, 0, record);
+    expect(mocks.patch).toHaveBeenCalledWith('/openai-compatibility', expect.objectContaining({ value: expect.objectContaining({ 'error-policy': {}, 'api-key-entries': [expect.objectContaining({ 'error-policy': keyPolicy })] }) }));
+  });
+});
+
 describe('providersApi request limits', () => {
   it('loads limits and explicitly resets them through record updates', async () => {
     mocks.get.mockResolvedValueOnce({ 'codex-api-key': [{ 'api-key': 'limited', 'base-url': 'https://example.com', 'concurrency-limit': 2, 'rpm-limit': 30 }] });

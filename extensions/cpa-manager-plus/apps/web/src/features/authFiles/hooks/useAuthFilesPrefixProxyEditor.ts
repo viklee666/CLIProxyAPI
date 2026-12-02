@@ -1,3 +1,4 @@
+import type { CredentialErrorPolicy } from '@/types/provider';
 import { useState } from 'react';
 import { validRequestLimits } from '@/components/providers/requestLimits';
 import { useTranslation } from 'react-i18next';
@@ -28,13 +29,16 @@ export type PrefixProxyEditorField =
   | 'priority'
   | 'concurrencyLimit'
   | 'rpmLimit'
+  | 'errorPolicy'
+  | 'forceFast'
+  | 'forceUltrafast'
   | 'codexCloaking'
   | 'websockets'
   | 'usingApi'
   | 'note'
   | 'headersText';
 
-export type PrefixProxyEditorFieldValue = string | boolean;
+export type PrefixProxyEditorFieldValue = string | boolean | CredentialErrorPolicy | null;
 
 export type PrefixProxyEditorState = {
   fileName: string;
@@ -52,6 +56,10 @@ export type PrefixProxyEditorState = {
   priority: string;
   concurrencyLimit?: string;
   rpmLimit?: string;
+  errorPolicy?: CredentialErrorPolicy | null;
+  errorPolicyTouched?: boolean;
+  forceFast?: boolean;
+  forceUltrafast?: boolean;
   codexCloaking?: boolean;
   codexCloakingTouched?: boolean;
   websockets: boolean;
@@ -289,6 +297,12 @@ const buildAuthFileFieldsPatch = (
     }
   }
 
+  if (editor.errorPolicyTouched) patch.error_policy = editor.errorPolicy ?? null;
+  if (editor.providerKey === 'codex') {
+    if (Boolean(editor.forceFast) !== Boolean(original.force_fast ?? original['force-fast'])) patch.force_fast = Boolean(editor.forceFast);
+    if (Boolean(editor.forceUltrafast) !== Boolean(original.force_ultrafast ?? original['force-ultrafast'])) patch.force_ultrafast = Boolean(editor.forceUltrafast);
+  }
+
   if (editor.providerKey === 'codex' && editor.codexCloakingTouched) {
     const originalCloaking = original.codex_cloaking ?? original['codex-cloaking'];
     if (editor.codexCloaking !== originalCloaking) {
@@ -361,6 +375,13 @@ const buildPrefixProxyUpdatedText = (
   if (patch.websockets !== undefined) {
     next = applyAuthFileWebsockets(next, patch.websockets);
   }
+  for (const key of ['error_policy', 'force_fast', 'force_ultrafast'] as const) {
+    if (patch[key] !== undefined) {
+      delete next[key.replace(/_/g, '-')];
+      if (patch[key] === null) delete next[key];
+      else next[key] = patch[key];
+    }
+  }
   if (patch.codex_cloaking !== undefined) {
     delete next['codex-cloaking'];
     if (patch.codex_cloaking === null) delete next.codex_cloaking;
@@ -382,7 +403,7 @@ export function useAuthFilesPrefixProxyEditor(
 
   const hasBlockingValidationError = Boolean(
     (prefixProxyEditor?.headersTouched && prefixProxyEditor.headersError) ||
-    (prefixProxyEditor && !validRequestLimits({ concurrencyLimit: Number(prefixProxyEditor.concurrencyLimit || 0), rpmLimit: Number(prefixProxyEditor.rpmLimit || 0) }))
+    (prefixProxyEditor && !validRequestLimits({ errorPolicy: prefixProxyEditor.errorPolicy, concurrencyLimit: Number(prefixProxyEditor.concurrencyLimit || 0), rpmLimit: Number(prefixProxyEditor.rpmLimit || 0) }))
   );
   const prefixProxyUpdatedText =
     prefixProxyEditor && !hasBlockingValidationError
@@ -503,6 +524,10 @@ export function useAuthFilesPrefixProxyEditor(
           priority: priority !== undefined ? String(priority) : '',
           concurrencyLimit: String(json.concurrency_limit ?? json['concurrency-limit'] ?? 0),
           rpmLimit: String(json.rpm_limit ?? json['rpm-limit'] ?? 0),
+          errorPolicy: (json.error_policy ?? json['error-policy'] ?? undefined) as CredentialErrorPolicy | undefined,
+          errorPolicyTouched: false,
+          forceFast: Boolean(json.force_fast ?? json['force-fast']),
+          forceUltrafast: Boolean(json.force_ultrafast ?? json['force-ultrafast']),
           codexCloaking: typeof (json.codex_cloaking ?? json['codex-cloaking']) === 'boolean'
             ? (json.codex_cloaking ?? json['codex-cloaking']) as boolean : undefined,
           codexCloakingTouched: false,
@@ -538,6 +563,8 @@ export function useAuthFilesPrefixProxyEditor(
       if (field === 'proxyUrl') return { ...prev, proxyUrl: String(value) };
       if (field === 'priority') return { ...prev, priority: String(value) };
       if (field === 'concurrencyLimit' || field === 'rpmLimit') return { ...prev, [field]: String(value) };
+      if (field === 'errorPolicy') return { ...prev, errorPolicy: value as CredentialErrorPolicy | null, errorPolicyTouched: true };
+      if (field === 'forceFast' || field === 'forceUltrafast') return { ...prev, [field]: Boolean(value) };
       if (field === 'codexCloaking') {
         return { ...prev, codexCloaking: value === 'inherit' ? undefined : value === true, codexCloakingTouched: true };
       }

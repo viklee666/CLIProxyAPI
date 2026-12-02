@@ -450,16 +450,7 @@ func (s *Service) prepareCoreAuthForModelRegistration(ctx context.Context, auth 
 		op = "update"
 		var updated *coreauth.Auth
 		updated, err = s.coreManager.Update(ctx, auth)
-		if err == nil && updated != nil {
-			if auth.HasFileSnapshot() || updated.Generation == existing.Generation {
-				log.Debugf("skipping stale auth update for %s: incoming snapshot did not advance generation (gen=%d)", auth.ID, existing.Generation)
-				if auth.HasFileSnapshot() {
-					if w := s.currentWatcher(); w != nil {
-						w.RereadDiscardedFileSnapshot(auth)
-					}
-				}
-				return updated
-			}
+		if updated != nil {
 			auth = updated
 		}
 	} else {

@@ -143,6 +143,11 @@ func (s *Store) migrate(ctx context.Context) error {
 	if errColumn := s.ensureColumn(ctx, "client_access_keys", "key_secret", "TEXT NOT NULL DEFAULT ''"); errColumn != nil {
 		return errColumn
 	}
+	for _, column := range []string{"force_fast", "force_ultrafast"} {
+		if errColumn := s.ensureColumn(ctx, "client_access_groups", column, "INTEGER NOT NULL DEFAULT 0"); errColumn != nil {
+			return errColumn
+		}
+	}
 	// Add tenant_id before creating indexes that reference it so legacy databases upgrade cleanly.
 	if errColumn := s.ensureColumn(ctx, "client_access_groups", "tenant_id", "INTEGER"); errColumn != nil {
 		return errColumn
@@ -276,7 +281,7 @@ func (s *Store) CreateGroup(ctx context.Context, input GroupCreate) (Group, erro
 		enabled = *input.Enabled
 	}
 	now := time.Now().UTC()
-	result, errExec := s.db.ExecContext(ctx, `INSERT INTO client_access_groups(tenant_id, name, description, enabled, created_at_ms, updated_at_ms) VALUES(?, ?, ?, ?, ?, ?)`, nullableTenantID(input.TenantID), name, strings.TrimSpace(input.Description), boolInt(enabled), now.UnixMilli(), now.UnixMilli())
+	result, errExec := s.db.ExecContext(ctx, `INSERT INTO client_access_groups(tenant_id, name, description, enabled, force_fast, force_ultrafast, created_at_ms, updated_at_ms) VALUES(?, ?, ?, ?, ?, ?, ?, ?)`, nullableTenantID(input.TenantID), name, strings.TrimSpace(input.Description), boolInt(enabled), boolInt(input.ForceFast), boolInt(input.ForceUltrafast), now.UnixMilli(), now.UnixMilli())
 	if errExec != nil {
 		return Group{}, fmt.Errorf("create client group: %w", errExec)
 	}
@@ -303,10 +308,10 @@ func (s *Store) getGroup(ctx context.Context, id int64, tenantID *int64) (Group,
 	where := " WHERE g.id = ?"
 	args := []any{id}
 	appendTenantScope(&where, &args, "g.tenant_id", tenantID)
-	errScan := s.db.QueryRowContext(ctx, `SELECT g.id, g.tenant_id, g.name, g.description, g.enabled, g.created_at_ms, g.updated_at_ms,
+	errScan := s.db.QueryRowContext(ctx, `SELECT g.id, g.tenant_id, g.name, g.description, g.enabled, g.force_fast, g.force_ultrafast, g.created_at_ms, g.updated_at_ms,
 		(SELECT COUNT(*) FROM client_access_key_groups kg WHERE kg.group_id = g.id),
 		(SELECT COUNT(*) FROM client_access_credential_groups cg WHERE cg.group_id = g.id)
-		FROM client_access_groups g`+where, args...).Scan(&item.ID, &storedTenantID, &item.Name, &item.Description, &enabled, &createdMS, &updatedMS, &item.KeyCount, &item.CredentialCount)
+		FROM client_access_groups g`+where, args...).Scan(&item.ID, &storedTenantID, &item.Name, &item.Description, &enabled, &item.ForceFast, &item.ForceUltrafast, &createdMS, &updatedMS, &item.KeyCount, &item.CredentialCount)
 	if errScan != nil {
 		return Group{}, errScan
 	}
@@ -339,7 +344,7 @@ func (s *Store) ListGroups(ctx context.Context, opts ListOptions) (Page[Group], 
 	}
 	queryArgs := append(append([]any(nil), args...), opts.PageSize, (opts.Page-1)*opts.PageSize)
 	rows, errQuery := s.db.QueryContext(ctx, `WITH page AS (
-		SELECT id, tenant_id, name, description, enabled, created_at_ms, updated_at_ms
+		SELECT id, tenant_id, name, description, enabled, force_fast, force_ultrafast, created_at_ms, updated_at_ms
 		FROM client_access_groups`+where+`
 		ORDER BY name COLLATE NOCASE ASC, id ASC
 		LIMIT ? OFFSET ?
@@ -354,7 +359,7 @@ func (s *Store) ListGroups(ctx context.Context, opts ListOptions) (Page[Group], 
 		WHERE group_id IN (SELECT id FROM page)
 		GROUP BY group_id
 	)
-	SELECT p.id, p.tenant_id, p.name, p.description, p.enabled, p.created_at_ms, p.updated_at_ms,
+	SELECT p.id, p.tenant_id, p.name, p.description, p.enabled, p.force_fast, p.force_ultrafast, p.created_at_ms, p.updated_at_ms,
 		COALESCE(k.key_count, 0), COALESCE(c.credential_count, 0)
 	FROM page p
 	LEFT JOIN key_counts k ON k.group_id = p.id
@@ -370,7 +375,7 @@ func (s *Store) ListGroups(ctx context.Context, opts ListOptions) (Page[Group], 
 		var enabled int
 		var tenantID sql.NullInt64
 		var createdMS, updatedMS int64
-		if errScan := rows.Scan(&item.ID, &tenantID, &item.Name, &item.Description, &enabled, &createdMS, &updatedMS, &item.KeyCount, &item.CredentialCount); errScan != nil {
+		if errScan := rows.Scan(&item.ID, &tenantID, &item.Name, &item.Description, &enabled, &item.ForceFast, &item.ForceUltrafast, &createdMS, &updatedMS, &item.KeyCount, &item.CredentialCount); errScan != nil {
 			return Page[Group]{}, fmt.Errorf("scan client group: %w", errScan)
 		}
 		item.Enabled = enabled != 0
@@ -412,10 +417,16 @@ func (s *Store) updateGroup(ctx context.Context, id int64, tenantID *int64, inpu
 	if input.Enabled != nil {
 		current.Enabled = *input.Enabled
 	}
+	if input.ForceFast != nil {
+		current.ForceFast = *input.ForceFast
+	}
+	if input.ForceUltrafast != nil {
+		current.ForceUltrafast = *input.ForceUltrafast
+	}
 	where := " WHERE id = ?"
-	args := []any{current.Name, current.Description, boolInt(current.Enabled), time.Now().UTC().UnixMilli(), id}
+	args := []any{current.Name, current.Description, boolInt(current.Enabled), boolInt(current.ForceFast), boolInt(current.ForceUltrafast), time.Now().UTC().UnixMilli(), id}
 	appendTenantScope(&where, &args, "tenant_id", tenantID)
-	_, errExec := s.db.ExecContext(ctx, `UPDATE client_access_groups SET name = ?, description = ?, enabled = ?, updated_at_ms = ?`+where, args...)
+	_, errExec := s.db.ExecContext(ctx, `UPDATE client_access_groups SET name = ?, description = ?, enabled = ?, force_fast = ?, force_ultrafast = ?, updated_at_ms = ?`+where, args...)
 	if errExec != nil {
 		return Group{}, fmt.Errorf("update client group: %w", errExec)
 	}
@@ -1010,13 +1021,15 @@ func (s *Store) TouchKey(ctx context.Context, id int64, usedAt time.Time) error 
 
 type storedCredentialBinding struct {
 	CredentialBinding
-	GroupEnabled bool
+	GroupEnabled   bool
+	ForceFast      bool
+	ForceUltrafast bool
 }
 
 // ListAllCredentialBindings preserves disabled memberships so their credentials
 // cannot become implicitly accessible as ungrouped resources.
 func (s *Store) ListAllCredentialBindings(ctx context.Context) ([]storedCredentialBinding, error) {
-	rows, errQuery := s.db.QueryContext(ctx, `SELECT cg.auth_index, cg.group_id, cg.priority, cg.created_at_ms, g.enabled
+	rows, errQuery := s.db.QueryContext(ctx, `SELECT cg.auth_index, cg.group_id, cg.priority, cg.created_at_ms, g.enabled, g.force_fast, g.force_ultrafast
 		FROM client_access_credential_groups cg
 		JOIN client_access_groups g ON g.id = cg.group_id
 		ORDER BY cg.auth_index, cg.group_id`)
@@ -1029,7 +1042,7 @@ func (s *Store) ListAllCredentialBindings(ctx context.Context) ([]storedCredenti
 		var item storedCredentialBinding
 		var createdMS int64
 		var enabled int
-		if errScan := rows.Scan(&item.AuthIndex, &item.GroupID, &item.Priority, &createdMS, &enabled); errScan != nil {
+		if errScan := rows.Scan(&item.AuthIndex, &item.GroupID, &item.Priority, &createdMS, &enabled, &item.ForceFast, &item.ForceUltrafast); errScan != nil {
 			return nil, errScan
 		}
 		item.CreatedAt = time.UnixMilli(createdMS).UTC()

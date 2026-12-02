@@ -165,6 +165,7 @@ func (s *ConfigSynthesizer) synthesizeGeminiKeyEntries(ctx *SynthesisContext, en
 		}
 		addWeightToAttrs(entry.Weight, attrs)
 		addRequestLimitsToMetadata(entry.RequestLimits, metadata)
+		addErrorPolicyToMetadata(entry.ErrorPolicy, metadata)
 		if base != "" {
 			attrs["base_url"] = base
 		}
@@ -227,6 +228,7 @@ func (s *ConfigSynthesizer) synthesizeClaudeKeys(ctx *SynthesisContext) []*corea
 		if ck.DisableCooling != nil {
 			metadata["disable_cooling"] = *ck.DisableCooling
 		}
+		addErrorPolicyToMetadata(ck.ErrorPolicy, metadata)
 		addRequestRetryToMetadata(ck.RequestRetry, metadata)
 		addRequestScopedErrorsToMetadata(ck.RequestScopedErrors, metadata)
 		addRequestLimitsToMetadata(ck.RequestLimits, metadata)
@@ -325,6 +327,11 @@ func (s *ConfigSynthesizer) synthesizeCodexStyleKeys(ctx *SynthesisContext, entr
 		}
 		addWeightToAttrs(entry.Weight, attrs)
 		addRequestLimitsToMetadata(entry.RequestLimits, metadata)
+		addErrorPolicyToMetadata(entry.ErrorPolicy, metadata)
+		if provider == "codex" {
+			metadata["force_fast"] = entry.ForceFast
+			metadata["force_ultrafast"] = entry.ForceUltrafast
+		}
 		if baseURL != "" {
 			attrs["base_url"] = baseURL
 		}
@@ -411,6 +418,10 @@ func (s *ConfigSynthesizer) synthesizeOpenAICompat(ctx *SynthesisContext) []*cor
 			if disableCooling != nil {
 				metadata["disable_cooling"] = *disableCooling
 			}
+			addErrorPolicyToMetadata(compat.ErrorPolicy, metadata)
+			if entry.ErrorPolicy != nil {
+				addErrorPolicyToMetadata(entry.ErrorPolicy, metadata)
+			}
 			addRequestRetryToMetadata(compat.RequestRetry, metadata)
 			addRequestScopedErrorsToMetadata(compat.RequestScopedErrors, metadata)
 			if compat.Priority != 0 {
@@ -465,6 +476,7 @@ func (s *ConfigSynthesizer) synthesizeOpenAICompat(ctx *SynthesisContext) []*cor
 			if disableCooling != nil {
 				metadata["disable_cooling"] = *disableCooling
 			}
+			addErrorPolicyToMetadata(compat.ErrorPolicy, metadata)
 			addRequestRetryToMetadata(compat.RequestRetry, metadata)
 			addRequestScopedErrorsToMetadata(compat.RequestScopedErrors, metadata)
 			addRequestLimitsToMetadata(compat.RequestLimits, metadata)
@@ -548,6 +560,7 @@ func (s *ConfigSynthesizer) synthesizeVertexCompat(ctx *SynthesisContext) []*cor
 		if compat.DisableCooling != nil {
 			metadata["disable_cooling"] = *compat.DisableCooling
 		}
+		addErrorPolicyToMetadata(compat.ErrorPolicy, metadata)
 		addRequestRetryToMetadata(compat.RequestRetry, metadata)
 		addRequestLimitsToMetadata(compat.RequestLimits, metadata)
 		a := &coreauth.Auth{

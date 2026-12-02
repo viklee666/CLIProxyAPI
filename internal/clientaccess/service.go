@@ -37,6 +37,7 @@ type authKey struct {
 type authSnapshot struct {
 	byHash      map[string]*authKey
 	credentials map[string]map[int64]int
+	codexTiers  map[string]string
 }
 
 type runtimeState struct {
@@ -218,6 +219,7 @@ func (s *Service) reload(ctx context.Context) error {
 	next := &authSnapshot{
 		byHash:      make(map[string]*authKey, len(keys)),
 		credentials: make(map[string]map[int64]int),
+		codexTiers:  make(map[string]string),
 	}
 	for i := range keys {
 		item := keys[i]
@@ -232,10 +234,23 @@ func (s *Service) reload(ctx context.Context) error {
 		}
 		if binding.GroupEnabled {
 			groups[binding.GroupID] = binding.Priority
+			if binding.ForceUltrafast {
+				next.codexTiers[binding.AuthIndex] = "ultrafast"
+			} else if binding.ForceFast && next.codexTiers[binding.AuthIndex] != "ultrafast" {
+				next.codexTiers[binding.AuthIndex] = "priority"
+			}
 		}
 	}
 	s.snapshot.Store(next)
 	return nil
+}
+
+// ResolveCredentialServiceTier returns the strongest enabled group override for a credential.
+func (s *Service) ResolveCredentialServiceTier(authIndex string) string {
+	if snapshot := s.snapshot.Load(); snapshot != nil {
+		return snapshot.codexTiers[authIndex]
+	}
+	return ""
 }
 
 func (s *Service) Authenticate(_ context.Context, request *http.Request) (*sdkaccess.Result, *sdkaccess.AuthError) {

@@ -1867,6 +1867,7 @@ export function AuthFilesPage() {
                       onDownload={handleDownload}
                       onOpenPrefixProxyEditor={openPrefixProxyEditor}
                       onDelete={handleDelete}
+                      onUnfrozen={loadFiles}
                       onToggleStatus={handleStatusToggle}
                       onToggleSelect={() => toggleSelect(getAuthFileSelectionKey(file))}
                     />

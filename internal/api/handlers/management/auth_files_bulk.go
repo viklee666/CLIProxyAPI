@@ -118,6 +118,10 @@ func (h *Handler) patchAuthFileStatusTarget(ctx context.Context, name, authIndex
 		}
 		snapshot := h.reloadSnapshotConfigLocked()
 		h.mu.Unlock()
+		applyAuthDisabledState(targetAuth, disabled)
+		if _, errUpdate := h.authManager.Update(ctx, targetAuth); errUpdate != nil {
+			return nil, http.StatusInternalServerError, errUpdate
+		}
 		h.reloadConfigAfterManagementSave(ctx, snapshot)
 		h.invalidateAuthFileCandidateCatalog()
 		if h.tokenStore != nil {

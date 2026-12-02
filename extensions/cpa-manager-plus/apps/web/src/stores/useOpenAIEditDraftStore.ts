@@ -32,6 +32,7 @@ export type OpenAIEditBaseline = {
   requestScopedErrorsText: string;
   headers: Array<{ key: string; value: string }>;
   apiKeyEntries: Array<{
+    errorPolicy?: string;
     apiKey: string;
     proxyUrl: string;
     authIndex: string;

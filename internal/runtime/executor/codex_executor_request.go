@@ -212,11 +212,12 @@ func (e *CodexExecutor) cacheHelperDoc(ctx context.Context, from sdktranslator.F
 	if cache.ID != "" {
 		helps.SetStringIfDifferentDoc(doc, "prompt_cache_key", cache.ID)
 	}
-	helps.SanitizeCodexInputItemIDsDoc(doc)
-	helps.FinalizePayloadDoc(ctx, doc)
-	var rawJSON []byte
-	if doc != nil {
-		rawJSON = doc.Bytes()
+	rawJSON = helps.ApplyCodexForcedServiceTier(ctx, rawJSON, auth)
+	rawJSON = helps.SanitizeCodexInputItemIDs(rawJSON)
+	var identityState codexIdentityConfuseState
+	rawJSON, identityState = applyCodexIdentityConfuseBody(e.cfg, auth, userPayload, rawJSON)
+	if identityState.promptCacheKey != "" {
+		cache.ID = identityState.promptCacheKey
 	}
 	if errMarker := helps.ValidateCodexSessionInstructionMarker(rawJSON, from); errMarker != nil {
 		return nil, nil, errMarker

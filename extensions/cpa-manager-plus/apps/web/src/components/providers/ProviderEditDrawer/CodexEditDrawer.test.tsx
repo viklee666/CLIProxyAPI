@@ -2,6 +2,8 @@ import { act, type ReactNode } from 'react';
 import { create, type ReactTestRenderer } from 'react-test-renderer';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { Button } from '@/components/ui/Button';
+import { CodexServiceTierInput } from '@/components/providers/CodexServiceTierInput';
+import { CredentialErrorPolicyInput } from '@/components/providers/CredentialErrorPolicyInput';
 import { CodexCloakingSelect } from '@/components/providers/CodexCloakingSelect';
 import { Input } from '@/components/ui/Input';
 import { ModelInputList } from '@/components/ui/ModelInputList';
@@ -49,6 +51,21 @@ vi.mock('@/stores', () => ({
 describe('CodexEditDrawer', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+  });
+
+  it('loads and saves forced service tiers and error policy', async () => {
+    const original = { apiKey: 'key', baseUrl: 'https://example.com', forceFast: true, forceUltrafast: false, errorPolicy: {} };
+    mocks.getCodexConfigs.mockResolvedValue([original]);
+    mocks.updateCodexConfig.mockResolvedValue({});
+    let renderer!: ReactTestRenderer;
+    await act(async () => { renderer = create(<CodexEditDrawer open editIndex={0} disabled={false} onClose={vi.fn()} onSaved={vi.fn()} />); });
+    expect(renderer.root.findByType(CodexServiceTierInput).props.fast).toBe(true);
+    expect(renderer.root.findByType(CredentialErrorPolicyInput).props.value).toEqual({});
+    const policy = { 'disable-status-codes': [], 'cooldown-status-codes': [503], 'cooldown-seconds': 600 };
+    act(() => { renderer.root.findByType(CodexServiceTierInput).props.onUltrafastChange(true); renderer.root.findByType(CredentialErrorPolicyInput).props.onChange(policy); });
+    await act(async () => { await renderer.root.findAllByType(Button).find((button) => button.props.children === 'common.save')!.props.onClick(); });
+    expect(mocks.updateCodexConfig).toHaveBeenCalledWith(original, expect.objectContaining({ forceFast: true, forceUltrafast: true, errorPolicy: policy }));
+    act(() => renderer.unmount());
   });
 
   it.each([true, false, undefined])('saves the selected cloaking policy %s', async (policy) => {

@@ -381,11 +381,24 @@ func (m *Manager) RestoreCooldownStates(ctx context.Context) error {
 
 func (m *Manager) restoreCooldownRecordLocked(record CooldownStateRecord, now time.Time) bool {
 	authID := strings.TrimSpace(record.AuthID)
-	if authID == "" || record.NextRetryAfter.IsZero() || !record.NextRetryAfter.After(now) {
+	if authID == "" || (record.Status != "disabled" && (record.NextRetryAfter.IsZero() || !record.NextRetryAfter.After(now))) {
 		return false
 	}
 	auth := m.auths[authID]
-	if auth == nil || auth.Disabled || auth.Status == StatusDisabled || (m.cooldownDisabledForAuth(auth) && !isForceCooldownRecordAt(record, now)) || hasUnauthorizedAuthFailure(auth) {
+	if auth != nil && record.Status == "disabled" && record.Model == "" {
+		auth.Disabled = true
+		auth.Status = StatusDisabled
+		auth.LastError = cloneError(record.LastError)
+		auth.StatusMessage = record.Reason
+		if auth.Metadata == nil {
+			auth.Metadata = make(map[string]any)
+		}
+		auth.Metadata["disabled"] = true
+		auth.Metadata[automaticDisableKey] = true
+		auth.Generation++
+		return true
+	}
+	if auth == nil || auth.Disabled || auth.Status == StatusDisabled || m.cooldownDisabledForAuth(auth) {
 		return false
 	}
 	updatedAt := record.UpdatedAt
@@ -1306,7 +1319,10 @@ func (m *Manager) cooldownStateRecordsSnapshot() []CooldownStateRecord {
 }
 
 func (m *Manager) cooldownStateRecordsForAuthLocked(auth *Auth, now time.Time) []CooldownStateRecord {
-	if auth == nil || auth.ID == "" || auth.Disabled || auth.Status == StatusDisabled {
+	if automaticallyDisabled(auth) {
+		return []CooldownStateRecord{{Provider: auth.Provider, AuthID: auth.ID, AuthFile: cooldownAuthFile(auth), Status: "disabled", Reason: auth.StatusMessage, LastError: cloneError(auth.LastError), UpdatedAt: auth.UpdatedAt}}
+	}
+	if auth == nil || auth.ID == "" || auth.Disabled || auth.Status == StatusDisabled || m.cooldownDisabledForAuth(auth) {
 		return nil
 	}
 	coolingDisabled := m.cooldownDisabledForAuth(auth)
@@ -1643,43 +1659,12 @@ func (m *Manager) MarkResult(ctx context.Context, result Result) {
 		}
 		wasTerminalUnauthorized := hasUnauthorizedAuthFailure(auth)
 
-		// retainModelCooldown pins a still-live model cooldown against a success
-		// from an execution dispatched before that cooldown was recorded. Such a
-		// success predates the failure and proves nothing about recovery, so the
-		// state transition it normally causes is skipped entirely.
-		retainModelCooldown := modelKey != "" && !wasTerminalUnauthorized && result.ExecutionSeq > 0
-		if retainModelCooldown {
-			if existing := existingModelState(auth, modelKey); existing != nil && isModelStateActiveCooldown(existing, now) &&
-				existing.cooldownRecordedSeq > 0 && result.ExecutionSeq <= existing.cooldownRecordedSeq {
-				modelState = existing
-			} else {
-				retainModelCooldown = false
-			}
-		}
-		retainAuthCooldown := modelKey == "" && !wasTerminalUnauthorized && result.ExecutionSeq > 0 &&
-			isAuthActiveCooldown(auth, now) && auth.cooldownRecordedSeq > 0 && result.ExecutionSeq <= auth.cooldownRecordedSeq
-		retainCredentialRetry := !wasTerminalUnauthorized && result.ExecutionSeq > 0 &&
-			!auth.credentialRetryAfter.IsZero() && auth.credentialRetryAfter.After(now) &&
-			auth.cooldownRecordedSeq > 0 && result.ExecutionSeq <= auth.cooldownRecordedSeq
-
-		isDisabled := auth.Disabled || auth.Status == StatusDisabled
-		if result.Success {
-			if result.CompletedResponse && !result.SkipQuotaObservation && !isDisabled && !wasTerminalUnauthorized && !(auth.Quota.Reason == "credential_quota" && auth.Quota.NextRecoverAt.After(now)) && !retainModelCooldown && !retainAuthCooldown && !retainCredentialRetry {
-				auth.InferenceVerified = true
-				auth.LastInferenceVerifiedAt = now
-			}
-			if isDisabled {
-				// A disabled credential (operator action or terminal TOS) stays
-				// unavailable until explicitly re-enabled; a late in-flight success
-				// must not reset model states or flip availability back to active.
-				auth.Unavailable = true
-			} else if wasTerminalUnauthorized {
-				if modelKey != "" {
-					state := ensureModelState(auth, modelKey)
-					modelState = state
-					resetModelState(state, now)
-				}
-			} else if auth.Quota.Reason == "credential_quota" && auth.Quota.NextRecoverAt.After(now) {
+		if auth.Disabled || auth.Status == StatusDisabled {
+			// In-flight successes must never reactivate an automatically disabled credential.
+		} else if !result.Success && m.applyCredentialErrorPolicy(auth, result, now) {
+			result.CredentialScope = true
+		} else if result.Success {
+			if auth.Quota.Reason == "credential_quota" && auth.Quota.NextRecoverAt.After(now) {
 				// Retain active credential-scoped cooldown
 			} else if retainModelCooldown || retainAuthCooldown || retainCredentialRetry {
 				// Retain a cooldown recorded after this execution was dispatched.
@@ -2418,6 +2403,16 @@ func (m *Manager) reportHomeResult(ctx context.Context, result Result, auth *Aut
 }
 
 func (m *Manager) recordAvailabilityNeutralResult(ctx context.Context, result Result) {
+	if !result.Success {
+		m.mu.RLock()
+		auth := m.auths[result.AuthID]
+		policy, errPolicy := credentialErrorPolicy(auth)
+		m.mu.RUnlock()
+		if errPolicy == nil && policy != nil && statusCodeFromResult(result.Error) >= 400 {
+			m.MarkResult(ctx, result)
+			return
+		}
+	}
 	if result.AuthID == "" {
 		return
 	}

@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { HeaderInputList } from '@/components/ui/HeaderInputList';
+import { CredentialErrorPolicyInput } from '@/components/providers/CredentialErrorPolicyInput';
 import { Input } from '@/components/ui/Input';
 import { RequestLimitsInput } from '@/components/providers/RequestLimitsInput';
 import { validRequestLimits } from '@/components/providers/requestLimits';
@@ -440,6 +441,10 @@ export function AiProvidersOpenAIEditPage() {
                   />
                 </div>
 
+                <div style={{ gridColumn: '1 / -1' }}>
+                  <div className="hint">{t('credential_policy.key_hint')}</div>
+                  <CredentialErrorPolicyInput value={entry.errorPolicy} onChange={(errorPolicy) => setForm((prev) => ({ ...prev, apiKeyEntries: prev.apiKeyEntries.map((key, i) => i === index ? { ...key, errorPolicy } : key) }))} disabled={saving || disableControls || isTestingKeys} />
+                </div>
                 {/* Action buttons */}
                 <div className={styles.keyTableColAction}>
                   <Button

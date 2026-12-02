@@ -4,6 +4,12 @@ package auth
 // credential metadata keys that previously also accepted config-style aliases.
 func CanonicalCredentialMetadataKey(key string) string {
 	switch key {
+	case "error-policy":
+		return "error_policy"
+	case "force-fast":
+		return "force_fast"
+	case "force-ultrafast":
+		return "force_ultrafast"
 	case "api-key":
 		return "api_key"
 	case "base-url":

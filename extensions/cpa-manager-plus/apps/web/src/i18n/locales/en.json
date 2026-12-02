@@ -1,4 +1,26 @@
 {
+  "credential_policy": {
+    "unfreeze": "Unfreeze",
+    "cooling_title": "Cooling credentials",
+    "cooling_until": "Cooling until {{time}}",
+    "unfreeze_hint": "Immediately clear cooldowns for this credential and all its models to resume scheduling. A later matching error can start a new cooldown.",
+    "disabled_title": "Credentials disabled by error policy",
+    "reenable": "Re-enable",
+    "key_hint": "An enabled key policy overrides the provider policy. Otherwise this key inherits provider settings.",
+    "title": "Custom error handling",
+    "enabled": "Enable custom error policy",
+    "legacy_hint": "When disabled, existing cooldown scheduling applies. When enabled, these lists control which HTTP errors cool down or disable this credential.",
+    "cooldown_codes": "Cooldown status codes (comma separated)",
+    "cooldown_seconds": "Cooldown duration (seconds, default 600)",
+    "disable_codes": "Automatic disable status codes (comma separated)",
+    "hint": "An empty list turns off that action. Disable takes precedence over cooldown. Unlisted codes do not trigger this policy. Cooldown affects the whole credential; disabled credentials require manual reactivation.",
+    "invalid": "Status codes must be integers from 400 to 599; duration must be 0–31536000 seconds.",
+    "codex_tier": "Forced Codex service tier",
+    "force_fast": "Force Fast (priority)",
+    "force_ultrafast": "Force Ultra Fast (ultrafast)",
+    "tier_hint": "Overrides the client service tier. Ultra Fast wins when both are enabled. Available tiers and charges depend on the upstream provider.",
+    "group_hint": "Applies to all Codex OAuth and provider credentials assigned to this enabled group, including administrator requests. Ultra Fast wins across groups."
+  },
   "request_limits": {
     "unlimited": "Unlimited",
     "native_title": "xAI / Meta provider request limits",

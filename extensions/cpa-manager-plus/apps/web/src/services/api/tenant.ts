@@ -27,6 +27,9 @@ export type TenantProviderChannel =
   | 'vertex';
 
 export type TenantProvider = {
+  cooldown_until?: string;
+  automatic_disabled?: boolean;
+  disable_reason?: string;
   id: number;
   tenant_id: number;
   channel: TenantProviderChannel;
@@ -180,6 +183,7 @@ export const tenantAuthApi = {
 };
 
 export const tenantProvidersApi = {
+  unfreeze: (id: number) => tenantApiClient.post(`/providers/${id}/unfreeze`),
   list: () => tenantApiClient.get<TenantProvider[]>('/providers'),
   create: (input: TenantProviderInput) => tenantApiClient.post<TenantProvider>('/providers', input),
   update: (id: number, input: Partial<TenantProviderInput>) =>

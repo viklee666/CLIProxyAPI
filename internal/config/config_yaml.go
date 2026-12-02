@@ -286,13 +286,16 @@ func mergeNodePreserve(dst, src *yaml.Node, path ...[]string) {
 		if dst.Kind != yaml.MappingNode {
 			copyNodeShallow(dst, src)
 		}
+		if len(currentPath) > 0 && currentPath[len(currentPath)-1] == "error-policy" {
+			pruneMissingMapKeys(dst, src)
+		}
 		mergeMappingPreserve(dst, src, currentPath)
 		if shouldPruneNestedMappingKeys(currentPath) {
 			pruneMissingMapKeys(dst, src)
 		}
 	case yaml.SequenceNode:
 		// Preserve explicit null style if dst was null and src is empty sequence
-		if dst.Kind == yaml.ScalarNode && dst.Tag == "!!null" && len(src.Content) == 0 {
+		if dst.Kind == yaml.ScalarNode && dst.Tag == "!!null" && len(src.Content) == 0 && !isCredentialErrorPolicyPath(currentPath) {
 			// Keep as null to preserve original style
 			return
 		}
@@ -368,39 +371,22 @@ func appendPath(path []string, key string) []string {
 // isKnownDefaultValue returns true if the given node at the specified path
 // represents a known default value that should not be written to the config file.
 // This prevents non-zero defaults from polluting the config.
-//
-// Credential connection-pool blocks (enabled, idle-conn-timeout,
-// max-idle-conns-per-host) are deliberately absent from the pointer-backed
-// zero-value whitelist below. The pruning here only applies to keys that are new
-// to the destination document: a block already present on disk is merged into its
-// existing node and survives. So an empty block (connection-pool: {} is the opt-in
-// for the default pool), an explicit enabled: false, and an explicit
-// max-idle-conns-per-host: 0 all persist when the operator wrote them by hand or
-// through the v8 management API, which writes the YAML tree directly. The
-// remaining gap is a block that only exists in an in-memory Config, for example one
-// an SDK embedder adds through sdk/config.SaveConfigPreserveComments to a file that
-// never carried it: pruning drops those zero-valued sub-keys. No management
-// endpoint mutates ProxyConnectionPool, so that path is reachable only from code.
-func isSensitiveWordsReplaceEntryPath(path []string) bool {
-	for i, part := range path {
-		if part == "sensitive-words-replace" && i < len(path)-1 {
+func isCredentialErrorPolicyPath(path []string) bool {
+	for _, key := range path {
+		if key == "error-policy" {
 			return true
 		}
 	}
 	return false
 }
 
-func isSensitivePatternsReplaceEntryPath(path []string) bool {
-	for i, part := range path {
-		if part == "sensitive-patterns-replace" && i < len(path)-1 {
-			return true
-		}
+func isKnownDefaultValue(path []string, node *yaml.Node) bool {
+	// Empty policies enable defaults; empty code lists explicitly disable actions.
+	if isCredentialErrorPolicyPath(path) {
+		return false
 	}
-	return false
-}
-
-func hasNonEmptySensitiveWordsReplace(node *yaml.Node) bool {
-	if node == nil {
+	// Weight is pointer-backed, so an explicit zero is meaningful and must be preserved.
+	if len(path) > 0 && path[len(path)-1] == "weight" && node != nil && node.Kind == yaml.ScalarNode && node.Tag == "!!int" {
 		return false
 	}
 	switch node.Kind {
@@ -527,10 +513,10 @@ func isKnownDefaultValue(path []string, node *yaml.Node) bool {
 // pruneKnownDefaultsInNewNode removes default-valued descendants from a new node
 // before it is appended into the destination YAML tree.
 func pruneKnownDefaultsInNewNode(path []string, node *yaml.Node) {
-	if node == nil || isPluginConfigsSubtreePath(path) || isSensitiveWordsReplaceEntryPath(path) || isSensitivePatternsReplaceEntryPath(path) || isPayloadReplacementsPath(path) {
+	if isCredentialErrorPolicyPath(path) {
 		return
 	}
-	if len(path) > 0 && (path[len(path)-1] == "sensitive-words-replace" || path[len(path)-1] == "sensitive-patterns-replace") {
+	if node == nil {
 		return
 	}
 
@@ -551,7 +537,7 @@ func pruneKnownDefaultsInNewNode(path []string, node *yaml.Node) {
 
 			pruneKnownDefaultsInNewNode(childPath, valueNode)
 			if (valueNode.Kind == yaml.MappingNode || valueNode.Kind == yaml.SequenceNode) &&
-				len(valueNode.Content) == 0 {
+				len(valueNode.Content) == 0 && !isCredentialErrorPolicyPath(childPath) {
 				continue
 			}
 

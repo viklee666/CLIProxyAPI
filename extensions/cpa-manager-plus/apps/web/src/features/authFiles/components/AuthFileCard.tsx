@@ -1,3 +1,5 @@
+import { CredentialUnfreezeButton } from '@/components/providers/CredentialUnfreezeButton';
+import { activeCooldownUntil, credentialCooldownApi } from '@/services/api/credentialCooldown';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/Button';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
@@ -59,6 +61,7 @@ export type AuthFileCardProps = {
   antigravitySubscription?: AntigravitySubscriptionState;
   onRefreshAntigravitySubscription?: (file: AuthFileItem) => void;
   quotaCooldown?: QuotaCooldownInfo;
+  onUnfrozen?: () => void | Promise<void>;
   onShowModels: (file: AuthFileItem) => void;
   onReauth?: (file: AuthFileItem) => void;
   onPelicanTest?: (file: AuthFileItem) => void;
@@ -98,6 +101,7 @@ export function AuthFileCard(props: AuthFileCardProps) {
     antigravitySubscription,
     onRefreshAntigravitySubscription,
     quotaCooldown,
+    onUnfrozen,
     onShowModels,
     onReauth,
     onPelicanTest,
@@ -108,6 +112,7 @@ export function AuthFileCard(props: AuthFileCardProps) {
     onToggleSelect,
   } = props;
 
+  const cooldownUntil = activeCooldownUntil(file.cooldowns);
   const recentBuckets = normalizeRecentRequestBuckets(file.recent_requests ?? file.recentRequests);
   const fileStats = {
     success: normalizeUsageTotal(file.success),
@@ -370,6 +375,13 @@ export function AuthFileCard(props: AuthFileCardProps) {
             )}
           </div>
 
+          {cooldownUntil && !file.disabled && file.status !== 'disabled' && authIndexKey && (
+            <div className={styles.healthStatusMessage}>
+              <span>{t('credential_policy.cooling_until', { time: new Date(cooldownUntil).toLocaleString() })}</span>
+              <CredentialUnfreezeButton disabled={disableControls || Boolean(statusUpdating[file.name]) || deleting === file.name}
+                onUnfreeze={() => credentialCooldownApi.unfreeze(authIndexKey)} onComplete={onUnfrozen} />
+            </div>
+          )}
           {rawStatusMessage && hasStatusWarning && (
             <div className={styles.healthStatusMessage} title={rawStatusMessage}>
               <IconInfo className={styles.messageIcon} size={14} />

@@ -8,6 +8,8 @@ export type ClientAccessPage<T> = {
 };
 
 export type ClientGroup = {
+  force_fast?: boolean;
+  force_ultrafast?: boolean;
   id: number;
   name: string;
   description?: string;
@@ -87,6 +89,8 @@ export type CredentialBindingBulkResult = {
 };
 
 export type ClientGroupInput = {
+  force_fast?: boolean;
+  force_ultrafast?: boolean;
   name: string;
   description: string;
   enabled?: boolean;

@@ -50,6 +50,7 @@ auths/*
 
 # Documentation
 docs/*
+!docs/credential-error-policy.md
 !docs/SELF_BUILD_STACK_CN.md
 !docs/MANAGEMENT_API_PERFORMANCE_AUDIT_CN.md
 !docs/MANAGEMENT_API_ROUTE_INVENTORY_CN.md
