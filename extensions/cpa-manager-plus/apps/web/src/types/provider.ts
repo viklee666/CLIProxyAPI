@@ -31,6 +31,8 @@ export interface CloakConfig {
 }
 
 export interface CredentialErrorPolicy {
+  'cooldown-enabled'?: boolean | null;
+  'disable-enabled'?: boolean | null;
   'cooldown-status-codes'?: number[] | null;
   'cooldown-seconds'?: number;
   'disable-status-codes'?: number[] | null;

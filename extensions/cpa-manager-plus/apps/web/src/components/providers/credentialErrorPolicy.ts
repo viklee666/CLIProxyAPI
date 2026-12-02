@@ -10,6 +10,9 @@ export const validErrorPolicy = (policy?: CredentialErrorPolicy | null) => {
     Number.isSafeInteger(seconds) &&
     seconds >= 0 &&
     seconds <= 31536000 &&
+    [policy?.['cooldown-enabled'], policy?.['disable-enabled']].every(
+      (enabled) => enabled == null || typeof enabled === 'boolean'
+    ) &&
     [policy?.['cooldown-status-codes'], policy?.['disable-status-codes']].every(
       (codes) =>
         codes == null ||

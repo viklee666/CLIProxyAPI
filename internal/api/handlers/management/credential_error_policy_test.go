@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -23,7 +24,7 @@ func TestCredentialErrorPolicyProviderPatches(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			cfg := &config.Config{GeminiKey: []config.GeminiKey{{APIKey: "test"}}, InteractionsKey: []config.GeminiKey{{APIKey: "test"}}, ClaudeKey: []config.ClaudeKey{{APIKey: "test"}}, CodexKey: []config.CodexKey{{APIKey: "test", BaseURL: "https://example.com"}}, XAIKey: []config.XAIKey{{APIKey: "test", BaseURL: "https://example.com"}}, MetaKey: []config.MetaKey{{APIKey: "test", BaseURL: "https://example.com"}}, VertexCompatAPIKey: []config.VertexCompatKey{{APIKey: "test", BaseURL: "https://example.com"}}, OpenAICompatibility: []config.OpenAICompatibility{{Name: "test", BaseURL: "https://example.com", APIKeyEntries: []config.OpenAICompatibilityAPIKey{{APIKey: "test"}}}}}
 			h := &Handler{cfg: cfg, configFilePath: writeTestConfigFile(t)}
-			for _, value := range []string{`{"cooldown-status-codes":[418],"cooldown-seconds":90,"disable-status-codes":[]}`, `{}`, `null`} {
+			for _, value := range []string{`{"cooldown-status-codes":[418],"cooldown-seconds":90,"disable-status-codes":[]}`, `{"cooldown-enabled":true,"disable-enabled":false}`, `{"cooldown-enabled":false,"disable-enabled":true}`, `{"cooldown-enabled":false,"disable-enabled":false,"cooldown-status-codes":[418],"disable-status-codes":[403]}`, `{}`, `null`} {
 				rec := httptest.NewRecorder()
 				ctx, _ := gin.CreateTestContext(rec)
 				ctx.Request = httptest.NewRequest(http.MethodPatch, "/", strings.NewReader(`{"index":0,"value":{"error-policy":`+value+`,"force-fast":true,"force-ultrafast":true}}`))
@@ -33,12 +34,12 @@ func TestCredentialErrorPolicyProviderPatches(t *testing.T) {
 					t.Fatalf("status=%d body=%s", rec.Code, rec.Body.String())
 				}
 				policies := map[string]*config.CredentialErrorPolicy{"gemini": cfg.GeminiKey[0].ErrorPolicy, "interactions": cfg.InteractionsKey[0].ErrorPolicy, "claude": cfg.ClaudeKey[0].ErrorPolicy, "codex": cfg.CodexKey[0].ErrorPolicy, "xai": cfg.XAIKey[0].ErrorPolicy, "meta": cfg.MetaKey[0].ErrorPolicy, "vertex": cfg.VertexCompatAPIKey[0].ErrorPolicy, "openai": cfg.OpenAICompatibility[0].ErrorPolicy}
-				if value == "null" {
-					if policies[tc.name] != nil {
-						t.Fatal("null did not clear policy")
-					}
-				} else if policies[tc.name] == nil {
-					t.Fatal("policy lost")
+				var expected *config.CredentialErrorPolicy
+				if err := json.Unmarshal([]byte(value), &expected); err != nil {
+					t.Fatal(err)
+				}
+				if !reflect.DeepEqual(policies[tc.name], expected) {
+					t.Fatalf("policy changed: got %+v, want %+v", policies[tc.name], expected)
 				}
 				if tc.name == "codex" && (!cfg.CodexKey[0].ForceFast || !cfg.CodexKey[0].ForceUltrafast) {
 					t.Fatal("tier flags lost")

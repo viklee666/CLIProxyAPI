@@ -11,7 +11,7 @@ import (
 )
 
 func TestCredentialErrorPolicyRoundTrip(t *testing.T) {
-	for _, input := range []string{`{}`, `{"cooldown-status-codes":[],"disable-status-codes":[]}`, `{"cooldown-status-codes":[418,429],"cooldown-seconds":75,"disable-status-codes":[401]}`} {
+	for _, input := range []string{`{}`, `{"cooldown-status-codes":[],"disable-status-codes":[]}`, `{"cooldown-status-codes":[418,429],"cooldown-seconds":75,"disable-status-codes":[401]}`, `{"cooldown-enabled":true,"disable-enabled":false}`, `{"cooldown-enabled":false,"disable-enabled":true}`, `{"cooldown-enabled":false,"disable-enabled":false,"cooldown-status-codes":[418],"disable-status-codes":[402],"cooldown-seconds":90}`} {
 		t.Run(input, func(t *testing.T) {
 			var policy CredentialErrorPolicy
 			if err := json.Unmarshal([]byte(input), &policy); err != nil {
@@ -41,7 +41,8 @@ func TestCredentialErrorPolicyConfigSavePreservesEmptyAndDefaultLists(t *testing
 		t.Fatal(err)
 	}
 	cfg := &Config{CodexKey: []CodexKey{{APIKey: "test", BaseURL: "https://example.com"}}}
-	for _, policy := range []*CredentialErrorPolicy{{}, {CooldownStatusCodes: []int{}, DisableStatusCodes: []int{}}, {CooldownStatusCodes: []int{429}, DisableStatusCodes: []int{503}}, {}, nil} {
+	on, off := true, false
+	for _, policy := range []*CredentialErrorPolicy{{}, {CooldownStatusCodes: []int{}, DisableStatusCodes: []int{}}, {CooldownStatusCodes: []int{429}, DisableStatusCodes: []int{503}}, {CooldownEnabled: &on, DisableEnabled: &off}, {CooldownEnabled: &off, DisableEnabled: &on}, {CooldownEnabled: &off, DisableEnabled: &off, CooldownStatusCodes: []int{418}, DisableStatusCodes: []int{402}, CooldownSeconds: 90}, {}, nil} {
 		cfg.CodexKey[0].ErrorPolicy = policy
 		if err := SaveConfigPreserveComments(path, cfg); err != nil {
 			t.Fatal(err)
@@ -61,7 +62,7 @@ func TestCredentialErrorPolicyConfigSavePreservesEmptyAndDefaultLists(t *testing
 }
 
 func TestCredentialErrorPolicyRejectsInvalidInput(t *testing.T) {
-	for _, raw := range []string{`{"cooldown-status-codes":[200]}`, `{"disable-status-codes":[600]}`, `{"cooldown-seconds":-1}`, `{"cooldown-seconds":31536001}`, `{"cooldown-status-codes":[429.1]}`, `{"disable-status-codes":"503"}`} {
+	for _, raw := range []string{`{"cooldown-status-codes":[200]}`, `{"disable-status-codes":[600]}`, `{"cooldown-seconds":-1}`, `{"cooldown-seconds":31536001}`, `{"cooldown-status-codes":[429.1]}`, `{"disable-status-codes":"503"}`, `{"cooldown-enabled":"false"}`, `{"disable-enabled":1}`} {
 		var policy CredentialErrorPolicy
 		if err := json.Unmarshal([]byte(raw), &policy); err == nil {
 			t.Errorf("accepted %s", raw)
