@@ -23,6 +23,7 @@ const serializeHeaders = (headers?: Record<string, string>) =>
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   value !== null && typeof value === 'object' && !Array.isArray(value);
 
+const CREDENTIAL_STATUS_FIELDS = ['credential-status', 'credentialStatus'] as const;
 const AUTH_INDEX_FIELDS = ['auth-index', 'authIndex', 'auth_index'] as const;
 const DISABLE_COOLING_FIELDS = ['disable-cooling', 'disableCooling', 'disable_cooling'] as const;
 const NIM_COMPAT_FIELDS = ['nim-compat', 'nimCompat', 'nim_compat'] as const;
@@ -30,6 +31,7 @@ const NIM_COMPAT_FIELDS = ['nim-compat', 'nimCompat', 'nim_compat'] as const;
 const REQUEST_LIMIT_FIELDS = ['error-policy', 'errorPolicy', 'error_policy', 'force-fast', 'forceFast', 'force_fast', 'force-ultrafast', 'forceUltrafast', 'force_ultrafast', 'concurrency-limit', 'concurrencyLimit', 'concurrency_limit', 'rpm-limit', 'rpmLimit', 'rpm_limit'] as const;
 
 const COMMON_PROVIDER_KEY_FIELDS = [
+  ...CREDENTIAL_STATUS_FIELDS,
   ...REQUEST_LIMIT_FIELDS,
   'name',
   'api-key',
@@ -70,6 +72,7 @@ const GEMINI_KEY_FIELDS = COOLING_PROVIDER_KEY_FIELDS;
 const VERTEX_KEY_FIELDS = COMMON_PROVIDER_KEY_FIELDS;
 
 const OPENAI_PROVIDER_FIELDS = [
+  ...CREDENTIAL_STATUS_FIELDS,
   ...REQUEST_LIMIT_FIELDS,
   'name',
   'priority',
@@ -124,6 +127,7 @@ const MODEL_ALIAS_FIELDS = [
 ] as const;
 
 const API_KEY_ENTRY_FIELDS = [
+  ...CREDENTIAL_STATUS_FIELDS,
   'api-key',
   'apiKey',
   'key',

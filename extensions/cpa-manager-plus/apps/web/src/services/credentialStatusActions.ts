@@ -1,6 +1,21 @@
 import { authFilesApi } from '@/services/api/authFiles';
 import { refreshCredentialStatuses } from '@/services/credentialStatusSync';
 import type { AuthFileItem } from '@/types/authFile';
+import type { ApiKeyEntry, CredentialStatus } from '@/types/provider';
+
+export const reenableProviderCredentials = async (provider: {
+  authIndex?: string;
+  credentialStatus?: CredentialStatus;
+  apiKeyEntries?: ApiKeyEntry[];
+}): Promise<void> => {
+  const credentials = provider.apiKeyEntries?.length ? provider.apiKeyEntries : [provider];
+  for (const credential of credentials) {
+    const status = credential.credentialStatus;
+    if (status?.disabled) {
+      await authFilesApi.setStatus(status.id, false, credential.authIndex);
+    }
+  }
+};
 
 const pendingForbiddenDisables = new Map<string, Promise<boolean>>();
 

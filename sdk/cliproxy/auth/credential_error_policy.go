@@ -9,7 +9,10 @@ import (
 	"github.com/router-for-me/CLIProxyAPI/v7/internal/config"
 )
 
-const automaticDisableKey = "automatic_error_disable"
+const (
+	automaticDisableKey       = "automatic_error_disable"
+	automaticDisableReasonKey = "automatic_error_disable_reason"
+)
 
 func credentialErrorPolicy(auth *Auth) (*config.CredentialErrorPolicy, error) {
 	if auth == nil || auth.Metadata["error_policy"] == nil {
@@ -71,6 +74,7 @@ func (m *Manager) applyCredentialErrorPolicy(auth *Auth, result Result, now time
 		}
 		auth.Metadata["disabled"] = true
 		auth.Metadata[automaticDisableKey] = true
+		auth.Metadata[automaticDisableReasonKey] = auth.StatusMessage
 		return true
 	}
 	if slices.Contains(policy.CooldownCodes(), code) && !m.cooldownDisabledForAuth(auth) {
@@ -87,6 +91,15 @@ func (m *Manager) applyCredentialErrorPolicy(auth *Auth, result Result, now time
 	}
 	// An excluded status must not fall through to implicit cooldown rules.
 	return true
+}
+
+func restoreAutomaticDisableReason(auth *Auth) {
+	if !automaticallyDisabled(auth) {
+		return
+	}
+	if reason, ok := auth.Metadata[automaticDisableReasonKey].(string); ok && reason != "" {
+		auth.StatusMessage = reason
+	}
 }
 
 func automaticallyDisabled(auth *Auth) bool {
