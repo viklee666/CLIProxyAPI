@@ -852,6 +852,8 @@ func (k ClaudeKey) GetPrefix() string { return k.Prefix }
 
 func (k ClaudeKey) GetProxyURL() string { return k.ProxyURL }
 
+func (k ClaudeKey) GetHeaders() map[string]string { return k.Headers }
+
 // ClaudeModel describes a mapping between an alias and the actual upstream model name.
 type ClaudeModel struct {
 	// Name is the upstream model identifier used when issuing requests.
@@ -967,6 +969,8 @@ func (k CodexKey) GetBaseURL() string { return k.BaseURL }
 func (k CodexKey) GetPrefix() string { return k.Prefix }
 
 func (k CodexKey) GetProxyURL() string { return k.ProxyURL }
+
+func (k CodexKey) GetHeaders() map[string]string { return k.Headers }
 
 // CodexModel describes a mapping between an alias and the actual upstream model name.
 type CodexModel struct {
@@ -1085,6 +1089,8 @@ func (k GeminiKey) GetBaseURL() string { return k.BaseURL }
 func (k GeminiKey) GetPrefix() string { return k.Prefix }
 
 func (k GeminiKey) GetProxyURL() string { return k.ProxyURL }
+
+func (k GeminiKey) GetHeaders() map[string]string { return k.Headers }
 
 // GeminiModel describes a mapping between an alias and the actual upstream model name.
 type GeminiModel struct {

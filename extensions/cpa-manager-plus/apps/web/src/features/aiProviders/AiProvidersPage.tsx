@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { CoolingCredentials } from '@/components/providers/CoolingCredentials';
-import { AutomaticallyDisabledCredentials } from '@/components/providers/AutomaticallyDisabledCredentials';
 import { NativeProviderLimits } from './NativeProviderLimits';
 import {
   buildProviderRows,
@@ -39,7 +38,8 @@ import { Card } from '@/components/ui/Card';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { Select } from '@/components/ui/Select';
 import { useHeaderRefresh } from '@/hooks/useHeaderRefresh';
-import { providersApi } from '@/services/api';
+import { authFilesApi, providersApi } from '@/services/api';
+import { reenableProviderCredentials } from '@/services/credentialStatusActions';
 import { useAuthStore, useConfigStore, useNotificationStore, useThemeStore } from '@/stores';
 import type {
   CloakConfig,
@@ -175,6 +175,12 @@ export function AiProvidersPage() {
     if (!isCurrentLayer) return;
     void loadRecentRequests().catch(() => {});
   }, [isCurrentLayer, loadRecentRequests]);
+
+  useEffect(() => {
+    if (!isCurrentLayer || disableControls || isSwitching) return;
+    const timer = window.setInterval(() => void loadConfigs(), 15000);
+    return () => window.clearInterval(timer);
+  }, [disableControls, isCurrentLayer, isSwitching, loadConfigs]);
 
   const isUIConfigProjection = config?.raw?.projection === 'ui';
 
@@ -511,6 +517,10 @@ export function AiProvidersPage() {
       for (const mutate of mutations) {
         await mutate();
       }
+      for (const [providerKey, action] of actions) {
+        const row = rowByKey.get(providerKey);
+        if (action === 'enable' && row) await reenableProviderCredentials(row.raw);
+      }
       await loadConfigs();
       showNotification(t('ai_providers.health_check_apply_success'), 'success');
     } catch (err: unknown) {
@@ -564,6 +574,7 @@ export function AiProvidersPage() {
         } else {
           await providersApi.updateInteractionsKey(current, nextItem);
         }
+        if (enabled) await reenableProviderCredentials(current);
         await loadConfigs();
         showNotification(
           enabled ? t('notification.config_enabled') : t('notification.config_disabled'),
@@ -624,6 +635,7 @@ export function AiProvidersPage() {
       } else {
         await providersApi.updateVertexConfig(current, nextItem);
       }
+      if (enabled) await reenableProviderCredentials(current);
       await loadConfigs();
       showNotification(
         enabled ? t('notification.config_enabled') : t('notification.config_disabled'),
@@ -667,6 +679,7 @@ export function AiProvidersPage() {
 
     try {
       await providersApi.updateOpenAIProvider(current.name, index, nextItem);
+      if (enabled) await reenableProviderCredentials(current);
       await loadConfigs();
       showNotification(
         enabled ? t('notification.config_enabled') : t('notification.config_disabled'),
@@ -1249,8 +1262,30 @@ export function AiProvidersPage() {
   };
 
   // Dispatch row callbacks.
+  const setCredentialEnabled = async (
+    id: string,
+    authIndex: string | undefined,
+    enabled: boolean
+  ) => {
+    setConfigSwitchingKey(`credential:${id}`);
+    try {
+      await authFilesApi.setStatus(id, !enabled, authIndex);
+      await loadConfigs();
+      showNotification(
+        enabled ? t('notification.config_enabled') : t('notification.config_disabled'),
+        'success'
+      );
+    } catch (err: unknown) {
+      showNotification(`${t('notification.update_failed')}: ${getErrorMessage(err)}`, 'error');
+    } finally {
+      setConfigSwitchingKey(null);
+    }
+  };
+
   const handleRowToggle = (row: ProviderRow, enabled: boolean) => {
-    if (row.kind === 'openai') {
+    if (enabled && row.kind !== 'openai' && row.raw.credentialStatus?.disabled) {
+      void setCredentialEnabled(row.raw.credentialStatus.id, row.raw.authIndex, true);
+    } else if (row.kind === 'openai') {
       void setOpenAIProviderEnabled(row.originalIndex, enabled);
     } else {
       void setConfigEnabled(row.kind, row.originalIndex, enabled);
@@ -1448,8 +1483,12 @@ export function AiProvidersPage() {
       </div>
 
       <CoolingCredentials disabled={actionsDisabled} refreshVersion={credentialPolicyRefresh} />
-      <AutomaticallyDisabledCredentials disabled={actionsDisabled} refreshVersion={credentialPolicyRefresh} />
-      <NativeProviderLimits disabled={actionsDisabled} onPelicanTest={setPelicanTargets} onPelicanTargetsChange={setNativePelicanTargets} />
+      <NativeProviderLimits
+        disabled={actionsDisabled}
+        refreshVersion={credentialPolicyRefresh}
+        onPelicanTest={setPelicanTargets}
+        onPelicanTargetsChange={setNativePelicanTargets}
+      />
       <ProviderDetailDrawer
         row={detailRow}
         open={detailRowKey !== null}
@@ -1461,6 +1500,7 @@ export function AiProvidersPage() {
         onEdit={handleRowEdit}
         onDelete={handleRowDelete}
         onToggle={handleRowToggle}
+        onToggleCredential={(id, authIndex, enabled) => void setCredentialEnabled(id, authIndex, enabled)}
         onToggleWebsockets={handleRowWebsocketsToggle}
         onToggleCloak={handleRowCloakToggle}
         onToggleDisableCooling={handleRowDisableCoolingToggle}

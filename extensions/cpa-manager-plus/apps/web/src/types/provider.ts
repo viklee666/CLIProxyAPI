@@ -15,7 +15,14 @@ export interface ModelAlias {
   thinking?: Record<string, unknown>;
 }
 
+export interface CredentialStatus {
+  id: string;
+  disabled: boolean;
+  statusMessage?: string;
+}
+
 export interface ApiKeyEntry {
+  credentialStatus?: CredentialStatus;
   errorPolicy?: CredentialErrorPolicy | null;
   apiKey: string;
   proxyUrl?: string;
@@ -39,6 +46,7 @@ export interface CredentialErrorPolicy {
 }
 
 export interface RequestLimits {
+  credentialStatus?: CredentialStatus;
   errorPolicy?: CredentialErrorPolicy | null;
   forceFast?: boolean;
   forceUltrafast?: boolean;

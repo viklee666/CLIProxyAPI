@@ -26,27 +26,28 @@ export const PROVIDER_KINDS: readonly ProviderKind[] = [
 ];
 
 interface ProviderRowBase {
-  /** 稳定渲染 key（kind + 配置自身的复合键） */
+  /** Stable render key derived from kind and configuration identity. */
   key: string;
   kind: ProviderKind;
-  /** 在所属 provider 原始数组中的索引，编辑/删除/启停回调使用 */
+  /** Index in the provider's original array for edit, delete, and toggle actions. */
   originalIndex: number;
-  /** 表格标识列：优先显示配置名称，否则显示掩码密钥 */
+  /** Configured name, falling back to the masked API key. */
   label: string;
-  /** 名称排序依据：优先显示配置名称，其余沿用 prefix/baseUrl/proxyUrl/authIndex */
+  /** Name sort key, falling back to prefix, URLs, or auth index. */
   sortName: string;
   baseUrl: string;
   priority?: number;
   modelNames: string[];
   modelCount: number;
-  /** OpenAI 为密钥条目数，其余固定为 1 */
+  /** Number of OpenAI key entries; other providers use one. */
   keyCount: number;
   enabled: boolean;
+  disabledReason?: string;
   stats: { success: number; failure: number };
-  /** 最近窗口内成功数，供 recent-success 排序使用 */
+  /** Recent successful requests for recent-success sorting. */
   recentSuccess: number;
   statusData: StatusBarData;
-  /** 关键字搜索匹配串（小写） */
+  /** Lowercase search text. */
   haystack: string;
 }
 
@@ -103,7 +104,11 @@ function buildKeyConfigRow(
     modelNames,
     modelCount: modelNames.length,
     keyCount: 1,
-    enabled: !hasDisableAllModelsRule(config.excludedModels),
+    enabled:
+      !hasDisableAllModelsRule(config.excludedModels) && config.credentialStatus?.disabled !== true,
+    disabledReason: config.credentialStatus?.disabled
+      ? config.credentialStatus.statusMessage
+      : undefined,
     stats: getProviderTotalStats(usageByProvider, kind, config.apiKey, config.baseUrl),
     recentSuccess: getProviderRecentWindowStats(
       usageByProvider,
@@ -131,6 +136,17 @@ function buildOpenAIRow(
 ): ProviderRow {
   const modelNames = collectModelNames(provider.models);
   const apiKeyEntries = provider.apiKeyEntries ?? [];
+  const statuses = apiKeyEntries.length
+    ? apiKeyEntries.map((entry) => entry.credentialStatus)
+    : [provider.credentialStatus];
+  const disabledReason = [
+    ...new Set(
+      statuses
+        .filter((status) => status?.disabled)
+        .map((status) => status?.statusMessage)
+        .filter(Boolean)
+    ),
+  ].join('; ');
   return {
     key: `openai:${getOpenAIProviderKey(provider, originalIndex)}`,
     kind: 'openai',
@@ -142,7 +158,8 @@ function buildOpenAIRow(
     modelNames,
     modelCount: modelNames.length,
     keyCount: apiKeyEntries.length,
-    enabled: provider.disabled !== true,
+    enabled: provider.disabled !== true && statuses.some((status) => status?.disabled !== true),
+    disabledReason: disabledReason || undefined,
     stats: getOpenAIProviderTotalStats(provider, usageByProvider),
     recentSuccess: getOpenAIProviderRecentWindowStats(provider, usageByProvider).success,
     statusData: getOpenAIProviderRecentStatusData(provider, usageByProvider),

@@ -101,7 +101,7 @@ func (h *Handler) PatchAuthFileStatus(c *gin.Context) {
 		return
 	}
 
-	if coreauth.IsConfigAPIKeyAuth(targetAuth) {
+	if coreauth.IsConfigAPIKeyAuth(targetAuth) && strings.TrimSpace(authAttribute(targetAuth, "compat_name")) == "" {
 		h.mu.Lock()
 		handled, errToggle := toggleConfigAPIKeyExcludedAll(h.cfg, targetAuth, *req.Disabled)
 		if errToggle != nil {
@@ -263,6 +263,7 @@ func applyAuthDisabledState(auth *coreauth.Auth, disabled bool) {
 	} else {
 		auth.Status = coreauth.StatusActive
 		auth.StatusMessage = ""
+		auth.LastError = nil
 	}
 	auth.UpdatedAt = time.Now()
 	if auth.Metadata == nil {

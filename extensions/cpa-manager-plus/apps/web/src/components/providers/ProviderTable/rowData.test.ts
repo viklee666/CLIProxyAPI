@@ -80,6 +80,20 @@ describe('buildProviderRows', () => {
     expect(rows[0].haystack).toContain('https://qwen.example.com/v1');
   });
 
+  it('reflects disabled credentials for single-key, multi-key, and keyless OpenAI providers', () => {
+    const disabled = { id: 'disabled', disabled: true, statusMessage: 'automatically disabled after HTTP 403' };
+    const rows = buildProviderRows({
+      ...emptyInput,
+      openai: [
+        { name: 'single', baseUrl: 'https://example.com', apiKeyEntries: [{ apiKey: 'one', credentialStatus: disabled }] },
+        { name: 'mixed', baseUrl: 'https://example.com', apiKeyEntries: [{ apiKey: 'one', credentialStatus: disabled }, { apiKey: 'two' }] },
+        { name: 'keyless', baseUrl: 'https://example.com', apiKeyEntries: [], credentialStatus: disabled },
+      ],
+    });
+    expect(rows.map((row) => row.enabled)).toEqual([false, true, false]);
+    expect(rows.every((row) => row.disabledReason?.includes('403'))).toBe(true);
+  });
+
   it('aggregates stats from usage map for key configs and openai entries', () => {
     const usageByProvider: ProviderRecentUsageMap = new Map([
       [

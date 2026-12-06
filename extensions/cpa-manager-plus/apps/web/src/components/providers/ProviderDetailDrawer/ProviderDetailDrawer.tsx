@@ -26,6 +26,7 @@ interface ProviderDetailDrawerProps {
   onEdit: (row: ProviderRow) => void;
   onDelete: (row: ProviderRow) => void;
   onToggle: (row: ProviderRow, enabled: boolean) => void;
+  onToggleCredential?: (id: string, authIndex: string | undefined, enabled: boolean) => void;
   onToggleWebsockets: (row: ProviderRow, enabled: boolean) => void;
   onToggleCloak: (row: ProviderRow, enabled: boolean) => void;
   onToggleDisableCooling: (row: ProviderRow, enabled: boolean) => void;
@@ -58,6 +59,7 @@ export function ProviderDetailDrawer({
   onEdit,
   onDelete,
   onToggle,
+  onToggleCredential,
   onToggleWebsockets,
   onToggleCloak,
   onToggleDisableCooling,
@@ -202,6 +204,7 @@ export function ProviderDetailDrawer({
         </h4>
         <div className={styles.keyEntryList}>
           {entries.map((entry, entryIndex) => {
+            const credentialStatus = entry.credentialStatus;
             const entryStats = getProviderTotalStats(
               usageByProvider,
               provider.name,
@@ -213,6 +216,19 @@ export function ProviderDetailDrawer({
                 <span className={styles.keyEntryIndex}>{entryIndex + 1}</span>
                 <span className={styles.keyEntryKey}>{maskApiKey(entry.apiKey)}</span>
                 {entry.proxyUrl && <span className={styles.keyEntryProxy}>{entry.proxyUrl}</span>}
+                {credentialStatus?.disabled && onToggleCredential && (
+                  <ToggleSwitch
+                    ariaLabel={t('ai_providers.config_toggle_label')}
+                    checked={false}
+                    disabled={toggleDisabled || provider.disabled === true}
+                    onChange={(enabled) =>
+                      onToggleCredential(credentialStatus.id, entry.authIndex, enabled)
+                    }
+                  />
+                )}
+                {credentialStatus?.disabled && credentialStatus.statusMessage && (
+                  <span title={credentialStatus.statusMessage}>{credentialStatus.statusMessage}</span>
+                )}
                 <span className={styles.keyEntryStats}>
                   <span className={styles.statSuccess}>
                     <IconCheck size={12} /> {entryStats.success}
@@ -357,6 +373,7 @@ export function ProviderDetailDrawer({
                 disabled={toggleDisabled}
                 onChange={(value) => onToggle(row, value)}
               />
+              {row.disabledReason && <span title={row.disabledReason}>{row.disabledReason}</span>}
             </div>
             <Button
               variant="danger"

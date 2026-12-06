@@ -12,43 +12,57 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
+type configCredentialStatus struct {
+	ID            string `json:"id"`
+	Disabled      bool   `json:"disabled"`
+	StatusMessage string `json:"status-message,omitempty"`
+}
+
 type geminiKeyWithAuthIndex struct {
 	config.GeminiKey
-	AuthIndex string `json:"auth-index,omitempty"`
+	AuthIndex        string                  `json:"auth-index,omitempty"`
+	CredentialStatus *configCredentialStatus `json:"credential-status,omitempty"`
 }
 
 type claudeKeyWithAuthIndex struct {
 	config.ClaudeKey
-	AuthIndex string `json:"auth-index,omitempty"`
+	AuthIndex        string                  `json:"auth-index,omitempty"`
+	CredentialStatus *configCredentialStatus `json:"credential-status,omitempty"`
 }
 
 type codexKeyWithAuthIndex struct {
 	config.CodexKey
-	AuthIndex string `json:"auth-index,omitempty"`
+	AuthIndex        string                  `json:"auth-index,omitempty"`
+	CredentialStatus *configCredentialStatus `json:"credential-status,omitempty"`
 }
 
 type xaiKeyWithAuthIndex struct {
 	config.XAIKey
-	AuthIndex string `json:"auth-index,omitempty"`
+	AuthIndex        string                  `json:"auth-index,omitempty"`
+	CredentialStatus *configCredentialStatus `json:"credential-status,omitempty"`
 }
 
 type metaKeyWithAuthIndex struct {
 	config.MetaKey
-	AuthIndex string `json:"auth-index,omitempty"`
+	AuthIndex        string                  `json:"auth-index,omitempty"`
+	CredentialStatus *configCredentialStatus `json:"credential-status,omitempty"`
 }
 
 type vertexCompatKeyWithAuthIndex struct {
 	config.VertexCompatKey
-	AuthIndex string `json:"auth-index,omitempty"`
+	AuthIndex        string                  `json:"auth-index,omitempty"`
+	CredentialStatus *configCredentialStatus `json:"credential-status,omitempty"`
 }
 
 type openAICompatibilityAPIKeyWithAuthIndex struct {
 	config.OpenAICompatibilityAPIKey
-	AuthIndex string `json:"auth-index,omitempty"`
+	AuthIndex        string                  `json:"auth-index,omitempty"`
+	CredentialStatus *configCredentialStatus `json:"credential-status,omitempty"`
 }
 
 type openAICompatibilityWithAuthIndex struct {
-	ErrorPolicy *config.CredentialErrorPolicy `json:"error-policy,omitempty"`
+	CredentialStatus *configCredentialStatus       `json:"credential-status,omitempty"`
+	ErrorPolicy      *config.CredentialErrorPolicy `json:"error-policy,omitempty"`
 	config.RequestLimits
 	Name                  string                                   `json:"name"`
 	Priority              int                                      `json:"priority,omitempty"`
@@ -92,32 +106,58 @@ func liveAuthIndexFromManager(manager *coreauth.Manager) map[string]string {
 	return out
 }
 
+func (h *Handler) liveCredentialStatusByIndex() map[string]*configCredentialStatus {
+	out := make(map[string]*configCredentialStatus)
+	if h == nil || h.authManager == nil {
+		return out
+	}
+	for _, auth := range h.authManager.List() {
+		if auth == nil || isTenantRuntimeAuth(auth) {
+			continue
+		}
+		out[auth.EnsureIndex()] = &configCredentialStatus{
+			ID:            auth.ID,
+			Disabled:      auth.Disabled || auth.Status == coreauth.StatusDisabled,
+			StatusMessage: auth.StatusMessage,
+		}
+	}
+	return out
+}
+
 type apiKeyConfigIdentity interface {
-	config.GeminiKey | config.ClaudeKey | config.CodexKey
+	GetAPIKey() string
+	GetBaseURL() string
+	GetProxyURL() string
+	GetPrefix() string
+	GetHeaders() map[string]string
 }
 
 func apiKeyConfigAuthIndices[T apiKeyConfigIdentity](entries []T, kind string, liveIndexByID map[string]string) []string {
-	cfg := &config.Config{}
-	for _, entry := range entries {
-		switch key := any(entry).(type) {
-		case config.GeminiKey:
-			if kind == "gemini-interactions:apikey" {
-				cfg.InteractionsKey = append(cfg.InteractionsKey, key)
-			} else {
-				cfg.GeminiKey = append(cfg.GeminiKey, key)
-			}
-		case config.ClaudeKey:
-			cfg.ClaudeKey = append(cfg.ClaudeKey, key)
-		case config.CodexKey:
-			switch kind {
-			case "xai:apikey":
-				cfg.XAIKey = append(cfg.XAIKey, key)
-			case "meta:apikey":
-				cfg.MetaKey = append(cfg.MetaKey, key)
-			default:
-				cfg.CodexKey = append(cfg.CodexKey, key)
+	indices := make([]string, len(entries))
+	idGen := synthesizer.NewStableIDGenerator()
+	legacyIDGen := synthesizer.NewStableIDGenerator()
+	provider := strings.TrimSuffix(kind, ":apikey")
+	for i := range entries {
+		key := strings.TrimSpace(entries[i].GetAPIKey())
+		base := strings.TrimSpace(entries[i].GetBaseURL())
+		if key == "" && base == "" {
+			continue
+		}
+		id, _ := idGen.Next(kind, key, base, strings.TrimSpace(entries[i].GetProxyURL()), strings.TrimSpace(entries[i].GetPrefix()), config.FormatSortedHeaders(entries[i].GetHeaders()))
+		if key != "" {
+			legacyID, _ := legacyIDGen.Next(kind, key, base)
+			if liveIndexByID[id] == "" && liveIndexByID[legacyID] != "" {
+				id = legacyID
 			}
 		}
+		indices[i] = configAuthIndex(liveIndexByID, &coreauth.Auth{
+			ID:       id,
+			Provider: provider,
+			Attributes: map[string]string{
+				"api_key":  key,
+				"base_url": strings.TrimSpace(entries[i].GetBaseURL()),
+			},
+		})
 	}
 	return synthesizedConfigAuthIndices(cfg, len(entries), liveIndexByID)
 }
@@ -269,11 +309,13 @@ func findVertexConfigIndexByAuthIndex(entries []config.VertexCompatKey, target s
 
 func findConfigAuthIndex(indices []string, target string) int {
 	target = strings.TrimSpace(target)
-	if target != "" {
-		for i, index := range indices {
-			if index == target {
-				return i
-			}
+	if target == "" || len(entries) == 0 || len(liveIndexByID) == 0 {
+		return -1
+	}
+	indices := apiKeyConfigAuthIndices(entries, kind, liveIndexByID)
+	for i, authIndex := range indices {
+		if authIndex == target {
+			return i
 		}
 	}
 	return -1
@@ -825,6 +867,7 @@ func (h *Handler) injectV8APIKeyAuthIndexesLocked(root *yaml.Node, data []byte) 
 }
 
 func (h *Handler) geminiKeysWithAuthIndex() []geminiKeyWithAuthIndex {
+	liveStatuses := h.liveCredentialStatusByIndex()
 	if h == nil {
 		return nil
 	}
@@ -841,14 +884,16 @@ func (h *Handler) geminiKeysWithAuthIndex() []geminiKeyWithAuthIndex {
 	for i := range h.cfg.GeminiKey {
 		entry := h.cfg.GeminiKey[i]
 		out[i] = geminiKeyWithAuthIndex{
-			GeminiKey: entry,
-			AuthIndex: authIndices[i],
+			GeminiKey:        entry,
+			AuthIndex:        authIndices[i],
+			CredentialStatus: liveStatuses[authIndices[i]],
 		}
 	}
 	return out
 }
 
 func (h *Handler) interactionsKeysWithAuthIndex() []geminiKeyWithAuthIndex {
+	liveStatuses := h.liveCredentialStatusByIndex()
 	if h == nil {
 		return nil
 	}
@@ -865,14 +910,16 @@ func (h *Handler) interactionsKeysWithAuthIndex() []geminiKeyWithAuthIndex {
 	for i := range h.cfg.InteractionsKey {
 		entry := h.cfg.InteractionsKey[i]
 		out[i] = geminiKeyWithAuthIndex{
-			GeminiKey: entry,
-			AuthIndex: authIndices[i],
+			GeminiKey:        entry,
+			AuthIndex:        authIndices[i],
+			CredentialStatus: liveStatuses[authIndices[i]],
 		}
 	}
 	return out
 }
 
 func (h *Handler) claudeKeysWithAuthIndex() []claudeKeyWithAuthIndex {
+	liveStatuses := h.liveCredentialStatusByIndex()
 	if h == nil {
 		return nil
 	}
@@ -889,14 +936,16 @@ func (h *Handler) claudeKeysWithAuthIndex() []claudeKeyWithAuthIndex {
 	for i := range h.cfg.ClaudeKey {
 		entry := h.cfg.ClaudeKey[i]
 		out[i] = claudeKeyWithAuthIndex{
-			ClaudeKey: entry,
-			AuthIndex: authIndices[i],
+			ClaudeKey:        entry,
+			AuthIndex:        authIndices[i],
+			CredentialStatus: liveStatuses[authIndices[i]],
 		}
 	}
 	return out
 }
 
 func (h *Handler) codexKeysWithAuthIndex() []codexKeyWithAuthIndex {
+	liveStatuses := h.liveCredentialStatusByIndex()
 	if h == nil {
 		return nil
 	}
@@ -913,14 +962,16 @@ func (h *Handler) codexKeysWithAuthIndex() []codexKeyWithAuthIndex {
 	for i := range h.cfg.CodexKey {
 		entry := h.cfg.CodexKey[i]
 		out[i] = codexKeyWithAuthIndex{
-			CodexKey:  entry,
-			AuthIndex: authIndices[i],
+			CodexKey:         entry,
+			AuthIndex:        authIndices[i],
+			CredentialStatus: liveStatuses[authIndices[i]],
 		}
 	}
 	return out
 }
 
 func (h *Handler) xaiKeysWithAuthIndex() []xaiKeyWithAuthIndex {
+	liveStatuses := h.liveCredentialStatusByIndex()
 	if h == nil {
 		return nil
 	}
@@ -937,14 +988,16 @@ func (h *Handler) xaiKeysWithAuthIndex() []xaiKeyWithAuthIndex {
 	for i := range h.cfg.XAIKey {
 		entry := h.cfg.XAIKey[i]
 		out[i] = xaiKeyWithAuthIndex{
-			XAIKey:    entry,
-			AuthIndex: authIndices[i],
+			XAIKey:           entry,
+			AuthIndex:        authIndices[i],
+			CredentialStatus: liveStatuses[authIndices[i]],
 		}
 	}
 	return out
 }
 
 func (h *Handler) metaKeysWithAuthIndex() []metaKeyWithAuthIndex {
+	liveStatuses := h.liveCredentialStatusByIndex()
 	if h == nil {
 		return nil
 	}
@@ -974,14 +1027,16 @@ func (h *Handler) metaKeysWithAuthIndex() []metaKeyWithAuthIndex {
 			authIndex = liveIndexByID[id]
 		}
 		out[i] = metaKeyWithAuthIndex{
-			MetaKey:   entry,
-			AuthIndex: authIndex,
+			MetaKey:          entry,
+			AuthIndex:        authIndex,
+			CredentialStatus: liveStatuses[authIndex],
 		}
 	}
 	return out
 }
 
 func (h *Handler) vertexCompatKeysWithAuthIndex() []vertexCompatKeyWithAuthIndex {
+	liveStatuses := h.liveCredentialStatusByIndex()
 	if h == nil {
 		return nil
 	}
@@ -998,14 +1053,16 @@ func (h *Handler) vertexCompatKeysWithAuthIndex() []vertexCompatKeyWithAuthIndex
 	for i := range h.cfg.VertexCompatAPIKey {
 		entry := h.cfg.VertexCompatAPIKey[i]
 		out[i] = vertexCompatKeyWithAuthIndex{
-			VertexCompatKey: entry,
-			AuthIndex:       authIndices[i],
+			VertexCompatKey:  entry,
+			AuthIndex:        authIndices[i],
+			CredentialStatus: liveStatuses[authIndices[i]],
 		}
 	}
 	return out
 }
 
 func (h *Handler) openAICompatibilityWithAuthIndex() []openAICompatibilityWithAuthIndex {
+	liveStatuses := h.liveCredentialStatusByIndex()
 	if h == nil {
 		return nil
 	}
@@ -1039,6 +1096,7 @@ func (h *Handler) openAICompatibilityWithAuthIndex() []openAICompatibilityWithAu
 			RequestRetry:          entry.RequestRetry,
 			RequestScopedErrors:   entry.RequestScopedErrors,
 			AuthIndex:             authIndexSets[i].AuthIndex,
+			CredentialStatus:      liveStatuses[authIndexSets[i].AuthIndex],
 		}
 		if len(entry.APIKeyEntries) > 0 {
 			response.APIKeyEntries = make([]openAICompatibilityAPIKeyWithAuthIndex, len(entry.APIKeyEntries))
@@ -1047,6 +1105,7 @@ func (h *Handler) openAICompatibilityWithAuthIndex() []openAICompatibilityWithAu
 				response.APIKeyEntries[j] = openAICompatibilityAPIKeyWithAuthIndex{
 					OpenAICompatibilityAPIKey: apiKeyEntry,
 					AuthIndex:                 authIndexSets[i].APIKeyIndices[j],
+					CredentialStatus:          liveStatuses[authIndexSets[i].APIKeyIndices[j]],
 				}
 			}
 		}

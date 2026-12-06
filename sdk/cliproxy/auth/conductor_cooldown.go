@@ -395,6 +395,7 @@ func (m *Manager) restoreCooldownRecordLocked(record CooldownStateRecord, now ti
 		}
 		auth.Metadata["disabled"] = true
 		auth.Metadata[automaticDisableKey] = true
+		auth.Metadata[automaticDisableReasonKey] = auth.StatusMessage
 		auth.Generation++
 		return true
 	}

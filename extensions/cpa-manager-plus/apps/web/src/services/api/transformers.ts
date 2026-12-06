@@ -7,7 +7,7 @@ import type {
   ProviderKeyConfig,
   RequestScopedErrorRule,
 } from '@/types';
-import type { CredentialErrorPolicy } from '@/types/provider';
+import type { CredentialErrorPolicy, CredentialStatus } from '@/types/provider';
 import type { Config } from '@/types/config';
 import { buildHeaderObject } from '@/utils/headers';
 
@@ -148,6 +148,16 @@ const normalizeAuthIndex = (value: unknown): string | undefined => {
   return trimmed ? trimmed : undefined;
 };
 
+const normalizeCredentialStatus = (record: Record<string, unknown> | null): CredentialStatus | undefined => {
+  const value = record?.['credential-status'] ?? record?.credentialStatus;
+  if (!isRecord(value) || !normalizeString(value.id)) return undefined;
+  return {
+    id: String(value.id),
+    disabled: normalizeBoolean(value.disabled) === true,
+    statusMessage: normalizeString(value['status-message'] ?? value.statusMessage),
+  };
+};
+
 const normalizeApiKeyEntry = (entry: unknown): ApiKeyEntry | null => {
   if (entry === undefined || entry === null) return null;
   const record = isRecord(entry) ? entry : null;
@@ -166,6 +176,7 @@ const normalizeApiKeyEntry = (entry: unknown): ApiKeyEntry | null => {
   const headers = record ? normalizeHeaders(record.headers) : undefined;
 
   const result: ApiKeyEntry = {
+    credentialStatus: normalizeCredentialStatus(record),
     errorPolicy: (record?.['error-policy'] ?? record?.errorPolicy ?? undefined) as CredentialErrorPolicy | undefined,
     apiKey: trimmed,
     proxyUrl: proxyUrl ? String(proxyUrl) : undefined,
@@ -176,6 +187,7 @@ const normalizeApiKeyEntry = (entry: unknown): ApiKeyEntry | null => {
 };
 
 const normalizeRequestLimits = (record: Record<string, unknown> | null) => ({
+  credentialStatus: normalizeCredentialStatus(record),
   errorPolicy: (record?.['error-policy'] ?? record?.errorPolicy ?? record?.error_policy ?? undefined) as CredentialErrorPolicy | undefined,
   forceFast: normalizeBoolean(record?.['force-fast'] ?? record?.forceFast ?? record?.force_fast),
   forceUltrafast: normalizeBoolean(record?.['force-ultrafast'] ?? record?.forceUltrafast ?? record?.force_ultrafast),

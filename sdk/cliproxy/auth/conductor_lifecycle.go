@@ -212,6 +212,7 @@ func (m *Manager) Register(ctx context.Context, auth *Auth) (*Auth, error) {
 	if auth.UpdatedAt.IsZero() {
 		auth.UpdatedAt = now
 	}
+	restoreAutomaticDisableReason(auth)
 	cooldownStateChanged := normalizeModelStates(auth)
 	seedInitialForceCooldownDeadlines(auth)
 	if auth.Disabled || auth.Status == StatusDisabled {
@@ -558,7 +559,7 @@ func (m *Manager) updateInternalLockedWithOptions(ctx context.Context, base, aut
 	}
 	cooldownStateChanged := false
 	if automaticallyDisabled(existing) {
-		if shouldSkipPersist(ctx) || mode != updateModeReplace {
+		if shouldSkipPersist(ctx) || mode != updateModeReplace || auth.Disabled {
 			auth.Disabled = true
 			auth.Status = StatusDisabled
 			auth.StatusMessage = existing.StatusMessage
@@ -568,8 +569,11 @@ func (m *Manager) updateInternalLockedWithOptions(ctx context.Context, base, aut
 			}
 			auth.Metadata["disabled"] = true
 			auth.Metadata[automaticDisableKey] = true
+			auth.Metadata[automaticDisableReasonKey] = existing.StatusMessage
 		} else if !auth.Disabled {
 			delete(auth.Metadata, automaticDisableKey)
+			delete(auth.Metadata, automaticDisableReasonKey)
+			auth.LastError = nil
 			cooldownStateChanged = true
 		}
 	}

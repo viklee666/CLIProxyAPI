@@ -172,6 +172,12 @@ $table-columns: 92px minmax(132px, 0.72fr) minmax(180px, 1fr) 96px 72px minmax(2
   }
 }
 
+.disabledReason {
+  font-size: 12px;
+  color: var(--danger-color);
+  overflow-wrap: anywhere;
+}
+
 .cellUrl {
   font-size: 12px;
   color: var(--text-secondary);

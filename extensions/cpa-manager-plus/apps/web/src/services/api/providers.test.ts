@@ -28,6 +28,20 @@ beforeEach(() => {
 });
 
 describe('provider credential policies', () => {
+  it('loads live disabled state without writing runtime status back as provider configuration', async () => {
+    const status = { id: 'codex:disabled', disabled: true, 'status-message': 'automatically disabled after HTTP 503' };
+    const raw = { 'api-key': 'key', 'auth-index': 'index', 'credential-status': status };
+    mocks.get.mockResolvedValue({ 'codex-api-key': [raw] });
+    const [record] = await providersApi.getCodexConfigs();
+    expect(record.credentialStatus).toEqual({ id: status.id, disabled: true, statusMessage: status['status-message'] });
+    await providersApi.updateCodexConfig(record, { ...record, priority: 2 });
+    expect(mocks.patch.mock.calls[0][1].value).not.toHaveProperty('credential-status');
+    await providersApi.saveCodexConfigs([{ ...record, priority: 3 }]);
+    const saved = mocks.put.mock.calls[0][1][0];
+    expect(saved).not.toHaveProperty('credential-status');
+    expect(saved).not.toHaveProperty('credentialStatus');
+  });
+
   it.each([[true, false], [false, true], [false, false], [true, true]])(
     'round-trips independent cooldown=%s and disable=%s switches',
     async (cooldown, disable) => {

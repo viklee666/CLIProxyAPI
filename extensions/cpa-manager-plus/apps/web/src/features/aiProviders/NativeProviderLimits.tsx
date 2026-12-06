@@ -2,20 +2,23 @@ import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
+import { ToggleSwitch } from '@/components/ui/ToggleSwitch';
+import { hasDisableAllModelsRule } from '@/components/providers/utils';
 import { RequestLimitsInput } from '@/components/providers/RequestLimitsInput';
 import {
   requestLimits,
   requestLimitsChanged,
   validRequestLimits,
 } from '@/components/providers/requestLimits';
-import { providersApi } from '@/services/api';
+import { authFilesApi, providersApi } from '@/services/api';
 import { useNotificationStore } from '@/stores';
 import type { ProviderKeyConfig } from '@/types';
 import { buildNativePelicanTestTargets, type PelicanTestTarget } from '@/components/providers/PelicanTestDrawer/pelicanTest';
 
 // Native providers without a dedicated editor still expose the same admission controls.
-export function NativeProviderLimits({ disabled, onPelicanTest, onPelicanTargetsChange }: {
+export function NativeProviderLimits({ disabled, refreshVersion = 0, onPelicanTest, onPelicanTargetsChange }: {
   disabled: boolean;
+  refreshVersion?: number;
   onPelicanTest: (targets: PelicanTestTarget[]) => void;
   onPelicanTargetsChange: (targets: PelicanTestTarget[]) => void;
 }) {
@@ -38,7 +41,22 @@ export function NativeProviderLimits({ disabled, onPelicanTest, onPelicanTargets
       .then((groups) => {
         if (!cancelled) {
           const entries = groups.flat();
-          setItems(entries);
+          setItems((current) =>
+            entries.map((entry) => {
+              const previous = current.find(
+                (item) =>
+                  item.kind === entry.kind &&
+                  item.original.authIndex === entry.original.authIndex &&
+                  item.original.apiKey === entry.original.apiKey &&
+                  item.original.baseUrl === entry.original.baseUrl
+              );
+              if (!previous || !requestLimitsChanged(previous.original, previous.draft)) return entry;
+              return {
+                ...entry,
+                draft: { ...previous.draft, credentialStatus: entry.original.credentialStatus },
+              };
+            })
+          );
           onPelicanTargetsChange(entries.map((entry) => entry.target));
         }
       })
@@ -48,7 +66,7 @@ export function NativeProviderLimits({ disabled, onPelicanTest, onPelicanTargets
     return () => {
       cancelled = true;
     };
-  }, [onPelicanTargetsChange]);
+  }, [onPelicanTargetsChange, refreshVersion]);
 
   if (!items.length && !error) return null;
   return (
@@ -63,6 +81,55 @@ export function NativeProviderLimits({ disabled, onPelicanTest, onPelicanTargets
             {item.kind === 'xai' ? 'xAI' : 'Meta'} ·{' '}
             {item.original.name || item.original.baseUrl || String(index + 1)}
           </legend>
+          {item.original.credentialStatus && (
+            <ToggleSwitch
+              label={t('ai_providers.config_toggle_label')}
+              checked={
+                !item.original.credentialStatus.disabled &&
+                !hasDisableAllModelsRule(item.original.excludedModels)
+              }
+              disabled={disabled || saving !== null}
+              onChange={async (enabled) => {
+                setSaving(index);
+                try {
+                  await authFilesApi.setStatus(
+                    item.original.credentialStatus!.id,
+                    !enabled,
+                    item.original.authIndex
+                  );
+                  const configs = await providersApi.getNativeProviderLimits(item.kind);
+                  const updated = configs.find((config) => config.authIndex === item.original.authIndex);
+                  if (updated) {
+                    setItems((current) =>
+                      current.map((entry, i) =>
+                        i === index
+                          ? {
+                              ...entry,
+                              original: updated,
+                              draft: {
+                                ...entry.draft,
+                                credentialStatus: updated.credentialStatus,
+                                excludedModels: updated.excludedModels,
+                              },
+                            }
+                          : entry
+                      )
+                    );
+                  }
+                } catch (err: unknown) {
+                  showNotification(
+                    `${t('notification.update_failed')}: ${err instanceof Error ? err.message : String(err)}`,
+                    'error'
+                  );
+                } finally {
+                  setSaving(null);
+                }
+              }}
+            />
+          )}
+          {item.original.credentialStatus?.disabled && item.original.credentialStatus.statusMessage && (
+            <div className="hint">{item.original.credentialStatus.statusMessage}</div>
+          )}
           <RequestLimitsInput
             value={item.draft}
             onChange={(limits) =>

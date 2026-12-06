@@ -252,6 +252,11 @@ export function ProviderTable({
                   </span>
                 )}
               </div>
+              {row.disabledReason && (
+                <span className={styles.disabledReason} title={row.disabledReason}>
+                  {row.disabledReason}
+                </span>
+              )}
             </div>
 
             <div className={styles.cellUrl} role="cell" title={row.baseUrl || undefined}>

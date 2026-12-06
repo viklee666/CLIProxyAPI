@@ -123,6 +123,24 @@ const openPriorityEditor = (renderer: ReactTestRenderer, rowIndex = 0) => {
 };
 
 describe('ProviderTable', () => {
+  it('uses the original enable switch for a runtime-disabled credential and displays its HTTP code', () => {
+    const rows = buildProviderRows({
+      ...emptyInput,
+      codex: [{
+        apiKey: 'disabled-by-error',
+        credentialStatus: { id: 'codex:disabled', disabled: true, statusMessage: 'automatically disabled after HTTP 503' },
+      }],
+    });
+    const onToggle = vi.fn();
+    const renderer = renderTable(rows, { onToggle });
+    const row = getRows(renderer)[0];
+    const toggle = row.findByType(ToggleSwitch);
+    expect(toggle.props.checked).toBe(false);
+    expect(getText(row)).toContain('HTTP 503');
+    toggleSwitch(toggle, true);
+    expect(onToggle).toHaveBeenCalledWith(rows[0], true);
+  });
+
   const codexConfigs: ProviderKeyConfig[] = [
     { apiKey: 'low-key', baseUrl: 'https://low.example.com/v1', priority: 1 },
     {
