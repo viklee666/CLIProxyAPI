@@ -50,13 +50,20 @@ $breakpoint-mobile: 768px;
 $breakpoint-tablet: 1024px;
 $breakpoint-desktop: 1280px;
 
-// Z-index
+// Z-index hierarchy
+$z-sidebar: 100;
+$z-header: 200;
+$z-header-popover: 300;
+$z-floating-bar: 500;
 $z-dropdown: 1000;
+$z-mobile-drawer: 1050;
 $z-modal: 2000;
+$z-modal-popover: 2100;
 $z-notification: 3000;
 
 // 字体
 $font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', 'Oxygen', 'Ubuntu', 'Cantarell',
   'Fira Sans', 'Droid Sans', 'Helvetica Neue', sans-serif;
 
-$font-mono: 'Courier New', Courier, monospace;
+$font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New',
+  monospace;

@@ -15,16 +15,20 @@
   border-right: 1px solid var(--glass-border);
   background: color-mix(in srgb, var(--app-surface-strong) 92%, transparent);
   backdrop-filter: var(--glass-backdrop-filter);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
 }
 
 .brand {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 7px 8px 20px;
+  padding: 7px 8px 14px;
   color: var(--text-primary);
   font-size: 15px;
   font-weight: 750;
+  flex-shrink: 0;
 
   img {
     width: 30px;
@@ -37,13 +41,19 @@
   display: flex;
   flex-direction: column;
   gap: 3px;
+  flex: 1 1 auto;
+  overflow-y: auto;
 
   a {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
     padding: 9px 10px;
-    border-radius: 6px;
+    border-radius: 8px;
     color: var(--text-secondary);
     font-size: 14px;
     text-decoration: none;
+    transition: background-color 0.15s ease, color 0.15s ease;
 
     &:hover {
       background: var(--app-surface-muted);
@@ -59,10 +69,8 @@
 }
 
 .account {
-  position: absolute;
-  right: 12px;
-  bottom: 18px;
-  left: 12px;
+  margin-top: auto;
+  flex-shrink: 0;
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -87,6 +95,13 @@
   }
 }
 
+.accountMeta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
 .content {
   min-width: 0;
   padding: 28px clamp(18px, 3vw, 42px);
@@ -99,30 +114,39 @@
 
   .sidebar {
     position: sticky;
-    z-index: 10;
+    z-index: $z-header;
     width: 100%;
     height: auto;
     padding: 10px 12px;
     border-right: 0;
     border-bottom: 1px solid var(--glass-border);
+    gap: 8px;
   }
 
   .brand {
-    display: none;
+    padding: 0 2px;
+    font-size: 14px;
   }
 
   .nav {
     flex-direction: row;
     overflow-x: auto;
+    flex: 0 0 auto;
 
     a {
       flex: 0 0 auto;
       white-space: nowrap;
+      padding: 7px 10px;
+      font-size: 13px;
     }
   }
 
   .account {
-    display: none;
+    margin-top: 0;
+    padding-top: 8px;
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
   }
 
   .content {

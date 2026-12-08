@@ -74,7 +74,24 @@ const sidebarIcons: Record<string, ReactNode> = {
   system: <IconSidebarSystem size={SIDEBAR_ICON_SIZE} />,
   clientGroups: <IconModelCluster size={SIDEBAR_ICON_SIZE} />,
   clientKeys: <IconKey size={SIDEBAR_ICON_SIZE} />,
-  tenantManagement: <IconModelCluster size={SIDEBAR_ICON_SIZE} />,
+  tenantManagement: (
+    <svg
+      width={SIDEBAR_ICON_SIZE}
+      height={SIDEBAR_ICON_SIZE}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
+      <circle cx="9" cy="7" r="4" />
+      <path d="M22 21v-2a4 4 0 0 0-3-3.87" />
+      <path d="M16 3.13a4 4 0 0 1 0 7.75" />
+    </svg>
+  ),
   adaptiveRouting: <IconTrendingUp size={SIDEBAR_ICON_SIZE} />,
 };
 
@@ -222,6 +239,17 @@ function PluginSidebarIcon({ src }: { src: string }) {
   );
 }
 
+type NavSection = {
+  id: string;
+  title?: string;
+  items: NavItem[];
+};
+
+type BreadcrumbEntry = {
+  label: string;
+  path?: string;
+};
+
 type NavItem = {
   path: string;
   label: string;
@@ -269,12 +297,10 @@ export function MainLayout({ routeBase = '', demoMode = false }: MainLayoutProps
   });
   const [languageMenuOpen, setLanguageMenuOpen] = useState(false);
   const [themeMenuOpen, setThemeMenuOpen] = useState(false);
-  const [visualEffectsMenuOpen, setVisualEffectsMenuOpen] = useState(false);
   const [pluginResources, setPluginResources] = useState<PluginResourceEntry[]>([]);
   const contentRef = useRef<HTMLDivElement | null>(null);
   const languageMenuRef = useRef<HTMLDivElement | null>(null);
   const themeMenuRef = useRef<HTMLDivElement | null>(null);
-  const visualEffectsMenuRef = useRef<HTMLDivElement | null>(null);
   const headerRef = useRef<HTMLElement | null>(null);
 
   const fullBrandName = 'CPA Manager Plus';
@@ -398,48 +424,14 @@ export function MainLayout({ routeBase = '', demoMode = false }: MainLayoutProps
     };
   }, [themeMenuOpen]);
 
-  useEffect(() => {
-    if (!visualEffectsMenuOpen) {
-      return;
-    }
-
-    const handlePointerDown = (event: MouseEvent) => {
-      if (!visualEffectsMenuRef.current?.contains(event.target as Node)) {
-        setVisualEffectsMenuOpen(false);
-      }
-    };
-
-    const handleEscape = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        setVisualEffectsMenuOpen(false);
-      }
-    };
-
-    document.addEventListener('mousedown', handlePointerDown);
-    document.addEventListener('keydown', handleEscape);
-
-    return () => {
-      document.removeEventListener('mousedown', handlePointerDown);
-      document.removeEventListener('keydown', handleEscape);
-    };
-  }, [visualEffectsMenuOpen]);
-
   const toggleLanguageMenu = useCallback(() => {
     setLanguageMenuOpen((prev) => !prev);
     setThemeMenuOpen(false);
-    setVisualEffectsMenuOpen(false);
   }, []);
 
   const toggleThemeMenu = useCallback(() => {
     setThemeMenuOpen((prev) => !prev);
     setLanguageMenuOpen(false);
-    setVisualEffectsMenuOpen(false);
-  }, []);
-
-  const toggleVisualEffectsMenu = useCallback(() => {
-    setVisualEffectsMenuOpen((prev) => !prev);
-    setLanguageMenuOpen(false);
-    setThemeMenuOpen(false);
   }, []);
 
   const handleThemeSelect = useCallback(
@@ -453,7 +445,7 @@ export function MainLayout({ routeBase = '', demoMode = false }: MainLayoutProps
   const handleVisualEffectsSelect = useCallback(
     (nextMode: VisualEffectsMode) => {
       setVisualEffectsMode(nextMode);
-      setVisualEffectsMenuOpen(false);
+      setThemeMenuOpen(false);
     },
     [setVisualEffectsMode]
   );
@@ -566,89 +558,105 @@ export function MainLayout({ routeBase = '', demoMode = false }: MainLayoutProps
         icon: <PluginSidebarIcon src={resolvePluginAssetURL(resource.pluginLogo, apiBase)} />,
       }))
     : [];
-  const navSections: NavItem[][] = [
-    [
-      dashboardNavItem,
-      ...(usageAnalyticsNavItem ? [usageAnalyticsNavItem] : []),
-      ...(monitoringNavItem ? [monitoringNavItem] : []),
-    ],
-    [
-      {
-        path: '/config',
-        label: t('nav.config_management'),
-        shortLabel: navShortLabel('nav.config_management', t('nav.config_management')),
-        icon: sidebarIcons.config,
-      },
-      {
-        path: '/ai-providers',
-        label: t('nav.ai_providers'),
-        shortLabel: navShortLabel('nav.ai_providers', t('nav.ai_providers')),
-        icon: sidebarIcons.aiProviders,
-      },
-      ...pluginControlNavItems,
-    ],
-    [
-      {
-        path: '/auth-files',
-        label: t('nav.auth_files'),
-        shortLabel: navShortLabel('nav.auth_files', t('nav.auth_files')),
-        icon: sidebarIcons.authFiles,
-      },
-      {
-        path: '/oauth',
-        label: t('nav.oauth', { defaultValue: 'OAuth' }),
-        shortLabel: navShortLabel('nav.oauth', t('nav.oauth', { defaultValue: 'OAuth' })),
-        icon: sidebarIcons.oauth,
-      },
-      {
-        path: '/quota',
-        label: t('nav.quota_management'),
-        shortLabel: navShortLabel('nav.quota_management', t('nav.quota_management')),
-        icon: sidebarIcons.quota,
-      },
-      {
-        path: '/client-groups',
-        label: t('nav.client_groups'),
-        shortLabel: navShortLabel('nav.client_groups', t('nav.client_groups')),
-        icon: sidebarIcons.clientGroups,
-      },
-      {
-        path: '/client-keys',
-        label: t('nav.client_keys'),
-        shortLabel: navShortLabel('nav.client_keys', t('nav.client_keys')),
-        icon: sidebarIcons.clientKeys,
-      },
-      {
-        path: '/tenants',
-        label: t('nav.tenant_management'),
-        shortLabel: navShortLabel('nav.tenant_management', t('nav.tenant_management')),
-        icon: sidebarIcons.tenantManagement,
-      },
-      {
-        path: '/adaptive-routing',
-        label: t('nav.adaptive_routing'),
-        shortLabel: navShortLabel('nav.adaptive_routing', t('nav.adaptive_routing')),
-        icon: sidebarIcons.adaptiveRouting,
-      },
-      {
-        path: '/codex-inspection',
-        label: t('nav.codex_inspection'),
-        shortLabel: navShortLabel('nav.codex_inspection', t('nav.codex_inspection')),
-        icon: sidebarIcons.codexInspection,
-      },
-    ],
-    operationNavItems,
-    pluginResourceNavItems,
-    [
-      {
-        path: '/system',
-        label: t('nav.system_info'),
-        shortLabel: navShortLabel('nav.system_info', t('nav.system_info')),
-        icon: sidebarIcons.system,
-      },
-    ],
-  ].filter((section) => section.length > 0);
-  const navItems = navSections.flat();
+  const navSections: NavSection[] = [
+    {
+      id: 'overview',
+      title: t('nav.group_overview'),
+      items: [
+        dashboardNavItem,
+        ...(usageAnalyticsNavItem ? [usageAnalyticsNavItem] : []),
+        ...(monitoringNavItem ? [monitoringNavItem] : []),
+      ],
+    },
+    {
+      id: 'resources',
+      title: t('nav.group_resources'),
+      items: [
+        {
+          path: '/ai-providers',
+          label: t('nav.ai_providers'),
+          shortLabel: navShortLabel('nav.ai_providers', t('nav.ai_providers')),
+          icon: sidebarIcons.aiProviders,
+        },
+        {
+          path: '/auth-files',
+          label: t('nav.auth_files'),
+          shortLabel: navShortLabel('nav.auth_files', t('nav.auth_files')),
+          icon: sidebarIcons.authFiles,
+        },
+        {
+          path: '/oauth',
+          label: t('nav.oauth', { defaultValue: 'OAuth' }),
+          shortLabel: navShortLabel('nav.oauth', t('nav.oauth', { defaultValue: 'OAuth' })),
+          icon: sidebarIcons.oauth,
+        },
+        {
+          path: '/quota',
+          label: t('nav.quota_management'),
+          shortLabel: navShortLabel('nav.quota_management', t('nav.quota_management')),
+          icon: sidebarIcons.quota,
+        },
+        {
+          path: '/codex-inspection',
+          label: t('nav.codex_inspection'),
+          shortLabel: navShortLabel('nav.codex_inspection', t('nav.codex_inspection')),
+          icon: sidebarIcons.codexInspection,
+        },
+      ],
+    },
+    {
+      id: 'distribution',
+      title: t('nav.group_distribution'),
+      items: [
+        {
+          path: '/client-groups',
+          label: t('nav.client_groups'),
+          shortLabel: navShortLabel('nav.client_groups', t('nav.client_groups')),
+          icon: sidebarIcons.clientGroups,
+        },
+        {
+          path: '/client-keys',
+          label: t('nav.client_keys'),
+          shortLabel: navShortLabel('nav.client_keys', t('nav.client_keys')),
+          icon: sidebarIcons.clientKeys,
+        },
+        {
+          path: '/adaptive-routing',
+          label: t('nav.adaptive_routing'),
+          shortLabel: navShortLabel('nav.adaptive_routing', t('nav.adaptive_routing')),
+          icon: sidebarIcons.adaptiveRouting,
+        },
+        {
+          path: '/tenants',
+          label: t('nav.tenant_management'),
+          shortLabel: navShortLabel('nav.tenant_management', t('nav.tenant_management')),
+          icon: sidebarIcons.tenantManagement,
+        },
+      ],
+    },
+    {
+      id: 'system',
+      title: t('nav.group_system'),
+      items: [
+        {
+          path: '/config',
+          label: t('nav.config_management'),
+          shortLabel: navShortLabel('nav.config_management', t('nav.config_management')),
+          icon: sidebarIcons.config,
+        },
+        ...pluginControlNavItems,
+        ...pluginResourceNavItems,
+        ...operationNavItems,
+        {
+          path: '/system',
+          label: t('nav.system_info'),
+          shortLabel: navShortLabel('nav.system_info', t('nav.system_info')),
+          icon: sidebarIcons.system,
+        },
+      ],
+    },
+  ].filter((section) => section.items.length > 0);
+  const navItems = navSections.flatMap((section) => section.items);
   const navOrder = navItems.map((item) => item.path);
   const getRouteOrder = (pathname: string) => {
     const trimmedPath =
@@ -750,6 +758,46 @@ export function MainLayout({ routeBase = '', demoMode = false }: MainLayoutProps
       .find((item) => matchesNavPath(item, currentPath)) ?? navItems[0];
   const currentRouteLabel = activeNavItem?.label ?? fullBrandName;
 
+  const breadcrumbs: BreadcrumbEntry[] = (() => {
+    if (currentPath === '/monitoring/account-actions') {
+      return [
+        { label: t('nav.monitoring_center'), path: '/monitoring' },
+        { label: t('account_actions.title', { defaultValue: 'Account Actions' }) },
+      ];
+    }
+    if (currentPath === '/model-prices') {
+      return [
+        { label: t('nav.monitoring_center'), path: '/monitoring' },
+        { label: t('model_prices.title', { defaultValue: 'Model Prices' }) },
+      ];
+    }
+    if (currentPath === '/auth-files/oauth-excluded') {
+      return [
+        { label: t('nav.auth_files'), path: '/auth-files' },
+        { label: t('oauth_excluded.title', { defaultValue: 'OAuth Excluded' }) },
+      ];
+    }
+    if (currentPath === '/auth-files/oauth-model-alias') {
+      return [
+        { label: t('nav.auth_files'), path: '/auth-files' },
+        { label: t('oauth_model_alias.title', { defaultValue: 'Model Alias' }) },
+      ];
+    }
+    if (currentPath === '/plugins/store') {
+      return [
+        { label: t('nav.plugins'), path: '/plugins' },
+        { label: t('plugin_store.title', { defaultValue: 'Plugin Store' }) },
+      ];
+    }
+    if (currentPath.startsWith('/ai-providers/') && currentPath !== '/ai-providers') {
+      return [
+        { label: t('nav.ai_providers'), path: '/ai-providers' },
+        { label: t('common.edit') },
+      ];
+    }
+    return [{ label: currentRouteLabel }];
+  })();
+
   return (
     <div
       className={[
@@ -795,7 +843,25 @@ export function MainLayout({ routeBase = '', demoMode = false }: MainLayoutProps
               className="app-breadcrumb"
               aria-label={t('common.navigation', { defaultValue: 'Navigation' })}
             >
-              <span className="breadcrumb-item">{currentRouteLabel}</span>
+              {breadcrumbs.map((entry, index) => {
+                const isLast = index === breadcrumbs.length - 1;
+                return (
+                  <span key={`${entry.label}-${index}`} className="breadcrumb-segment">
+                    {index > 0 && <span className="breadcrumb-separator">/</span>}
+                    {entry.path && !isLast ? (
+                      <button
+                        type="button"
+                        className="breadcrumb-link"
+                        onClick={() => navigate(prefixRouteBase(entry.path!, routeBase))}
+                      >
+                        {entry.label}
+                      </button>
+                    ) : (
+                      <span className="breadcrumb-item">{entry.label}</span>
+                    )}
+                  </span>
+                );
+              })}
             </nav>
           </div>
 
@@ -809,19 +875,6 @@ export function MainLayout({ routeBase = '', demoMode = false }: MainLayoutProps
             >
               {headerIcons.refresh}
             </Button>
-
-            <a
-              className="btn btn-ghost btn-sm"
-              href={GITHUB_REPOSITORY_URL}
-              target="_blank"
-              rel="noreferrer"
-              title={t('header.open_github')}
-              aria-label={t('header.open_github')}
-            >
-              <span>
-                <IconGithub size={16} />
-              </span>
-            </a>
 
             <div
               className={`language-menu ${languageMenuOpen ? 'open' : ''}`}
@@ -894,35 +947,10 @@ export function MainLayout({ routeBase = '', demoMode = false }: MainLayoutProps
                       aria-label={t(option.labelKey)}
                     >
                       <span className="theme-option-icon">{option.icon}</span>
+                      <span className="theme-option-label">{t(option.labelKey)}</span>
                     </button>
                   ))}
-                </div>
-              )}
-            </div>
-
-            <div
-              className={`visual-effects-menu ${visualEffectsMenuOpen ? 'open' : ''}`}
-              ref={visualEffectsMenuRef}
-            >
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={toggleVisualEffectsMenu}
-                title={t('visual_effects.switch')}
-                aria-label={t('visual_effects.switch')}
-                aria-haspopup="menu"
-                aria-expanded={visualEffectsMenuOpen}
-              >
-                {visualEffectsMode === 'full'
-                  ? headerIcons.visualEffectsFull
-                  : headerIcons.visualEffectsReduced}
-              </Button>
-              {visualEffectsMenuOpen && (
-                <div
-                  className="notification entering visual-effects-menu-popover"
-                  role="menu"
-                  aria-label={t('visual_effects.switch')}
-                >
+                  <div className="popover-divider" role="separator" />
                   {VISUAL_EFFECTS_OPTIONS.map((option) => (
                     <button
                       key={option.key}
@@ -940,6 +968,19 @@ export function MainLayout({ routeBase = '', demoMode = false }: MainLayoutProps
                       <span className="visual-effects-option-label">{t(option.labelKey)}</span>
                     </button>
                   ))}
+                  <div className="popover-divider" role="separator" />
+                  <a
+                    className="visual-effects-option"
+                    href={GITHUB_REPOSITORY_URL}
+                    target="_blank"
+                    rel="noreferrer"
+                    role="menuitem"
+                  >
+                    <span className="visual-effects-option-icon">
+                      <IconGithub size={16} />
+                    </span>
+                    <span className="visual-effects-option-label">{t('header.open_github')}</span>
+                  </a>
                 </div>
               )}
             </div>
@@ -950,8 +991,10 @@ export function MainLayout({ routeBase = '', demoMode = false }: MainLayoutProps
               onClick={handleLogout}
               title={t('header.logout')}
               aria-label={t('header.logout')}
+              className="navbar-logout-btn"
             >
               {headerIcons.logout}
+              <span className="navbar-action-label">{t('header.logout')}</span>
             </Button>
           </div>
         </div>
@@ -982,9 +1025,12 @@ export function MainLayout({ routeBase = '', demoMode = false }: MainLayoutProps
 
           <div className="nav-section">
             {navSections.map((section, sectionIndex) => (
-              <div className="nav-menu-section" key={`nav-section-${sectionIndex}`}>
+              <div className="nav-menu-section" key={section.id}>
                 {sectionIndex > 0 && <div className="nav-menu-divider" aria-hidden="true" />}
-                {section.map((item) => (
+                {showSidebarLabels && section.title && (
+                  <div className="nav-section-title">{section.title}</div>
+                )}
+                {section.items.map((item) => (
                   <NavLink
                     key={item.path}
                     to={prefixRouteBase(item.path, routeBase)}

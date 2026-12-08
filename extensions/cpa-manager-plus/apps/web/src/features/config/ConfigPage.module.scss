@@ -678,9 +678,9 @@
 }
 
 .error {
-  color: var(--warning-text);
-  background: var(--warning-bg);
-  border-color: var(--warning-border);
+  color: var(--failure-badge-text);
+  background: var(--failure-badge-bg);
+  border-color: var(--failure-badge-border);
 }
 
 .floatingActionContainer {
@@ -688,7 +688,7 @@
   left: var(--content-center-x, 50%);
   bottom: calc(16px + env(safe-area-inset-bottom));
   transform: translateX(-50%);
-  z-index: 50;
+  z-index: $z-floating-bar;
   pointer-events: auto;
   width: fit-content;
   max-width: calc(100vw - 24px);
@@ -697,22 +697,30 @@
 .floatingActionList {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  padding: 8px 10px;
-  --glass-blur: 12px;
-  background: var(--glass-bg);
+  gap: 10px;
+  padding: 8px 12px;
+  --glass-blur: 14px;
+  background: var(--app-surface-strong);
   backdrop-filter: var(--glass-backdrop-filter);
   -webkit-backdrop-filter: var(--glass-backdrop-filter);
-  border: 1px solid var(--glass-border);
-  border-radius: 999px;
-  box-shadow: var(--shadow-lg);
+  border: 1px solid var(--border-primary);
+  border-radius: 14px;
+  box-shadow: var(--floating-shadow);
   max-width: inherit;
   overflow-x: auto;
   scrollbar-width: none;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
 
   &::-webkit-scrollbar {
     display: none;
   }
+}
+
+.floatingActionListDirty {
+  border-color: color-mix(in srgb, var(--primary-color) 42%, var(--border-primary));
+  box-shadow:
+    var(--floating-shadow),
+    0 0 0 1px color-mix(in srgb, var(--primary-color) 16%, transparent);
 }
 
 .floatingStatus {

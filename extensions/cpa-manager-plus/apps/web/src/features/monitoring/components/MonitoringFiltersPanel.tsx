@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import type { TFunction } from 'i18next';
 import { Input } from '@/components/ui/Input';
 import { Select, type SelectOption } from '@/components/ui/Select';
@@ -106,6 +107,17 @@ export function MonitoringFiltersPanel({
     'monitoring.clear_filters'
   );
 
+  const [filtersExpanded, setFiltersExpanded] = useState(false);
+  const activeDimensionCount = [
+    selectedAccount,
+    selectedProvider,
+    selectedModel,
+    selectedChannel,
+    selectedApiKeyHash,
+    selectedStatus,
+  ].filter((value) => value && value !== 'all').length;
+  const showDimensionFilters = filtersExpanded || activeDimensionCount > 0;
+
   return (
     <MonitoringPanel className={styles.toolbarPanel}>
       <div className={styles.controlBar}>
@@ -169,64 +181,83 @@ export function MonitoringFiltersPanel({
           <button
             type="button"
             className={styles.clearButton}
-            onClick={onClearFilters}
-            title={t('monitoring.clear_filters')}
-            aria-label={t('monitoring.clear_filters')}
+            onClick={() => setFiltersExpanded((prev) => !prev)}
+            aria-expanded={showDimensionFilters}
           >
             <IconSlidersHorizontal size={16} />
-            <span>{clearFiltersLabel}</span>
+            <span>
+              {showDimensionFilters
+                ? t('monitoring.collapse_filters')
+                : activeDimensionCount > 0
+                  ? `${t('monitoring.expand_filters')} (${activeDimensionCount})`
+                  : t('monitoring.expand_filters')}
+            </span>
           </button>
+
+          {activeDimensionCount > 0 || searchInput ? (
+            <button
+              type="button"
+              className={styles.clearButton}
+              onClick={onClearFilters}
+              title={t('monitoring.clear_filters')}
+              aria-label={t('monitoring.clear_filters')}
+            >
+              <span>{clearFiltersLabel}</span>
+            </button>
+          ) : null}
         </div>
       </div>
 
-      <div className={styles.filterBar}>
-        <div className={styles.filterGrid}>
-          <div className={styles.filterAccountStack}>
+      {showDimensionFilters ? (
+        <div className={styles.filterBar}>
+          <div className={styles.filterGrid}>
+            <div className={styles.filterAccountStack}>
+              <Select
+                value={selectedAccount}
+                options={accountOptions}
+                onChange={onAccountFilterChange}
+                ariaLabel={t('monitoring.filter_account')}
+                triggerClassName={styles.filterSelectTrigger}
+              />
+            </div>
             <Select
-              value={selectedAccount}
-              options={accountOptions}
-              onChange={onAccountFilterChange}
-              ariaLabel={t('monitoring.filter_account')}
+              value={selectedProvider}
+              options={providerOptions}
+              onChange={onProviderChange}
+              ariaLabel={t('monitoring.filter_provider')}
+              triggerClassName={styles.filterSelectTrigger}
+            />
+            <Select
+              value={selectedModel}
+              options={modelOptions}
+              onChange={onModelChange}
+              ariaLabel={t('monitoring.filter_model')}
+              triggerClassName={styles.filterSelectTrigger}
+            />
+            <Select
+              value={selectedChannel}
+              options={channelOptions}
+              onChange={onChannelChange}
+              ariaLabel={t('monitoring.filter_channel')}
+              triggerClassName={styles.filterSelectTrigger}
+            />
+            <Select
+              value={selectedApiKeyHash}
+              options={apiKeyOptions}
+              onChange={onApiKeyChange}
+              ariaLabel={t('monitoring.filter_api_key')}
+              triggerClassName={styles.filterSelectTrigger}
+            />
+            <Select
+              value={selectedStatus}
+              options={statusOptions}
+              onChange={onStatusChange}
+              ariaLabel={t('monitoring.filter_status')}
               triggerClassName={styles.filterSelectTrigger}
             />
           </div>
-          <Select
-            value={selectedProvider}
-            options={providerOptions}
-            onChange={onProviderChange}
-            ariaLabel={t('monitoring.filter_provider')}
-            triggerClassName={styles.filterSelectTrigger}
-          />
-          <Select
-            value={selectedModel}
-            options={modelOptions}
-            onChange={onModelChange}
-            ariaLabel={t('monitoring.filter_model')}
-            triggerClassName={styles.filterSelectTrigger}
-          />
-          <Select
-            value={selectedChannel}
-            options={channelOptions}
-            onChange={onChannelChange}
-            ariaLabel={t('monitoring.filter_channel')}
-            triggerClassName={styles.filterSelectTrigger}
-          />
-          <Select
-            value={selectedApiKeyHash}
-            options={apiKeyOptions}
-            onChange={onApiKeyChange}
-            ariaLabel={t('monitoring.filter_api_key')}
-            triggerClassName={styles.filterSelectTrigger}
-          />
-          <Select
-            value={selectedStatus}
-            options={statusOptions}
-            onChange={onStatusChange}
-            ariaLabel={t('monitoring.filter_status')}
-            triggerClassName={styles.filterSelectTrigger}
-          />
         </div>
-      </div>
+      ) : null}
 
       {combinedError ? <div className={styles.errorBox}>{combinedError}</div> : null}
       {!usageStatisticsEnabled ? (

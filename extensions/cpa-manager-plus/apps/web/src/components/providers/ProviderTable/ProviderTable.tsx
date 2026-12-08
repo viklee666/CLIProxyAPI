@@ -11,9 +11,9 @@ import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/Button';
 import { ToggleSwitch } from '@/components/ui/ToggleSwitch';
 import {
-  IconBinary,
   IconCheck,
   IconEye,
+  IconFlask,
   IconPencil,
   IconTrash2,
   IconX,
@@ -49,6 +49,7 @@ interface PriorityControlProps {
   row: ProviderRow;
   disabled: boolean;
   editLabel: string;
+  hintTitle?: string;
   onPriorityChange: (row: ProviderRow, priority: number) => void;
 }
 
@@ -56,6 +57,7 @@ function PriorityControl({
   row,
   disabled,
   editLabel,
+  hintTitle,
   onPriorityChange,
 }: PriorityControlProps) {
   const [draft, setDraft] = useState(() => priorityToDraft(row.priority));
@@ -149,10 +151,11 @@ function PriorityControl({
           className={styles.priorityValueButton}
           disabled={disabled}
           aria-label={editLabel}
-          title={editLabel}
+          title={hintTitle || editLabel}
           onClick={startEditing}
         >
-          {displayPriority}
+          <span>{displayPriority}</span>
+          <IconPencil size={11} className={styles.priorityEditCue} aria-hidden="true" />
         </button>
       )}
     </div>
@@ -275,6 +278,7 @@ export function ProviderTable({
                 row={row}
                 disabled={actionsDisabled}
                 editLabel={t('ai_providers.priority_edit')}
+                hintTitle={t('ai_providers.priority_hint')}
                 onPriorityChange={onPriorityChange}
               />
             </div>
@@ -317,7 +321,7 @@ export function ProviderTable({
                   aria-label={t('ai_providers.pelican_button')}
                   title={t('ai_providers.pelican_button')}
                 >
-                  <IconBinary size={14} />
+                  <IconFlask size={14} />
                 </Button>
               )}
               <Button

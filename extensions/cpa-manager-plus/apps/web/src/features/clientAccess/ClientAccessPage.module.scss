@@ -54,7 +54,7 @@
 
 .table {
   width: 100%;
-  min-width: 1420px;
+  min-width: 1080px;
   border-collapse: collapse;
 
   th,
@@ -71,6 +71,7 @@
     color: var(--text-secondary);
     font-size: 12px;
     font-weight: 600;
+    white-space: nowrap;
   }
 
   tbody tr:last-child td {
@@ -79,15 +80,19 @@
 }
 
 .groupsTable {
-  min-width: 1040px;
+  min-width: 820px;
 
   th:nth-child(1) {
-    width: 22%;
+    width: 24%;
   }
 
   th:nth-child(4) {
-    width: 42%;
+    width: 40%;
   }
+}
+
+.compactTable {
+  min-width: 720px;
 }
 
 .name {
@@ -205,8 +210,53 @@
 
 .toggleRow {
   display: flex;
-  align-items: center;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 4px;
   min-height: 42px;
+}
+
+.modalSection {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  border: 1px solid var(--border-color);
+  border-radius: $radius-md;
+  background: var(--surface-subtle);
+}
+
+.modalSectionHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+
+  h3 {
+    margin: 0;
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--text-primary);
+  }
+}
+
+.scopeHint {
+  margin: 0;
+  font-size: 12px;
+  color: var(--text-secondary);
+  line-height: 1.45;
+}
+
+.warningBanner {
+  padding: 10px 12px;
+  border: 1px solid var(--warning-border);
+  border-radius: $radius-md;
+  background: var(--warning-bg);
+  color: var(--warning-text);
+  font-size: 12.5px;
+  line-height: 1.5;
 }
 
 .groupPicker {

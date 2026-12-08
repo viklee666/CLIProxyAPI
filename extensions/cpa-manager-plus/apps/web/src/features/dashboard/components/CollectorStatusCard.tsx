@@ -1,4 +1,6 @@
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { Button } from '@/components/ui/Button';
 import type { UsageServiceStatus } from '@/services/api/usageService';
 import styles from './CollectorStatusCard.module.scss';
 
@@ -31,6 +33,7 @@ export function CollectorStatusCard({
   error,
 }: CollectorStatusCardProps) {
   const { t, i18n } = useTranslation();
+  const [showInternals, setShowInternals] = useState(false);
   const collector = status?.collector;
   const lastError = collector?.lastError || error;
   const queueStatus = !enabled
@@ -43,21 +46,35 @@ export function CollectorStatusCard({
           ? t('dashboard.health_status_normal')
           : '-';
 
-  const rows = [
-    { label: t('dashboard.collector_mode'), value: collector?.mode || collector?.collector || '-' },
+  const summaryRows: Array<{ label: string; value: string; isStatus?: boolean }> = [
     { label: t('dashboard.health_queue_status'), value: queueStatus, isStatus: true },
     { label: t('dashboard.collector_events'), value: formatCount(status?.events) },
+    { label: t('dashboard.collector_last_inserted'), value: formatTimestamp(collector?.lastInsertedAt, i18n.language) },
+  ];
+
+  const internalRows: Array<{ label: string; value: string; isStatus?: boolean }> = [
+    { label: t('dashboard.collector_mode'), value: collector?.mode || collector?.collector || '-' },
     { label: t('dashboard.collector_dead_letters'), value: formatCount(status?.deadLetters ?? collector?.deadLetters) },
     { label: t('dashboard.collector_last_consumed'), value: formatTimestamp(collector?.lastConsumedAt, i18n.language) },
-    { label: t('dashboard.collector_last_inserted'), value: formatTimestamp(collector?.lastInsertedAt, i18n.language) },
     { label: t('dashboard.collector_total_inserted'), value: formatCount(collector?.totalInserted) },
     { label: t('dashboard.collector_total_skipped'), value: formatCount(collector?.totalSkipped) },
   ];
+
+  const rows = showInternals ? [...summaryRows, ...internalRows] : summaryRows;
 
   return (
     <section className={styles.dataCard}>
       <div className={styles.cardHeader}>
         <h3>{t('dashboard.collector_status_title')}</h3>
+        <Button
+          variant="ghost"
+          size="xs"
+          onClick={() => setShowInternals((prev) => !prev)}
+        >
+          {showInternals
+            ? t('dashboard.collector_details_hide')
+            : t('dashboard.collector_details_toggle')}
+        </Button>
       </div>
       <div className={styles.statusList}>
         {rows.map((row, i) => (

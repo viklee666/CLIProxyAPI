@@ -71,7 +71,15 @@
     "model_alias_placeholder": "Псевдоним модели (необязательно)",
     "invalid_provider_index": "Неверный индекс провайдера.",
     "unsaved_changes_title": "Несохранённые изменения",
-    "unsaved_changes_message": "У вас есть несохранённые изменения. Если вы уйдёте, они будут потеряны. Выйти?"
+    "unsaved_changes_message": "У вас есть несохранённые изменения. Если вы уйдёте, они будут потеряны. Выйти?",
+    "page_prev": "Назад",
+    "page_next": "Вперёд",
+    "page_summary": "Стр. {{current}} / {{total}} · всего {{count}}",
+    "more_actions": "Ещё",
+    "advanced_options": "Дополнительные настройки",
+    "show_advanced": "Показать расширенные настройки",
+    "hide_advanced": "Скрыть расширенные настройки",
+    "copy_all": "Скопировать всё"
   },
   "title": {
     "main": "CPA Manager Plus",
@@ -205,7 +213,11 @@
     "adaptive_routing": "Адаптивная маршрутизация",
     "adaptive_routing_short": "Адаптивная",
     "tenant_management": "Управление арендаторами",
-    "tenant_management_short": "Арендаторы"
+    "tenant_management_short": "Арендаторы",
+    "group_overview": "Обзор и аналитика",
+    "group_resources": "Внешние ресурсы",
+    "group_distribution": "Доступ и маршрутизация",
+    "group_system": "Система"
   },
   "codex_cloaking": {
     "global_label": "Маскировка заголовков Codex (по умолчанию)",
@@ -303,7 +315,20 @@
     "reset_requests_short": "Сброс запросов",
     "reset_tokens_short": "Сброс токенов",
     "reset_usage_confirm": "Сбросить сохраненную статистику для {{name}}?",
-    "usage_reset": "Статистика сброшена"
+    "usage_reset": "Статистика сброшена",
+    "actions_column": "Действия",
+    "keys_section_basic": "Основное",
+    "keys_section_scope": "Область доступа",
+    "keys_section_limits": "Лимиты и квоты (опционально)",
+    "keys_limits_toggle": "Включить лимиты и квоты",
+    "keys_limits_hint": "По умолчанию без ограничений. Включите для настройки RPM и квот.",
+    "keys_scope_all_desc": "Доступ ко всем группам и ресурсам без группы",
+    "keys_scope_selected_desc": "Доступ только к выбранным ниже группам",
+    "keys_scope_ungrouped_desc": "Также разрешить ресурсы без группы",
+    "groups_manage_resources": "Ресурсы группы",
+    "groups_batch_assign_hint": "Массовое назначение групп (перезаписывает текущие привязки)",
+    "batch_overwrite_summary": "Будут перезаписаны группы для {{credentials}} учетных записей -> {{groups}} групп",
+    "quota_summary_unlimited": "Без лимита"
   },
   "account_actions": {
     "eyebrow": "Проблемы аккаунтов",
@@ -472,7 +497,22 @@
     "no_token_mix_data": "Нет данных токенов",
     "current_config_summary": "Сводка конфигурации",
     "manage": "Управлять",
-    "view_full_config": "Вся конфигурация"
+    "view_full_config": "Вся конфигурация",
+    "onboarding_title": "Быстрый старт",
+    "onboarding_subtitle": "Выполните 3 шага, чтобы начать проксировать запросы",
+    "onboarding_dismiss": "Скрыть",
+    "onboarding_step_provider_title": "1. Подключите провайдера или аккаунт",
+    "onboarding_step_provider_desc": "Добавьте API-ключи провайдеров или загрузите файлы OAuth",
+    "onboarding_step_provider_action": "Добавить",
+    "onboarding_step_key_title": "2. Создайте клиентский API-ключ",
+    "onboarding_step_key_desc": "Выдайте ключи с лимитами для приложений или команды",
+    "onboarding_step_key_action": "Создать ключ",
+    "onboarding_step_monitor_title": "3. Проверьте трафик и мониторинг",
+    "onboarding_step_monitor_desc": "Отслеживайте успешность, задержки и расход токенов",
+    "onboarding_step_monitor_action": "Открыть мониторинг",
+    "onboarding_done_badge": "Готово",
+    "collector_details_toggle": "Показать детали очереди",
+    "collector_details_hide": "Скрыть детали"
   },
   "basic_settings": {
     "title": "Основные настройки",
@@ -602,7 +642,7 @@
     "prefix_placeholder": "например: team-a",
     "prefix_hint": "Если задано, обращайтесь к моделям как prefix/<model>, чтобы выбрать эту запись.",
     "priority_label": "Приоритет (необязательно):",
-    "priority_hint": "Чем больше значение, тем выше приоритет. Оставьте пустым для значения по умолчанию (0).",
+    "priority_hint": "Чем выше значение, тем выше приоритет. Нажмите для редактирования.",
     "websockets_label": "WebSockets",
     "websockets_hint": "Включает WebSocket-подключение Responses API для этого файла входа.",
     "config_toggle_label": "Включено",
@@ -884,7 +924,8 @@
     "health_check_error_missing_credential": "Отсутствует API-ключ или выбранный аккаунт",
     "health_check_error_empty_models": "Список моделей не возвращён",
     "health_check_error_vertex_standard_models": "Стандартный адрес получения моделей не ответил{{reason}}",
-    "health_check_error_provider_missing": "Конфигурация провайдера больше не существует"
+    "health_check_error_provider_missing": "Конфигурация провайдера больше не существует",
+    "pelican_button": "Тест моделей"
   },
   "auth_files": {
     "title": "Управление файлами авторизации",
@@ -2360,7 +2401,10 @@
     "no_more_events": "Больше событий нет",
     "events_loaded_summary": "Загружено {{loaded}} из {{total}} событий",
     "events_all_loaded": "Все {{total}} событий загружены",
-    "events_retention_limited": "Сохранены последние {{loaded}} из {{total}} событий"
+    "events_retention_limited": "Сохранены последние {{loaded}} из {{total}} событий",
+    "more_data_actions": "Импорт / Экспорт",
+    "expand_filters": "Фильтры",
+    "collapse_filters": "Скрыть фильтры"
   },
   "logs": {
     "title": "Просмотр журналов",
@@ -2421,7 +2465,9 @@
     "lines": "строк",
     "removed": "Отфильтровано",
     "upgrade_required_title": "Обновите CLI Proxy API",
-    "upgrade_required_desc": "Текущая версия сервера не поддерживает просмотр журналов. Обновите CLI Proxy API до последней версии, чтобы использовать эту функцию."
+    "upgrade_required_desc": "Текущая версия сервера не поддерживает просмотр журналов. Обновите CLI Proxy API до последней версии, чтобы использовать эту функцию.",
+    "copy_line": "Копировать",
+    "download_request_log": "Скачать лог запроса"
   },
   "config_management": {
     "title": "Панель конфигурации",
@@ -2850,7 +2896,12 @@
         "update": "Обновить",
         "add": "Добавить"
       }
-    }
+    },
+    "unsaved_banner": "Есть несохранённые изменения",
+    "reload_button": "Сбросить",
+    "save_button": "Сохранить",
+    "request_log_toggle_title": "Запись сырых логов запросов",
+    "request_log_toggle_desc": "Сохранять запросы и ответы на диск для отладки (требует больше места)"
   },
   "usage_service_errors": {
     "request_failed": "Запрос к Manager Server не выполнен",
@@ -3531,7 +3582,9 @@
     "clear_login_title": "Локальные данные входа",
     "clear_login_desc": "Очистите локально сохранённые данные входа и выполните выход.",
     "clear_login_button": "Очистить данные входа",
-    "clear_login_confirm": "Очистить локальные данные входа и выйти?"
+    "clear_login_confirm": "Очистить локальные данные входа и выйти?",
+    "models_search_placeholder": "Поиск модели по ID или алиасу, клик копирует ID",
+    "model_copied": "Скопирован ID модели: {{model}}"
   },
   "notification": {
     "debug_updated": "Настройки отладки обновлены",
@@ -3744,6 +3797,105 @@
     "samples": "Результаты / TTFT",
     "escape": "Сменить привязку",
     "eligible": "Доступно",
-    "ineligible": "Недоступно"
+    "ineligible": "Недоступно",
+    "preset_label": "Пресеты стратегии",
+    "preset_balanced": "Сбалансированный",
+    "preset_speed": "Скорость",
+    "preset_stability": "Стабильность",
+    "preset_custom": "Свой",
+    "enable_desc": "Автоматически направляет трафик на самые быстрые и надёжные аккаунты.",
+    "section_weights": "Веса оценки",
+    "section_weights_desc": "Определяет вклад успешности, задержки и здоровья аккаунта (сумма ~1.0).",
+    "section_smoothing": "Параметры выбора и сглаживания",
+    "section_smoothing_desc": "Размер пула кандидатов, коэффициент EWMA и целевой TTFT.",
+    "section_escape": "Выход из липкой сессии",
+    "section_escape_desc": "Переключает аккаунт при деградации скорости или ошибках.",
+    "filter_button": "Фильтр",
+    "hint_top_k": "Случайный выбор с весами среди K лучших кандидатов",
+    "hint_ewma": "От 0 до 1; большее значение быстрее реагирует на недавние запросы",
+    "hint_ttft": "Целевое время до первого токена (мс)",
+    "hint_weight_success": "Вес успешности запросов",
+    "hint_weight_latency": "Вес задержки (TTFT)",
+    "hint_weight_health": "Вес состояния здоровья",
+    "hint_weight_quota": "Вес остатка квоты",
+    "hint_escape_ttft": "Множитель TTFT для переключения",
+    "hint_escape_consecutive": "Число подряд медленных ответов",
+    "hint_escape_cooldown": "Пауза в секундах перед возвратом",
+    "hint_escape_delta": "Минимальное преимущество кандидата"
+  },
+  "oauth": {
+    "step_1": "1. Нажмите ниже, чтобы открыть страницу авторизации",
+    "step_2": "2. Войдите в аккаунт и подтвердите доступ",
+    "step_3_remote": "3. При удалённом развёртывании вставьте callback URL вручную ниже",
+    "remote_callback_toggle": "Вставить callback URL вручную"
+  },
+  "tenant_admin": {
+    "title": "Управление тенантами",
+    "subtitle": "Создавайте изолированные аккаунты с квотами и отдельной панелью управления.",
+    "create_button": "Создать тенанта",
+    "empty": "Тенантов пока нет. Нажмите «Создать тенанта».",
+    "col_name": "Название",
+    "col_username": "Логин",
+    "col_status": "Статус",
+    "col_quotas": "Квоты (Провайдеры / Группы / Ключи)",
+    "col_actions": "Действия",
+    "status_enabled": "Активен",
+    "status_disabled": "Отключён",
+    "action_view_providers": "Провайдеры",
+    "action_edit": "Изменить",
+    "action_reset_password": "Сбросить пароль",
+    "action_delete": "Удалить",
+    "modal_create_title": "Создать тенанта",
+    "modal_edit_title": "Редактировать тенанта",
+    "field_name": "Имя тенанта",
+    "field_username": "Имя пользователя",
+    "field_password_optional": "Свой пароль (пусто — сгенерировать)",
+    "field_max_providers": "Макс. провайдеров (0 = без лимита)",
+    "field_max_groups": "Макс. групп (0 = без лимита)",
+    "field_max_keys": "Макс. API-ключей (0 = без лимита)",
+    "field_enabled": "Активировать тенанта",
+    "password_modal_title": "Сохраните данные для входа",
+    "password_once_hint": "Пароль показывается только один раз.",
+    "login_url_label": "Ссылка входа",
+    "username_label": "Логин",
+    "password_label": "Пароль",
+    "copy_login_info": "Скопировать все данные",
+    "copied_login_info": "Данные входа скопированы",
+    "providers_modal_title": "Провайдеры: {{name}}",
+    "providers_empty": "У тенанта пока нет провайдеров.",
+    "delete_confirm_title": "Удалить тенанта",
+    "delete_confirm_message": "Удалить тенанта «{{name}}»? Все данные будут удалены безвозвратно."
+  },
+  "tenant_panel": {
+    "brand_title": "Портал тенанта",
+    "nav_dashboard": "Обзор",
+    "nav_providers": "AI Провайдеры",
+    "nav_groups": "Группы",
+    "nav_keys": "API Ключи",
+    "nav_monitoring": "Мониторинг",
+    "nav_usage": "Расход",
+    "nav_account": "Аккаунт",
+    "logout": "Выйти",
+    "login_title": "Вход в портал тенанта",
+    "login_subtitle": "Войдите под учётной записью тенанта",
+    "username_label": "Логин",
+    "password_label": "Пароль",
+    "remember_me": "Запомнить меня",
+    "login_button": "Войти",
+    "dashboard_title": "Обзор",
+    "dashboard_subtitle": "Статистика запросов, успешности, токенов и моделей.",
+    "monitoring_title": "Мониторинг запросов",
+    "monitoring_subtitle": "Текущие метрики запросов и здоровья моделей.",
+    "metric_requests": "Всего запросов",
+    "metric_success_rate": "Успешность",
+    "metric_total_tokens": "Всего токенов",
+    "metric_input_tokens": "Входные токены",
+    "metric_output_tokens": "Выходные токены",
+    "metric_failed": "Ошибки",
+    "metric_avg_latency": "Ср. задержка",
+    "timeline_title": "Динамика запросов и токенов",
+    "model_share_title": "Доля моделей",
+    "no_data": "Данных пока нет.",
+    "recent_overview": "Сводка мониторинга"
   }
 }

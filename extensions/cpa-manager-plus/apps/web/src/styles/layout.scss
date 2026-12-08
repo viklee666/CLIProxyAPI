@@ -45,7 +45,7 @@
   top: 0;
   right: 0;
   left: var(--sidebar-active-width);
-  z-index: 10000;
+  z-index: $z-header;
   height: var(--header-height);
   transition: left 0.28s ease;
 }
@@ -77,10 +77,10 @@
 
 .navbar-right {
   flex: 0 0 auto;
-  gap: 4px;
-  padding-right: 20px;
+  gap: 6px;
+  padding-right: 16px;
   position: relative;
-  z-index: 10010;
+  z-index: $z-header + 10;
 }
 
 .hamburger-container {
@@ -168,7 +168,7 @@
   height: 100%;
 
   &.open {
-    z-index: 10040;
+    z-index: $z-header-popover - 10;
   }
 }
 
@@ -178,11 +178,11 @@
   position: absolute;
   top: calc(100% + 8px);
   right: 0;
-  z-index: 10050;
-  border: 1px solid var(--glass-border);
+  z-index: $z-header-popover;
+  border: 1px solid var(--border-primary);
   border-radius: var(--app-radius-md);
-  background: color-mix(in srgb, var(--app-surface-strong) 96%, transparent);
-  box-shadow: none;
+  background: color-mix(in srgb, var(--app-surface-strong) 98%, transparent);
+  box-shadow: var(--shadow-md);
   backdrop-filter: var(--glass-backdrop-filter);
   -webkit-backdrop-filter: var(--glass-backdrop-filter);
 }
@@ -228,12 +228,20 @@
   display: flex;
   flex-direction: column;
   gap: 2px;
-  width: 46px;
+  width: max-content;
+  min-width: 176px;
+  max-width: calc(100vw - 24px);
+}
+
+.popover-divider {
+  height: 1px;
+  margin: 4px 6px;
+  background: var(--app-border);
 }
 
 .visual-effects-menu-popover {
   width: max-content;
-  min-width: 146px;
+  min-width: 156px;
   max-width: calc(100vw - 24px);
   padding: 6px;
   display: flex;
@@ -246,25 +254,27 @@
   .theme-menu-popover,
   .visual-effects-menu-popover {
     border-color: color-mix(in srgb, var(--primary-color) 18%, var(--app-border-strong));
-    box-shadow:
-      inset 0 0 0 1px rgba(255, 255, 255, 0.72),
-      0 0 0 1px rgba(15, 23, 42, 0.04);
+    box-shadow: var(--shadow-md);
   }
 }
 
 .theme-option,
 .visual-effects-option {
-  width: 34px;
+  width: 100%;
+  min-width: 100%;
   height: 34px;
   border: 0;
   border-radius: var(--app-radius-sm);
   background: transparent;
   color: var(--app-text-regular);
   cursor: pointer;
-  padding: 0;
+  padding: 0 10px;
+  gap: 10px;
   display: inline-flex;
   align-items: center;
-  justify-content: center;
+  justify-content: flex-start;
+  white-space: nowrap;
+  text-decoration: none;
   transition:
     background-color $transition-fast,
     color $transition-fast;
@@ -280,13 +290,56 @@
   }
 }
 
-.visual-effects-option {
-  width: 100%;
-  min-width: 100%;
-  gap: 10px;
-  justify-content: flex-start;
-  padding: 0 10px;
-  white-space: nowrap;
+.theme-option-label,
+.visual-effects-option-label {
+  color: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1;
+}
+
+.breadcrumb-segment {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.breadcrumb-separator {
+  color: var(--text-tertiary);
+  font-size: 13px;
+  user-select: none;
+}
+
+.breadcrumb-link {
+  border: 0;
+  background: transparent;
+  padding: 2px 4px;
+  border-radius: 6px;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition: color $transition-fast, background-color $transition-fast;
+
+  &:hover {
+    color: var(--primary-color);
+    background: var(--app-accent-soft);
+  }
+}
+
+.navbar-logout-btn {
+  gap: 6px;
+}
+
+.navbar-action-label {
+  font-size: 13px;
+  font-weight: 500;
+
+  @media (max-width: $breakpoint-mobile) {
+    display: none;
+  }
 }
 
 .theme-option-icon {
@@ -364,7 +417,7 @@
   top: 0;
   bottom: 0;
   left: 0;
-  z-index: $z-notification + 5;
+  z-index: $z-sidebar;
   width: var(--sidebar-panel-width);
   height: 100%;
   overflow: hidden;
@@ -471,11 +524,22 @@
 .nav-menu-section {
   display: flex;
   flex-direction: column;
+  gap: 2px;
+}
+
+.nav-section-title {
+  padding: 8px 18px 4px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-tertiary);
+  user-select: none;
 }
 
 .nav-menu-divider {
   height: 1px;
-  margin: 16px 42px 12px;
+  margin: 10px 20px 6px;
   background: linear-gradient(
     90deg,
     transparent,
@@ -487,8 +551,8 @@
 
 .nav-item {
   position: relative;
-  height: 50px;
-  margin: 0 12px;
+  height: 40px;
+  margin: 0 10px;
   padding: 0 10px;
   border-radius: var(--app-radius-sm);
   color: var(--sidebar-text-color);
@@ -498,7 +562,7 @@
   gap: 10px;
   overflow: hidden;
   cursor: pointer;
-  font-size: 15px;
+  font-size: 14px;
   font-weight: 600;
   background: transparent;
   box-shadow: inset 0 0 0 1px transparent;
@@ -669,7 +733,7 @@
     display: block;
     position: fixed;
     inset: 0;
-    z-index: $z-notification;
+    z-index: $z-mobile-drawer - 5;
 
     &.visible {
       opacity: 1;
@@ -680,7 +744,7 @@
   .sidebar {
     top: var(--header-height);
     height: calc(100vh - var(--header-height));
-    z-index: $z-notification + 5;
+    z-index: $z-mobile-drawer;
     width: var(--sidebar-panel-width);
     transform: translateX(calc(-100% - 24px));
 

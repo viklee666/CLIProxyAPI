@@ -2330,7 +2330,7 @@ function AggregatePaginationBar({
           disabled={page <= 1 || loading}
           onClick={() => onPageChange(page - 1)}
         >
-          {t('common.previous')}
+          {t('common.page_prev')}
         </Button>
         <Button
           variant="secondary"
@@ -2338,7 +2338,7 @@ function AggregatePaginationBar({
           disabled={!pagination.has_more || page >= totalPages || loading}
           onClick={() => onPageChange(page + 1)}
         >
-          {t('common.next')}
+          {t('common.page_next')}
         </Button>
       </div>
     </div>

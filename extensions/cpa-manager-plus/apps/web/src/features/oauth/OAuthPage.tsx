@@ -616,6 +616,26 @@ export function OAuthPage() {
               >
                 <div className={styles.cardContent}>
                   <div className={styles.cardHint}>{provider.hint}</div>
+                  {!state.url && (
+                    <div
+                      style={{
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: 4,
+                        padding: '10px 12px',
+                        borderRadius: 8,
+                        background: 'var(--surface-subtle)',
+                        border: '1px solid var(--border-color)',
+                        fontSize: 12,
+                        color: 'var(--text-secondary)',
+                        lineHeight: 1.5,
+                      }}
+                    >
+                      <span>{t('oauth.step_1')}</span>
+                      <span>{t('oauth.step_2')}</span>
+                      <span>{t('oauth.step_3_remote')}</span>
+                    </div>
+                  )}
                   {state.url && (
                     <div className={styles.authUrlBox}>
                       <div className={styles.authUrlLabel}>{provider.urlLabel}</div>
@@ -625,7 +645,7 @@ export function OAuthPage() {
                           {getProviderActionText(provider.id, 'copy_link')}
                         </Button>
                         <Button
-                          variant="secondary"
+                          variant="primary"
                           size="sm"
                           onClick={() => window.open(state.url, '_blank', 'noopener,noreferrer')}
                         >
@@ -635,7 +655,18 @@ export function OAuthPage() {
                     </div>
                   )}
                   {canSubmitCallback && (
-                    <div className={styles.callbackSection}>
+                    <details className={styles.callbackSection} open={Boolean(state.callbackUrl || state.callbackStatus)}>
+                      <summary
+                        style={{
+                          cursor: 'pointer',
+                          fontSize: 12.5,
+                          fontWeight: 600,
+                          color: 'var(--text-secondary)',
+                          marginBottom: 8,
+                        }}
+                      >
+                        {t('oauth.remote_callback_toggle')}
+                      </summary>
                       <Input
                         label={t(
                           provider.id === 'xai'
@@ -681,7 +712,7 @@ export function OAuthPage() {
                           {t('auth_login.oauth_callback_status_error')} {state.callbackError || ''}
                         </div>
                       )}
-                    </div>
+                    </details>
                   )}
                   {state.status && state.status !== 'idle' && (
                     <div className={statusBadgeClassName}>

@@ -695,6 +695,14 @@ export function GroupResourceAssignmentsModal({
                 </label>
               ))}
             </div>
+            {(querySelection ? resourceTotal : effectiveAuthIndices.length) > 0 ? (
+              <div className={styles.warningBanner}>
+                {t('client_access.batch_overwrite_summary', {
+                  credentials: querySelection ? resourceTotal : effectiveAuthIndices.length,
+                  groups: selectedGroupIDs.length,
+                })}
+              </div>
+            ) : null}
           </section>
         ) : null}
 
@@ -749,13 +757,12 @@ export function GroupResourceAssignmentsModal({
                       disabled={(querySelectionActive && !queryCandidate) || selectedByProvider}
                       onChange={() => toggleAuthIndex(authIndex)}
                     />
-                    <span>
+                    <span title={authIndex}>
                       <b>{file.name}</b>
                       <small>
                         {file.provider ?? file.type ?? '-'} ·{' '}
                         {planType || t('common.unknown', { defaultValue: 'Unknown' })}
                       </small>
-                      <small title={authIndex}>{authIndex}</small>
                       {selectedByProvider ? (
                         <small>
                           {t('client_access.selected_by_provider', {
@@ -784,7 +791,7 @@ export function GroupResourceAssignmentsModal({
               disabled={resourcePage <= 1 || resourceLoading}
               onClick={() => setResourcePage((value) => value - 1)}
             >
-              {t('common.previous')}
+              {t('common.page_prev')}
             </Button>
             <span>
               {resourcePage} / {totalPages}
@@ -795,7 +802,7 @@ export function GroupResourceAssignmentsModal({
               disabled={resourcePage >= totalPages || resourceLoading}
               onClick={() => setResourcePage((value) => value + 1)}
             >
-              {t('common.next')}
+              {t('common.page_next')}
             </Button>
           </div>
         </section>

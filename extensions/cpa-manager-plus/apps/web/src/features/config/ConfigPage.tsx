@@ -1151,47 +1151,51 @@ export function ConfigPage() {
     });
   }, [isManagerTab, isDirty, loadConfig, loadManagerConfig, managerDirty, showConfirmation, t]);
 
+  const canSaveActiveTab = isManagerTab
+    ? !(disableControls || managerLoading || managerSaving || !managerCanSave)
+    : !(
+        disableControls ||
+        loading ||
+        saving ||
+        !isDirty ||
+        diffModalOpen ||
+        hasVisualModeError ||
+        hasVisualValidationErrors
+      );
+
   const floatingActions = (
     <div className={styles.floatingActionContainer} ref={floatingActionsRef}>
-      <div className={styles.floatingActionList}>
+      <div className={`${styles.floatingActionList} ${isDirty ? styles.floatingActionListDirty : ''}`}>
         <div
           className={`${styles.floatingStatus} ${
             isMobile ? styles.floatingStatusCompact : ''
           } ${getStatusClass()}`}
         >
-          {getFloatingStatusText()}
+          {isDirty ? t('config_management.unsaved_banner') : getFloatingStatusText()}
         </div>
-        <button
-          type="button"
-          className={styles.floatingActionButton}
+        <Button
+          variant="secondary"
+          size="sm"
           onClick={handleReload}
           disabled={loading || saving}
           title={t('config_management.reload')}
           aria-label={t('config_management.reload')}
         >
-          <IconRefreshCw size={16} />
-        </button>
-        <button
-          type="button"
-          className={styles.floatingActionButton}
+          <IconRefreshCw size={15} />
+          <span>{t('config_management.reload_button')}</span>
+        </Button>
+        <Button
+          variant="primary"
+          size="sm"
           onClick={handleSave}
-          disabled={
-            isManagerTab
-              ? disableControls || managerLoading || managerSaving || !managerCanSave
-              : disableControls ||
-                loading ||
-                saving ||
-                !isDirty ||
-                diffModalOpen ||
-                hasVisualModeError ||
-                hasVisualValidationErrors
-          }
+          disabled={!canSaveActiveTab}
+          loading={isManagerTab ? managerSaving : saving}
           title={t('config_management.save')}
           aria-label={t('config_management.save')}
         >
-          <IconCheck size={16} />
-          {isDirty && <span className={styles.dirtyDot} aria-hidden="true" />}
-        </button>
+          <IconCheck size={15} />
+          <span>{t('config_management.save_button')}</span>
+        </Button>
       </div>
     </div>
   );

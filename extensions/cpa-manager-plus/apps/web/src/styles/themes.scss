@@ -24,8 +24,11 @@
   --app-surface-muted: rgba(255, 255, 255, 0.62);
   --app-border: rgba(15, 23, 42, 0.08);
   --app-border-strong: rgba(15, 23, 42, 0.12);
-  --app-shadow: none;
-  --app-shadow-soft: none;
+  --app-shadow: 0 4px 16px rgba(15, 23, 42, 0.06);
+  --app-shadow-soft: 0 2px 8px rgba(15, 23, 42, 0.04);
+  --app-shadow-md: 0 8px 24px rgba(15, 23, 42, 0.08);
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', monospace;
+  --font-family-mono: var(--font-mono);
   --app-text-primary: #2c3e50;
   --app-text-regular: #5f6c7b;
   --app-text-muted: #8b95a6;
@@ -61,10 +64,13 @@
   --glass-backdrop-filter: blur(var(--glass-blur));
   --glass-filter: blur(var(--glass-blur));
 
-  --app-input-bg: rgba(255, 255, 255, 0.62);
+  --app-input-bg: rgba(255, 255, 255, 0.72);
   --app-input-bg-focus: #ffffff;
   --app-input-border: var(--app-border-strong);
   --app-input-border-focus: var(--app-accent);
+  --input-bg: var(--app-input-bg);
+  --surface-primary: var(--app-surface-strong);
+  --accent-color: var(--app-accent);
 
   --bg-secondary: var(--app-bg);
   --bg-primary: var(--app-surface);
@@ -72,15 +78,16 @@
   --bg-hover: var(--app-accent-soft);
   --bg-quinary: #edf7ff;
   --bg-error-light: #fef0f0;
-  --floating-surface: var(--app-surface);
-  --floating-border: var(--app-border);
-  --floating-shadow: none;
+  --floating-surface: var(--app-surface-strong);
+  --floating-border: var(--app-border-strong);
+  --floating-shadow: 0 10px 28px rgba(15, 23, 42, 0.12);
 
   --text-primary: var(--app-text-primary);
   --text-secondary: var(--app-text-regular);
   --text-tertiary: var(--app-text-muted);
   --text-quaternary: #b5bdca;
   --text-muted: var(--app-text-muted);
+  --color-text-muted: var(--app-text-muted);
 
   --border-color: var(--app-border);
   --border-secondary: rgba(15, 23, 42, 0.06);
@@ -149,6 +156,9 @@
   --error-color: var(--color-danger);
   --danger-color: var(--error-color);
   --info-color: var(--color-info);
+  --info-bg: var(--color-primary-light-9);
+  --info-border: var(--color-primary-light-5);
+  --info-text: var(--color-primary-dark-2);
 
   --warning-bg: var(--color-warning-light-9);
   --warning-border: var(--color-warning-light-5);
@@ -162,8 +172,10 @@
   --count-badge-bg: var(--color-primary-light-9);
   --count-badge-text: var(--color-primary-dark-2);
 
-  --shadow: none;
-  --shadow-lg: none;
+  --shadow-sm: 0 2px 8px rgba(15, 23, 42, 0.05);
+  --shadow: 0 6px 20px rgba(15, 23, 42, 0.08);
+  --shadow-md: 0 10px 28px rgba(15, 23, 42, 0.1);
+  --shadow-lg: 0 16px 36px rgba(15, 23, 42, 0.14);
   --radius-md: var(--app-radius-md);
   --accent-tertiary: var(--app-accent-soft);
 }
@@ -196,8 +208,9 @@
   --app-surface-muted: rgba(255, 255, 255, 0.08);
   --app-border: rgba(255, 255, 255, 0.08);
   --app-border-strong: rgba(255, 255, 255, 0.12);
-  --app-shadow: none;
-  --app-shadow-soft: none;
+  --app-shadow: 0 6px 20px rgba(0, 0, 0, 0.3);
+  --app-shadow-soft: 0 2px 10px rgba(0, 0, 0, 0.22);
+  --app-shadow-md: 0 10px 28px rgba(0, 0, 0, 0.36);
   --app-text-primary: #e5e5e5;
   --app-text-regular: #a3a3a3;
   --app-text-muted: #7a7a7a;
@@ -222,6 +235,9 @@
   --app-input-bg: var(--app-surface-strong);
   --app-input-bg-focus: var(--app-surface-strong);
   --app-input-border: var(--app-border-strong);
+  --input-bg: var(--app-input-bg);
+  --surface-primary: var(--app-surface-strong);
+  --accent-color: var(--app-accent);
 
   --bg-secondary: var(--app-bg);
   --bg-primary: var(--app-surface);
@@ -229,15 +245,16 @@
   --bg-hover: var(--app-accent-soft);
   --bg-quinary: #091521;
   --bg-error-light: #2b1719;
-  --floating-surface: var(--app-surface);
-  --floating-border: var(--app-border);
-  --floating-shadow: none;
+  --floating-surface: var(--app-surface-strong);
+  --floating-border: var(--app-border-strong);
+  --floating-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
 
   --text-primary: var(--app-text-primary);
   --text-secondary: var(--app-text-regular);
   --text-tertiary: var(--app-text-muted);
   --text-quaternary: #5f6572;
   --text-muted: var(--app-text-muted);
+  --color-text-muted: var(--app-text-muted);
 
   --border-color: var(--app-border);
   --border-secondary: rgba(255, 255, 255, 0.06);
@@ -286,8 +303,13 @@
   --primary-active: var(--color-primary);
   --primary-ring: rgba(64, 158, 255, 0.28);
   --count-badge-text: var(--color-primary-light-3);
-  --shadow: none;
-  --shadow-lg: none;
+  --info-bg: var(--color-primary-light-9);
+  --info-border: var(--color-primary-light-5);
+  --info-text: var(--color-primary-light-3);
+  --shadow-sm: 0 2px 10px rgba(0, 0, 0, 0.28);
+  --shadow: 0 8px 24px rgba(0, 0, 0, 0.36);
+  --shadow-md: 0 12px 30px rgba(0, 0, 0, 0.44);
+  --shadow-lg: 0 18px 42px rgba(0, 0, 0, 0.52);
 }
 
 @media (max-width: 768px),

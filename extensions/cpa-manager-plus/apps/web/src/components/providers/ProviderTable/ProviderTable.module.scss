@@ -239,11 +239,15 @@ $table-columns: 92px minmax(132px, 0.72fr) minmax(180px, 1fr) 96px 72px minmax(2
 }
 
 .priorityValueButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
   max-width: 100%;
-  min-width: 0;
-  height: 30px;
-  padding: 0 4px;
-  border: 0;
+  min-width: 34px;
+  height: 28px;
+  padding: 0 6px;
+  border: 1px dashed transparent;
   border-radius: 6px;
   outline: none;
   background: transparent;
@@ -252,7 +256,7 @@ $table-columns: 92px minmax(132px, 0.72fr) minmax(180px, 1fr) 96px 72px minmax(2
   font-size: 12px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
-  line-height: 30px;
+  line-height: 28px;
   color: var(--text-primary);
   white-space: nowrap;
   overflow: hidden;
@@ -260,12 +264,18 @@ $table-columns: 92px minmax(132px, 0.72fr) minmax(180px, 1fr) 96px 72px minmax(2
   cursor: pointer;
   transition:
     background $transition-fast,
+    border-color $transition-fast,
     color $transition-fast,
     box-shadow $transition-fast;
 
   &:hover:not(:disabled) {
     background: var(--app-accent-soft);
+    border-color: var(--border-hover);
     color: var(--primary-color);
+
+    .priorityEditCue {
+      opacity: 0.9;
+    }
   }
 
   &:focus {
@@ -278,6 +288,12 @@ $table-columns: 92px minmax(132px, 0.72fr) minmax(180px, 1fr) 96px 72px minmax(2
     cursor: not-allowed;
     opacity: 0.62;
   }
+}
+
+.priorityEditCue {
+  opacity: 0.28;
+  flex-shrink: 0;
+  transition: opacity $transition-fast;
 }
 
 .priorityInput {

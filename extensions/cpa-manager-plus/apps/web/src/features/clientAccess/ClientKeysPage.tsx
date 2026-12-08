@@ -51,7 +51,13 @@ const emptyForm: KeyForm = {
 };
 
 const numberValue = (value: string) => Math.max(0, Number.parseInt(value || '0', 10) || 0);
-const localDateTime = (value?: string) => (value ? new Date(value).toISOString().slice(0, 16) : '');
+const pad2 = (value: number) => String(value).padStart(2, '0');
+const localDateTime = (value?: string) => {
+  if (!value) return '';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return '';
+  return `${date.getFullYear()}-${pad2(date.getMonth() + 1)}-${pad2(date.getDate())}T${pad2(date.getHours())}:${pad2(date.getMinutes())}`;
+};
 const resetAt = (startedAt: string | undefined, hours: number) => {
   if (!startedAt) return '';
   const timestamp = new Date(startedAt).getTime();
@@ -224,6 +230,22 @@ export function ClientKeysPage() {
       },
     });
 
+  const [showLimits, setShowLimits] = useState(false);
+
+  const hasAnyLimitConfigured = (targetForm: KeyForm) =>
+    [
+      targetForm.rpmLimit,
+      targetForm.concurrencyLimit,
+      targetForm.requestLimitTotal,
+      targetForm.requestLimit5h,
+      targetForm.requestLimit1d,
+      targetForm.requestLimit7d,
+      targetForm.tokenLimitTotal,
+      targetForm.tokenLimit5h,
+      targetForm.tokenLimit1d,
+      targetForm.tokenLimit7d,
+    ].some((val) => numberValue(val) > 0);
+
   const pages = Math.max(1, Math.ceil(total / pageSize));
   const quotaInput = (label: string, key: keyof KeyForm) => (
     <Input
@@ -250,30 +272,32 @@ export function ClientKeysPage() {
         {!loading && !error && items.length === 0 ? <div className={styles.empty}>{t('client_access.no_keys')}</div> : null}
         {!loading && !error && items.length > 0 ? (
           <table className={styles.table}>
-            <thead><tr><th>{t('common.name')}</th><th>{t('client_access.key_value')}</th><th>{t('common.status')}</th><th>{t('client_access.groups')}</th><th>RPM</th><th>{t('client_access.concurrency')}</th><th>{t('client_access.request_quota')}</th><th>{t('client_access.token_quota')}</th><th>{t('client_access.expires')}</th><th /></tr></thead>
+            <thead><tr><th>{t('common.name')}</th><th>{t('client_access.key_value')}</th><th>{t('common.status')}</th><th>{t('client_access.groups')}</th><th>RPM / {t('client_access.concurrency')}</th><th>{t('client_access.request_quota')}</th><th>{t('client_access.token_quota')}</th><th>{t('client_access.expires')}</th><th style={{ textAlign: 'right' }}>{t('client_access.actions_column')}</th></tr></thead>
             <tbody>{items.map((key) => (
               <tr key={key.id}>
                 <td><div className={styles.name}>{key.name}</div></td>
                 <td><div className={styles.keyValue}><code>{key.secret || key.key_mask}</code><Button size="xs" variant="secondary" disabled={!key.secret} onClick={async () => { const copied = await copyToClipboard(key.secret ?? ''); showNotification(t(copied ? 'client_access.key_copied' : 'notification.copy_failed'), copied ? 'success' : 'error'); }}>{t('common.copy')}</Button></div></td>
                 <td><span className={`${styles.badge} ${key.enabled ? styles.badgeActive : styles.badgeDisabled}`}>{key.enabled ? t('common.enabled') : t('common.disabled')}</span></td>
                 <td>{key.allow_all_groups ? t('client_access.all_groups') : (key.group_ids ?? []).map((id) => groupByID.get(id)?.name ?? `#${id}`).join(', ') || '-'}</td>
-                <td>{key.rpm_limit || '∞'}</td>
-                <td>{key.current_concurrency} / {key.concurrency_limit || '∞'}</td>
+                <td>
+                  <div>RPM: {key.rpm_limit || '∞'}</div>
+                  <div className={styles.muted}>{key.current_concurrency} / {key.concurrency_limit || '∞'}</div>
+                </td>
                 <td><div className={styles.quotaStack}>
                   <QuotaLine label={t('client_access.total')} used={key.request_used_total} limit={key.request_limit_total} />
-                  <QuotaLine label="5h" used={key.request_used_5h} limit={key.request_limit_5h} reset={resetAt(key.request_window_5h_at, 5)} />
-                  <QuotaLine label="1d" used={key.request_used_1d} limit={key.request_limit_1d} reset={resetAt(key.request_window_1d_at, 24)} />
-                  <QuotaLine label="7d" used={key.request_used_7d} limit={key.request_limit_7d} reset={resetAt(key.request_window_7d_at, 168)} />
+                  {key.request_limit_5h > 0 || key.request_used_5h > 0 ? <QuotaLine label="5h" used={key.request_used_5h} limit={key.request_limit_5h} reset={resetAt(key.request_window_5h_at, 5)} /> : null}
+                  {key.request_limit_1d > 0 || key.request_used_1d > 0 ? <QuotaLine label="1d" used={key.request_used_1d} limit={key.request_limit_1d} reset={resetAt(key.request_window_1d_at, 24)} /> : null}
+                  {key.request_limit_7d > 0 || key.request_used_7d > 0 ? <QuotaLine label="7d" used={key.request_used_7d} limit={key.request_limit_7d} reset={resetAt(key.request_window_7d_at, 168)} /> : null}
                 </div></td>
                 <td><div className={styles.quotaStack}>
                   <QuotaLine label={t('client_access.total')} used={key.token_used_total} limit={key.token_limit_total} reserved={key.token_reserved} />
-                  <QuotaLine label="5h" used={key.token_used_5h} limit={key.token_limit_5h} reserved={key.token_reserved} reset={resetAt(key.token_window_5h_at, 5)} />
-                  <QuotaLine label="1d" used={key.token_used_1d} limit={key.token_limit_1d} reserved={key.token_reserved} reset={resetAt(key.token_window_1d_at, 24)} />
-                  <QuotaLine label="7d" used={key.token_used_7d} limit={key.token_limit_7d} reserved={key.token_reserved} reset={resetAt(key.token_window_7d_at, 168)} />
+                  {key.token_limit_5h > 0 || key.token_used_5h > 0 ? <QuotaLine label="5h" used={key.token_used_5h} limit={key.token_limit_5h} reserved={key.token_reserved} reset={resetAt(key.token_window_5h_at, 5)} /> : null}
+                  {key.token_limit_1d > 0 || key.token_used_1d > 0 ? <QuotaLine label="1d" used={key.token_used_1d} limit={key.token_limit_1d} reserved={key.token_reserved} reset={resetAt(key.token_window_1d_at, 24)} /> : null}
+                  {key.token_limit_7d > 0 || key.token_used_7d > 0 ? <QuotaLine label="7d" used={key.token_used_7d} limit={key.token_limit_7d} reserved={key.token_reserved} reset={resetAt(key.token_window_7d_at, 168)} /> : null}
                 </div></td>
                 <td>{key.expires_at ? new Date(key.expires_at).toLocaleString() : t('client_access.never')}</td>
                 <td><div className={styles.actionStack}>
-                  <div className={styles.actions}><Button size="xs" variant="secondary" onClick={() => openEdit(key)}>{t('common.edit')}</Button><Button size="xs" variant="danger" onClick={() => remove(key)}>{t('common.delete')}</Button></div>
+                  <div className={styles.actions}><Button size="xs" variant="secondary" onClick={() => { openEdit(key); setShowLimits(key.rpm_limit > 0 || key.concurrency_limit > 0 || key.request_limit_total > 0 || key.request_limit_5h > 0 || key.request_limit_1d > 0 || key.request_limit_7d > 0 || key.token_limit_total > 0 || key.token_limit_5h > 0 || key.token_limit_1d > 0 || key.token_limit_7d > 0); }}>{t('common.edit')}</Button><Button size="xs" variant="danger" onClick={() => remove(key)}>{t('common.delete')}</Button></div>
                   <div className={styles.actions}><Button size="xs" variant="secondary" onClick={() => resetUsage(key, 'request')}>{t('client_access.reset_requests_short')}</Button><Button size="xs" variant="secondary" onClick={() => resetUsage(key, 'token')}>{t('client_access.reset_tokens_short')}</Button></div>
                 </div></td>
               </tr>
@@ -281,28 +305,65 @@ export function ClientKeysPage() {
           </table>
         ) : null}
       </div>
-      <div className={styles.pagination}><Button size="xs" variant="secondary" disabled={page <= 1} onClick={() => setPage((value) => value - 1)}>{t('common.previous')}</Button><span>{page} / {pages}</span><Button size="xs" variant="secondary" disabled={page >= pages} onClick={() => setPage((value) => value + 1)}>{t('common.next')}</Button></div>
-      <Modal open={modalOpen} onClose={() => setModalOpen(false)} width={920} title={editing ? t('client_access.edit_key') : t('client_access.add_key')} footer={<><Button variant="secondary" onClick={() => setModalOpen(false)}>{t('common.cancel')}</Button><Button loading={saving} onClick={save}>{t('common.save')}</Button></>}>
+      <div className={styles.pagination}><Button size="xs" variant="secondary" disabled={page <= 1} onClick={() => setPage((value) => value - 1)}>{t('common.page_prev')}</Button><span>{page} / {pages}</span><Button size="xs" variant="secondary" disabled={page >= pages} onClick={() => setPage((value) => value + 1)}>{t('common.page_next')}</Button></div>
+      <Modal open={modalOpen} onClose={() => setModalOpen(false)} width={760} title={editing ? t('client_access.edit_key') : t('client_access.add_key')} footer={<><Button variant="secondary" onClick={() => setModalOpen(false)}>{t('common.cancel')}</Button><Button loading={saving} onClick={save}>{t('common.save')}</Button></>}>
         <div className={styles.modalGrid}>
-          <Input label={t('common.name')} value={form.name} onChange={(event) => setForm((value) => ({ ...value, name: event.target.value }))} />
-          {!editing ? <Input label={t('client_access.key_value')} hint={t('client_access.key_value_hint')} value={form.secret} onChange={(event) => setForm((value) => ({ ...value, secret: event.target.value }))} autoComplete="off" /> : null}
-          <Input label={t('client_access.expires')} type="datetime-local" value={form.expiresAt} onChange={(event) => setForm((value) => ({ ...value, expiresAt: event.target.value }))} />
-          <Input label="RPM" type="number" min={0} value={form.rpmLimit} onChange={(event) => setForm((value) => ({ ...value, rpmLimit: event.target.value }))} />
-          <Input label={t('client_access.concurrency_limit')} type="number" min={0} value={form.concurrencyLimit} onChange={(event) => setForm((value) => ({ ...value, concurrencyLimit: event.target.value }))} />
-          <div className={styles.fullWidth}><h3 className={styles.sectionTitle}>{t('client_access.request_limits')}</h3></div>
-          {quotaInput(t('client_access.total'), 'requestLimitTotal')}
-          {quotaInput('5h', 'requestLimit5h')}
-          {quotaInput('1d', 'requestLimit1d')}
-          {quotaInput('7d', 'requestLimit7d')}
-          <div className={styles.fullWidth}><h3 className={styles.sectionTitle}>{t('client_access.token_limits')}</h3></div>
-          {quotaInput(t('client_access.total'), 'tokenLimitTotal')}
-          {quotaInput('5h', 'tokenLimit5h')}
-          {quotaInput('1d', 'tokenLimit1d')}
-          {quotaInput('7d', 'tokenLimit7d')}
-          <div className={styles.toggleRow}><ToggleSwitch checked={form.enabled} onChange={(enabled) => setForm((value) => ({ ...value, enabled }))} label={t('common.enabled')} /></div>
-          <div className={styles.toggleRow}><ToggleSwitch checked={form.allowAllGroups} onChange={(allowAllGroups) => setForm((value) => ({ ...value, allowAllGroups }))} label={t('client_access.all_groups')} /></div>
-          <div className={styles.toggleRow}><ToggleSwitch checked={form.allowUngrouped} onChange={(allowUngrouped) => setForm((value) => ({ ...value, allowUngrouped }))} label={t('client_access.allow_ungrouped')} /></div>
-          {!form.allowAllGroups ? <div className={`${styles.fullWidth} ${styles.groupPicker}`}>{groups.map((group) => <label className={styles.groupOption} key={group.id}><input type="checkbox" checked={form.groupIDs.includes(group.id)} onChange={() => toggleGroup(group.id)} />{group.name}</label>)}</div> : null}
+          <div className={styles.modalSection}>
+            <div className={styles.modalSectionHeader}>
+              <h3>{t('client_access.keys_section_basic')}</h3>
+              <ToggleSwitch checked={form.enabled} onChange={(enabled) => setForm((value) => ({ ...value, enabled }))} label={t('common.enabled')} />
+            </div>
+            <div className={styles.modalGrid}>
+              <Input label={t('common.name')} value={form.name} onChange={(event) => setForm((value) => ({ ...value, name: event.target.value }))} />
+              <Input label={t('client_access.expires')} type="datetime-local" value={form.expiresAt} onChange={(event) => setForm((value) => ({ ...value, expiresAt: event.target.value }))} />
+              {!editing ? <div className={styles.fullWidth}><Input label={t('client_access.key_value')} hint={t('client_access.key_value_hint')} value={form.secret} onChange={(event) => setForm((value) => ({ ...value, secret: event.target.value }))} autoComplete="off" /></div> : null}
+            </div>
+          </div>
+
+          <div className={styles.modalSection}>
+            <div className={styles.modalSectionHeader}>
+              <h3>{t('client_access.keys_section_scope')}</h3>
+            </div>
+            <div className={styles.toggleRow}>
+              <ToggleSwitch checked={form.allowAllGroups} onChange={(allowAllGroups) => setForm((value) => ({ ...value, allowAllGroups }))} label={t('client_access.all_groups')} />
+              <p className={styles.scopeHint}>{form.allowAllGroups ? t('client_access.keys_scope_all_desc') : t('client_access.keys_scope_selected_desc')}</p>
+            </div>
+            {!form.allowAllGroups ? (
+              <>
+                <div className={styles.groupPicker}>{groups.map((group) => <label className={styles.groupOption} key={group.id}><input type="checkbox" checked={form.groupIDs.includes(group.id)} onChange={() => toggleGroup(group.id)} />{group.name}</label>)}</div>
+                <div className={styles.toggleRow}>
+                  <ToggleSwitch checked={form.allowUngrouped} onChange={(allowUngrouped) => setForm((value) => ({ ...value, allowUngrouped }))} label={t('client_access.allow_ungrouped')} />
+                  <p className={styles.scopeHint}>{t('client_access.keys_scope_ungrouped_desc')}</p>
+                </div>
+              </>
+            ) : null}
+          </div>
+
+          <div className={styles.modalSection}>
+            <div className={styles.modalSectionHeader}>
+              <h3>{t('client_access.keys_section_limits')}</h3>
+              <Button variant="ghost" size="xs" onClick={() => setShowLimits((prev) => !prev)}>
+                {showLimits || hasAnyLimitConfigured(form) ? t('common.hide_advanced') : t('common.show_advanced')}
+              </Button>
+            </div>
+            <p className={styles.scopeHint}>{t('client_access.keys_limits_hint')}</p>
+            {showLimits || hasAnyLimitConfigured(form) ? (
+              <div className={styles.modalGrid}>
+                <Input label="RPM" type="number" min={0} value={form.rpmLimit} onChange={(event) => setForm((value) => ({ ...value, rpmLimit: event.target.value }))} />
+                <Input label={t('client_access.concurrency_limit')} type="number" min={0} value={form.concurrencyLimit} onChange={(event) => setForm((value) => ({ ...value, concurrencyLimit: event.target.value }))} />
+                <div className={styles.fullWidth}><h3 className={styles.sectionTitle}>{t('client_access.request_limits')}</h3></div>
+                {quotaInput(t('client_access.total'), 'requestLimitTotal')}
+                {quotaInput('5h', 'requestLimit5h')}
+                {quotaInput('1d', 'requestLimit1d')}
+                {quotaInput('7d', 'requestLimit7d')}
+                <div className={styles.fullWidth}><h3 className={styles.sectionTitle}>{t('client_access.token_limits')}</h3></div>
+                {quotaInput(t('client_access.total'), 'tokenLimitTotal')}
+                {quotaInput('5h', 'tokenLimit5h')}
+                {quotaInput('1d', 'tokenLimit1d')}
+                {quotaInput('7d', 'tokenLimit7d')}
+              </div>
+            ) : null}
+          </div>
         </div>
       </Modal>
       <Modal open={Boolean(secret)} onClose={() => setSecret('')} title={t('client_access.secret_title')} footer={<><Button variant="secondary" onClick={async () => { const copied = await copyToClipboard(secret); showNotification(t(copied ? 'client_access.key_copied' : 'notification.copy_failed'), copied ? 'success' : 'error'); }}>{t('common.copy')}</Button><Button onClick={() => setSecret('')}>{t('common.confirm')}</Button></>}>
