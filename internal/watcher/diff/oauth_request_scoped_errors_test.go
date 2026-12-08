@@ -55,3 +55,18 @@ func TestDiffOAuthRequestScopedErrorsChanges(t *testing.T) {
 	expectContains(t, affected, "codex")
 	expectContains(t, affected, "vertex")
 }
+
+func TestDiffOAuthRequestScopedRetrySettings(t *testing.T) {
+	original := config.RequestScopedErrorRule{Status: 503, Match: []string{"busy"}, Action: "stop"}
+	for _, updated := range []config.RequestScopedErrorRule{
+		{Status: 503, Match: []string{"busy"}, Action: "stop", RetryCount: 2},
+		{Status: 503, Match: []string{"busy"}, Action: "stop", RetryIntervalSeconds: 3},
+	} {
+		changes, affected := DiffOAuthRequestScopedErrorsChanges(
+			map[string][]config.RequestScopedErrorRule{"codex": {original}},
+			map[string][]config.RequestScopedErrorRule{"codex": {updated}},
+		)
+		expectContains(t, changes, "oauth-request-scoped-errors[codex]: updated (1 -> 1 entries)")
+		expectContains(t, affected, "codex")
+	}
+}

@@ -16,7 +16,7 @@ Management requests require `Authorization: Bearer <management-key>` or
 
 ## Strict priority tiers and health-gated fallback
 
-Routing compares every eligible provider credential and credential file in one descending priority order for the requested model. Provider and file credentials participate as peers after model aliases, model capabilities, client-group access, and ownership checks are resolved. An existing healthy, authorized session binding takes precedence over priority: changing priorities or recovering a higher tier does not move that session. New sessions and necessary replacements use the highest eligible tier, with round-robin, fill-first, weighted round-robin, or adaptive routing operating inside that tier. Session reuse still respects model support, disabled states, credential availability, health, and configured concurrency limits.
+Routing compares every eligible provider credential and credential file in one descending priority order for the requested model. Provider and file credentials participate as peers after model aliases, model capabilities, client-group access, and ownership checks are resolved. An existing healthy, authorized session binding takes precedence over priority: adding or enabling a higher-priority provider/API-key or OAuth credential, changing priorities, or recovering a higher tier does not move that session while its affinity TTL remains valid. New sessions and necessary replacements use the highest eligible tier, with round-robin, fill-first, weighted round-robin, or adaptive routing operating inside that tier. Session reuse still respects model support, disabled states, credential availability, health, and configured concurrency limits.
 
 Client-group binding priority defaults to zero, which inherits each credential's configured priority. A non-zero binding priority explicitly overrides it (including negative values). When multiple authorized groups match a credential, the highest matching binding priority is used; if that value is zero, the credential's own priority is retained. Group membership continues to control access independently of priority. For example, credentials with priorities 4, 3, and 2 assigned to a group with default bindings still route new sessions to priority 4 first. Administrative and all-groups keys use credential priorities without group overrides.
 
@@ -29,6 +29,25 @@ An ordinary transient error can retry another authorized credential in the same 
 HTTP 499 and client context cancellation stop the request without retrying another credential. They count as neither a credential success nor a failure and do not change credential health, cooldown, or session affinity.
 
 Codex stored credentials automatically withhold bounded stream bootstrap events so quota, rate-limit, and overload errors before semantic output can trigger internal failover. Once content or a tool operation is accepted, execution cannot be replayed, even if translation emits no downstream bytes for that event. An error after that boundary is returned in-stream rather than duplicating generation. Configured provider keys retain the explicit bootstrap-buffering setting.
+
+## Custom upstream error handling
+
+All AI provider editors expose `request-scoped-errors`, including Codex, Claude, Gemini, Interactions, Vertex, xAI, Meta, and OpenAI-compatible providers. OAuth provider defaults use `oauth-request-scoped-errors`; credential metadata overrides still take precedence.
+
+Each rule matches an HTTP status and at least one body substring or regular expression. Optional `retry-count` specifies additional attempts on the same credential (default `0`), and `retry-interval-seconds` specifies the delay between attempts (default `0`). For example:
+
+```yaml
+request-scoped-errors:
+  - status: 503
+    match: ["temporarily unavailable"]
+    retry-count: 2
+    retry-interval-seconds: 3
+    action: continue-and-cooldown
+```
+
+This performs at most three attempts: the original plus two retries, three seconds apart. Intermediate matched failures are kept internal and do not change credential health or cooldown state. A success returns normally. A nonmatching error immediately returns to normal error handling. After retries are exhausted, the final matching rule's existing action applies: `stop`, `stop-and-cooldown`, `continue`, or `continue-and-cooldown`. Explicit continue actions exclude the failed identity for that request and permit trying other authorized credentials across priority tiers, including provider API keys. Ordinary unmatched errors retain the strict-priority behavior described above.
+
+The same retry handling covers generation, token counting, and stream startup. HTTP startup errors and errors before the first stream payload share one retry budget. Once a stream emits a payload or commits an upstream operation, it cannot be replayed. Request cancellation interrupts the retry delay, and contexts that explicitly disable retries remain single-attempt.
 
 ## Codex header cloaking
 

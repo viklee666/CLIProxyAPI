@@ -1,5 +1,7 @@
 import { useTranslation } from 'react-i18next';
 import { Input } from '@/components/ui/Input';
+import { RequestScopedErrorsEditor } from '@/features/aiProviders/RequestScopedErrorsEditor';
+import { formatRequestScopedErrors, parseRequestScopedErrors } from '@/features/aiProviders/requestScopedErrors';
 
 import type { RequestLimits } from '@/types';
 import { CredentialErrorPolicyInput } from './CredentialErrorPolicyInput';
@@ -8,10 +10,12 @@ export function RequestLimitsInput({
   value,
   onChange,
   disabled = false,
+  showErrorRules = true,
 }: {
   value: RequestLimits;
   onChange: (limits: RequestLimits) => void;
   disabled?: boolean;
+  showErrorRules?: boolean;
 }) {
   const { t } = useTranslation();
   return (
@@ -38,6 +42,14 @@ export function RequestLimitsInput({
           }
         />
       ))}
+      {showErrorRules && <RequestScopedErrorsEditor
+        value={formatRequestScopedErrors(value.requestScopedErrors)}
+        onChange={(text) => {
+          const parsed = parseRequestScopedErrors(text, false);
+          if (parsed.rules) onChange({ requestScopedErrors: parsed.rules });
+        }}
+        disabled={disabled}
+      />}
       <CredentialErrorPolicyInput value={value.errorPolicy} onChange={(errorPolicy) => onChange({ errorPolicy })} disabled={disabled} />
     </div>
   );

@@ -518,7 +518,7 @@ export function AiProvidersOpenAIEditPage() {
               onChange={(e) => setForm((prev) => ({ ...prev, name: e.target.value }))}
               disabled={saving || disableControls || isTestingKeys}
             />
-            <RequestLimitsInput value={form} onChange={(limits) => setForm((prev) => ({ ...prev, ...limits }))} disabled={disableControls || saving} />
+            <RequestLimitsInput showErrorRules={false} value={form} onChange={(limits) => setForm((prev) => ({ ...prev, ...limits }))} disabled={disableControls || saving} />
             <Input
               label={t('ai_providers.priority_label')}
               hint={t('ai_providers.priority_hint')}

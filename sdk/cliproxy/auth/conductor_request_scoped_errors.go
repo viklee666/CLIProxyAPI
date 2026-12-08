@@ -132,6 +132,10 @@ func extractRequestScopedErrorRules(auth *Auth, cfg *internalconfig.Config) []in
 	}
 
 	switch provider {
+	case "vertex":
+		if index >= 0 && index < len(cfg.VertexCompatAPIKey) {
+			return cfg.VertexCompatAPIKey[index].RequestScopedErrors
+		}
 	case "claude":
 		if index >= 0 && index < len(cfg.ClaudeKey) {
 			return cfg.ClaudeKey[index].RequestScopedErrors
@@ -185,12 +189,17 @@ func extractErrorBody(err error) string {
 // If a rule matches, it returns (action, true).
 // If no rule matches, it returns ("", false).
 func matchRequestScopedErrorAction(auth *Auth, err error, cfg *internalconfig.Config) (string, bool) {
+	rule, ok := matchRequestScopedErrorRule(auth, err, cfg)
+	return rule.Action, ok
+}
+
+func matchRequestScopedErrorRule(auth *Auth, err error, cfg *internalconfig.Config) (internalconfig.RequestScopedErrorRule, bool) {
 	if err == nil {
-		return "", false
+		return internalconfig.RequestScopedErrorRule{}, false
 	}
 	rules := extractRequestScopedErrorRules(auth, cfg)
 	if len(rules) == 0 {
-		return "", false
+		return internalconfig.RequestScopedErrorRule{}, false
 	}
 
 	statusCode := statusCodeFromError(err)
@@ -231,13 +240,14 @@ func matchRequestScopedErrorAction(auth *Auth, err error, cfg *internalconfig.Co
 			RequestScopedActionStopAndCooldown,
 			RequestScopedActionContinue,
 			RequestScopedActionContinueAndCooldown:
-			return action, true
+			rule.Action = action
+			return rule, true
 		default:
 			continue
 		}
 	}
 
-	return "", false
+	return internalconfig.RequestScopedErrorRule{}, false
 }
 
 func applyRequestScopedActionToResult(action string, okAction bool, result *Result) {

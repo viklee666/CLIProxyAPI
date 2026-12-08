@@ -22,6 +22,10 @@ type RequestScopedErrorRule struct {
 	MatchRegexr []string `yaml:"match-regexr,omitempty" json:"match-regexr,omitempty"`
 	// Action specifies the handling behavior: "stop", "stop-and-cooldown", "continue", "continue-and-cooldown".
 	Action string `yaml:"action,omitempty" json:"action,omitempty"`
+	// RetryCount is the number of additional attempts on the same credential before Action.
+	RetryCount int `yaml:"retry-count,omitempty" json:"retry-count,omitempty"`
+	// RetryIntervalSeconds is the cancellable delay between those attempts.
+	RetryIntervalSeconds int `yaml:"retry-interval-seconds,omitempty" json:"retry-interval-seconds,omitempty"`
 }
 
 // PluginsConfig holds dynamic plugin system settings.

@@ -10,6 +10,15 @@ import (
 )
 
 type credentialFailoverContextKey struct{}
+type requestScopedFailoverContextKey struct{}
+
+func requestScopedFailoverExhausted(ctx context.Context) map[string]struct{} {
+	if ctx == nil {
+		return nil
+	}
+	exhausted, _ := ctx.Value(requestScopedFailoverContextKey{}).(map[string]struct{})
+	return exhausted
+}
 
 // Stored credentials share the file-management surface regardless of storage backend.
 func isStoredCredential(auth *Auth) bool {
@@ -29,6 +38,24 @@ func credentialFailoverExhausted(ctx context.Context) map[string]struct{} {
 	}
 	exhausted, _ := ctx.Value(credentialFailoverContextKey{}).(map[string]struct{})
 	return exhausted
+}
+
+// withRequestScopedFailover makes an explicit custom continue action eligible to
+// cross priority tiers for this request, including API-key credentials.
+func withRequestScopedFailover(ctx context.Context, auth *Auth, opts cliproxyexecutor.Options) context.Context {
+	if auth == nil || pinnedAuthIDFromMetadata(opts.Metadata) != "" || cliproxyexecutor.RequestRetriesDisabled(ctx) {
+		return ctx
+	}
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	exhausted := requestScopedFailoverExhausted(ctx)
+	if exhausted == nil {
+		exhausted = make(map[string]struct{})
+		ctx = context.WithValue(ctx, requestScopedFailoverContextKey{}, exhausted)
+	}
+	exhausted[auth.ID] = struct{}{}
+	return ctx
 }
 
 func credentialFailoverActive(ctx context.Context) bool {
@@ -69,7 +96,7 @@ func withCredentialFailover(ctx context.Context, auth *Auth, opts cliproxyexecut
 // A completed credential sweep must not restart the same identities in an outer
 // retry round. Keep the upstream status/body/headers through the existing wrapper.
 func credentialFailoverTerminalError(ctx context.Context, err error) error {
-	if credentialFailoverActive(ctx) {
+	if credentialFailoverActive(ctx) || len(requestScopedFailoverExhausted(ctx)) > 0 {
 		return wrapRequestStopError(err)
 	}
 	return err
@@ -106,15 +133,16 @@ func (m *Manager) credentialCandidatesForSelection(ctx context.Context, auths []
 	}
 	var filtered []*Auth
 	exhausted := credentialFailoverExhausted(ctx)
+	ruleExhausted := requestScopedFailoverExhausted(ctx)
 	for i, candidate := range auths {
-		skip := false
-		if isStoredCredential(candidate) {
-			_, skip = exhausted[candidate.ID]
-			if !skip {
-				checkModel := m.selectionModelForAuth(candidate, model)
-				blocked, _, _ := isAuthBlockedForModel(candidate, checkModel, now)
-				skip = blocked && credentialBlockUnlocksTier(candidate, checkModel, now)
-			}
+		_, skip := exhausted[candidate.ID]
+		if _, excluded := ruleExhausted[candidate.ID]; excluded {
+			skip = true
+		}
+		if !skip && isStoredCredential(candidate) {
+			checkModel := m.selectionModelForAuth(candidate, model)
+			blocked, _, _ := isAuthBlockedForModel(candidate, checkModel, now)
+			skip = blocked && credentialBlockUnlocksTier(candidate, checkModel, now)
 		}
 		if skip && filtered == nil {
 			filtered = make([]*Auth, 0, len(auths)-1)
@@ -123,7 +151,7 @@ func (m *Manager) credentialCandidatesForSelection(ctx context.Context, auths []
 			filtered = append(filtered, candidate)
 		}
 	}
-	if len(filtered) > 0 || (filtered != nil && credentialFailoverActive(ctx)) {
+	if len(filtered) > 0 || (filtered != nil && (credentialFailoverActive(ctx) || len(ruleExhausted) > 0)) {
 		return filtered
 	}
 	return auths

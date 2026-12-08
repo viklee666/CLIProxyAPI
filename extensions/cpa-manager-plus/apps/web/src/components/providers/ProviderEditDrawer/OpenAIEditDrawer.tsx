@@ -893,7 +893,7 @@ export function OpenAIEditDrawer({
               disabled={saving || disabled || isTestingKeys}
               required
             />
-            <RequestLimitsInput value={form} onChange={(limits) => setForm((prev) => ({ ...prev, ...limits }))} disabled={disabled || saving} />
+            <RequestLimitsInput showErrorRules={false} value={form} onChange={(limits) => setForm((prev) => ({ ...prev, ...limits }))} disabled={disabled || saving} />
             <Input
               label={t('ai_providers.priority_label')}
               hint={t('ai_providers.priority_hint')}

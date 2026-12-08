@@ -978,9 +978,10 @@ func TestRequestScopedErrors_StreamSubsequentChunkError(t *testing.T) {
 		Metadata: map[string]any{
 			"request_scoped_errors": []internalconfig.RequestScopedErrorRule{
 				{
-					Status: 400,
-					Match:  []string{"mid_stream_context_length"},
-					Action: "stop-and-cooldown",
+					Status:     400,
+					Match:      []string{"mid_stream_context_length"},
+					Action:     "stop-and-cooldown",
+					RetryCount: 2,
 				},
 			},
 		},
@@ -995,9 +996,11 @@ func TestRequestScopedErrors_StreamSubsequentChunkError(t *testing.T) {
 		t.Fatalf("register auth1: %v", err)
 	}
 
+	streamCalls := 0
 	streamExecutor := &customStreamMockExecutor{
 		identifier: "claude",
 		streamFn: func(ctx context.Context, auth *Auth, req cliproxyexecutor.Request, opts cliproxyexecutor.Options) (*cliproxyexecutor.StreamResult, error) {
+			streamCalls++
 			ch := make(chan cliproxyexecutor.StreamChunk, 2)
 			ch <- cliproxyexecutor.StreamChunk{Payload: []byte(`data: {"type":"message_start"}\n\n`)}
 			ch <- cliproxyexecutor.StreamChunk{Err: customStatusError{code: 400, msg: "mid_stream_context_length"}}
@@ -1021,6 +1024,9 @@ func TestRequestScopedErrors_StreamSubsequentChunkError(t *testing.T) {
 		}
 	}
 
+	if streamCalls != 1 {
+		t.Fatalf("committed stream replayed %d times", streamCalls)
+	}
 	// Verify auth1 was put into cooldown via action: stop-and-cooldown applied in wrapStreamResult
 	a1, _ := m.GetByID("auth-stream-subsequent-1")
 	if !a1.Unavailable || a1.NextRetryAfter.IsZero() {

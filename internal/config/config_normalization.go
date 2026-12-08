@@ -133,10 +133,12 @@ func (cfg *Config) SanitizeOAuthRequestScopedErrors() {
 				continue
 			}
 			clean = append(clean, RequestScopedErrorRule{
-				Status:      r.Status,
-				Match:       match,
-				MatchRegexr: matchRegexr,
-				Action:      action,
+				Status:               r.Status,
+				Match:                match,
+				MatchRegexr:          matchRegexr,
+				Action:               action,
+				RetryCount:           max(0, r.RetryCount),
+				RetryIntervalSeconds: max(0, r.RetryIntervalSeconds),
 			})
 		}
 		if len(clean) > 0 {

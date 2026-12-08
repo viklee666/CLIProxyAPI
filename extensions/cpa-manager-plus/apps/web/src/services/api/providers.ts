@@ -30,7 +30,10 @@ const NIM_COMPAT_FIELDS = ['nim-compat', 'nimCompat', 'nim_compat'] as const;
 
 const REQUEST_LIMIT_FIELDS = ['error-policy', 'errorPolicy', 'error_policy', 'force-fast', 'forceFast', 'force_fast', 'force-ultrafast', 'forceUltrafast', 'force_ultrafast', 'concurrency-limit', 'concurrencyLimit', 'concurrency_limit', 'rpm-limit', 'rpmLimit', 'rpm_limit'] as const;
 
+const REQUEST_SCOPED_ERROR_FIELDS = ['request-scoped-errors', 'requestScopedErrors', 'request_scoped_errors'] as const;
+
 const COMMON_PROVIDER_KEY_FIELDS = [
+  ...REQUEST_SCOPED_ERROR_FIELDS,
   ...CREDENTIAL_STATUS_FIELDS,
   ...REQUEST_LIMIT_FIELDS,
   'name',
@@ -315,6 +318,7 @@ const mergeProviderKeyPayload = (
     'experimentalCchSigning',
     'experimental_cch_signing',
   ]);
+  preserveOmittedRawField(raw, payload, next, REQUEST_SCOPED_ERROR_FIELDS);
   const models = mergeModelPayloads(raw, payload.models);
   if (models) next.models = models;
   if (isRecord(payload.cloak)) {
@@ -502,6 +506,16 @@ const serializeApiKeyEntry = (entry: ApiKeyEntry) => {
 };
 
 const serializeRequestLimits = (value: RequestLimits): Record<string, unknown> => ({
+  ...(value.requestScopedErrors === undefined ? {} : {
+    'request-scoped-errors': value.requestScopedErrors.map((rule) => ({
+      ...(rule.status === undefined ? {} : { status: rule.status }),
+      ...(rule.match === undefined ? {} : { match: rule.match }),
+      ...(rule.matchRegexr === undefined ? {} : { 'match-regexr': rule.matchRegexr }),
+      ...(rule.action === undefined ? {} : { action: rule.action }),
+      ...(rule.retryCount === undefined ? {} : { 'retry-count': rule.retryCount }),
+      ...(rule.retryIntervalSeconds === undefined ? {} : { 'retry-interval-seconds': rule.retryIntervalSeconds }),
+    })),
+  }),
   ...(value.errorPolicy === undefined ? {} : { 'error-policy': value.errorPolicy }),
   ...(value.forceFast === undefined ? {} : { 'force-fast': value.forceFast }),
   ...(value.forceUltrafast === undefined ? {} : { 'force-ultrafast': value.forceUltrafast }),
@@ -671,14 +685,6 @@ const serializeOpenAIProvider = (provider: OpenAIProviderConfig) => {
   if (provider.disabled !== undefined) payload.disabled = provider.disabled;
   if (provider.disableCooling !== undefined) payload['disable-cooling'] = provider.disableCooling;
   if (provider.nimCompat !== undefined) payload['nim-compat'] = provider.nimCompat;
-  if (provider.requestScopedErrors !== undefined) {
-    payload['request-scoped-errors'] = provider.requestScopedErrors.map((rule) => ({
-      ...(rule.status === undefined ? {} : { status: rule.status }),
-      ...(rule.match === undefined ? {} : { match: rule.match }),
-      ...(rule.matchRegexr === undefined ? {} : { 'match-regexr': rule.matchRegexr }),
-      ...(rule.action === undefined ? {} : { action: rule.action }),
-    }));
-  }
   const headers = serializeHeaders(provider.headers);
   if (headers) payload.headers = headers;
   const models = serializeModelAliases(provider.models);

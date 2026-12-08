@@ -144,6 +144,7 @@ export function AuthFilesPrefixProxyEditorModal(props: AuthFilesPrefixProxyEdito
                     onChange={(e) => onChange('proxyUrl', e.target.value)}
                   />
                   <RequestLimitsInput
+                    showErrorRules={false}
                     value={{ errorPolicy: editor.errorPolicy, concurrencyLimit: Number(editor.concurrencyLimit || 0), rpmLimit: Number(editor.rpmLimit || 0) }}
                     onChange={(limits) => { if (limits.concurrencyLimit !== undefined) onChange('concurrencyLimit', String(limits.concurrencyLimit)); if (limits.rpmLimit !== undefined) onChange('rpmLimit', String(limits.rpmLimit)); if ('errorPolicy' in limits) onChange('errorPolicy', limits.errorPolicy ?? null); }}
                     disabled={disableControls || editor.saving}

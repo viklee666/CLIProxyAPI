@@ -8,6 +8,7 @@ import { CodexCloakingSelect } from '@/components/providers/CodexCloakingSelect'
 import { Input } from '@/components/ui/Input';
 import { ModelInputList } from '@/components/ui/ModelInputList';
 import { CodexEditDrawer } from './CodexEditDrawer';
+import { RequestScopedErrorsEditor } from '@/features/aiProviders/RequestScopedErrorsEditor';
 
 const mocks = vi.hoisted(() => ({
   t: (key: string) => key,
@@ -51,6 +52,29 @@ vi.mock('@/stores', () => ({
 describe('CodexEditDrawer', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+  });
+
+  it('loads, edits, validates and clears custom retry rules', async () => {
+    const rule = { status: 503, match: ['busy'], action: 'continue', retryCount: 2, retryIntervalSeconds: 3 };
+    const original = { apiKey: 'key', baseUrl: 'https://example.com', requestScopedErrors: [rule] };
+    mocks.getCodexConfigs.mockResolvedValue([original]);
+    mocks.updateCodexConfig.mockResolvedValue({});
+    let renderer!: ReactTestRenderer;
+    await act(async () => { renderer = create(<CodexEditDrawer open editIndex={0} disabled={false} onClose={vi.fn()} onSaved={vi.fn()} />); });
+    const editor = () => renderer.root.findByType(RequestScopedErrorsEditor);
+    const save = () => renderer.root.findAllByType(Button).find((button) => button.props.children === 'common.save')!;
+    expect(JSON.parse(editor().props.value)).toEqual([rule]);
+    act(() => editor().props.onChange(JSON.stringify([{ ...rule, retryCount: -1 }])));
+    expect(save().props.disabled).toBe(true);
+    const updated = { ...rule, retryCount: 4 };
+    act(() => editor().props.onChange(JSON.stringify([updated])));
+    expect(save().props.disabled).toBe(false);
+    await act(async () => { await save().props.onClick(); });
+    expect(mocks.updateCodexConfig).toHaveBeenLastCalledWith(original, expect.objectContaining({ requestScopedErrors: [updated] }));
+    act(() => editor().props.onChange('[]'));
+    await act(async () => { await save().props.onClick(); });
+    expect(mocks.updateCodexConfig).toHaveBeenLastCalledWith(original, expect.objectContaining({ requestScopedErrors: [] }));
+    act(() => renderer.unmount());
   });
 
   it('loads and saves forced service tiers and error policy', async () => {

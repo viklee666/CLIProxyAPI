@@ -35,10 +35,11 @@ describe('RequestScopedErrorsEditor', () => {
     expect(JSON.parse(value)).toEqual([{ status: 429, action: 'continue-and-cooldown' }]);
 
     // Intermediate status digits must leave the form editable while validation is shown.
-    act(() => renderer.root.findByType(Input).props.onChange({ target: { value: '4' } }));
+    const statusInput = () => renderer.root.findAllByType(Input).find((node) => node.props.label === 'ai_providers.error_rule_status')!;
+    act(() => statusInput().props.onChange({ target: { value: '4' } }));
     expect(renderer.root.findAllByType('fieldset')).toHaveLength(1);
     expect(renderer.root.findAllByProps({ role: 'alert' })).toHaveLength(1);
-    act(() => renderer.root.findByType(Input).props.onChange({ target: { value: '400' } }));
+    act(() => statusInput().props.onChange({ target: { value: '400' } }));
     act(() =>
       renderer.root
         .findAllByType('textarea')[0]
@@ -51,10 +52,15 @@ describe('RequestScopedErrorsEditor', () => {
         .props.onChange({ target: { value: 'limit.*reached' } })
     );
     act(() => renderer.root.findByType(Select).props.onChange('stop-and-cooldown'));
+    const retryInput = (label: string) => renderer.root.findAllByType(Input).find((node) => node.props.label === label)!;
+    act(() => retryInput('ai_providers.error_rule_retry_count').props.onChange({ target: { value: '2' } }));
+    act(() => retryInput('ai_providers.error_rule_retry_interval').props.onChange({ target: { value: '3' } }));
     expect(JSON.parse(value)).toEqual([
       {
         status: 400,
         action: 'stop-and-cooldown',
+        retryCount: 2,
+        retryIntervalSeconds: 3,
         match: ['quota exceeded', 'capacity'],
         matchRegexr: ['limit.*reached'],
       },

@@ -1,9 +1,5 @@
-export interface RequestScopedErrorRule {
-  status?: number;
-  match?: string[];
-  matchRegexr?: string[];
-  action?: string;
-}
+import type { RequestScopedErrorRule } from '@/types';
+export type { RequestScopedErrorRule } from '@/types';
 
 export type ParsedRequestScopedErrors =
   | { rules: RequestScopedErrorRule[]; error: '' }
@@ -68,7 +64,16 @@ export const parseRequestScopedErrors = (
     ) {
       return { rules: null, error: 'invalid_action' };
     }
+    const retryCount = record['retry-count'] ?? record.retryCount;
+    const retryIntervalSeconds = record['retry-interval-seconds'] ?? record.retryIntervalSeconds;
+    if (validateValues && [retryCount, retryIntervalSeconds].some((value) =>
+      value !== undefined && (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0)
+    )) {
+      return { rules: null, error: 'invalid_retry' };
+    }
     rules.push({
+      ...(retryCount === undefined ? {} : { retryCount: retryCount as number }),
+      ...(retryIntervalSeconds === undefined ? {} : { retryIntervalSeconds: retryIntervalSeconds as number }),
       ...(status === undefined ? {} : { status: status as number }),
       ...(match === undefined ? {} : { match: match as string[] }),
       ...(matchRegexr === undefined ? {} : { matchRegexr: matchRegexr as string[] }),

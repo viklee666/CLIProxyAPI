@@ -1261,9 +1261,11 @@ func TestConfigSynthesizer_RequestScopedErrors(t *testing.T) {
 	synth := NewConfigSynthesizer()
 	rules := []config.RequestScopedErrorRule{
 		{
-			Status: 400,
-			Match:  []string{"maximum_context_length"},
-			Action: "stop",
+			Status:               400,
+			Match:                []string{"maximum_context_length"},
+			Action:               "stop",
+			RetryCount:           2,
+			RetryIntervalSeconds: 3,
 		},
 	}
 
@@ -1281,6 +1283,8 @@ func TestConfigSynthesizer_RequestScopedErrors(t *testing.T) {
 			CodexKey: []config.CodexKey{
 				{APIKey: "codex-key", BaseURL: "https://codex.api", RequestScopedErrors: rules},
 			},
+			VertexCompatAPIKey: []config.VertexCompatKey{{APIKey: "vertex-key", RequestScopedErrors: rules}},
+			MetaKey:            []config.MetaKey{{APIKey: "meta-key", RequestScopedErrors: rules}},
 			XAIKey: []config.CodexKey{
 				{APIKey: "xai-key", BaseURL: "https://xai.api", RequestScopedErrors: rules},
 			},
@@ -1313,7 +1317,7 @@ func TestConfigSynthesizer_RequestScopedErrors(t *testing.T) {
 			t.Fatalf("auth %s missing request_scoped_errors in metadata", auth.ID)
 		}
 		extracted, ok := val.([]config.RequestScopedErrorRule)
-		if !ok || len(extracted) != 1 || extracted[0].Action != "stop" {
+		if !ok || len(extracted) != 1 || extracted[0].Action != "stop" || extracted[0].RetryCount != 2 || extracted[0].RetryIntervalSeconds != 3 {
 			t.Fatalf("auth %s unexpected request_scoped_errors: %#v", auth.ID, val)
 		}
 	}

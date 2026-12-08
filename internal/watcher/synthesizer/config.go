@@ -464,6 +464,7 @@ func (s *ConfigSynthesizer) synthesizeVertexCompat(ctx *SynthesisContext) []*cor
 		addErrorPolicyToMetadata(compat.ErrorPolicy, metadata)
 		addRequestRetryToMetadata(compat.RequestRetry, metadata)
 		addRequestLimitsToMetadata(compat.RequestLimits, metadata)
+		addRequestScopedErrorsToMetadata(compat.RequestScopedErrors, metadata)
 		a := &coreauth.Auth{
 			ID:         id,
 			Provider:   providerName,

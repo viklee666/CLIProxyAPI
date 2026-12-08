@@ -250,15 +250,21 @@ func (m *Manager) executeHomeOnce(ctx context.Context, providers []string, req c
 			if countTokens {
 				executorCtx = withAccessTokenFingerprintObserver(execCtx, setEffectiveAuth)
 			}
-			execute := func() (cliproxyexecutor.Response, error) {
+			execute := func(attemptCtx context.Context) (cliproxyexecutor.Response, error) {
 				if countTokens {
-					return selection.Executor.CountTokens(executorCtx, preparedAuth, execReq, execOpts)
+					return selection.Executor.CountTokens(attemptCtx, preparedAuth, execReq, execOpts)
 				}
-				return selection.Executor.Execute(execCtx, preparedAuth, execReq, execOpts)
+				return selection.Executor.Execute(attemptCtx, preparedAuth, execReq, execOpts)
 			}
 			startHomeExec := time.Now()
-			response, errExecute = execute()
+			response, errExecute = execute(executorCtx)
 			errExecute = markUpstreamExecutionAttemptFromContext(execCtx, errExecute)
+			var ruleRetryBudget requestScopedRetryBudget
+			errExecute = m.retryRequestScopedError(executorCtx, preparedAuth, errExecute, &ruleRetryBudget, func(retryCtx context.Context) error {
+				var retryErr error
+				response, retryErr = execute(retryCtx)
+				return retryErr
+			})
 			durationHomeExec := time.Since(startHomeExec)
 			if errCancel := requestCancellation(ctx, errExecute); errCancel != nil {
 				releaseAttempt()

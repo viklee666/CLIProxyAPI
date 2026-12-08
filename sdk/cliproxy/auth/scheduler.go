@@ -313,16 +313,20 @@ func (s *authScheduler) highestReadyPriorityForRequestLocked(ctx context.Context
 	scope := priorityHealthScope(opts.Metadata)
 	model = canonicalModelKey(model)
 	exhausted := credentialFailoverExhausted(ctx)
+	ruleExhausted := requestScopedFailoverExhausted(ctx)
 	for _, entry := range shard.entries {
 		if entry == nil || entry.meta == nil || !basePredicate(entry) || isAuthDisabled(entry.auth) ||
 			s.priorityHealth.unhealthyInScope(entry.auth, model, scope, now) {
 			continue
 		}
-		if isStoredCredential(entry.auth) {
-			_, exhaustedHere := exhausted[entry.auth.ID]
-			if exhaustedHere || entry.state != scheduledStateReady && credentialBlockUnlocksTier(entry.auth, shard.modelKey, now) {
-				continue
-			}
+		if _, exhaustedHere := ruleExhausted[entry.auth.ID]; exhaustedHere {
+			continue
+		}
+		if _, exhaustedHere := exhausted[entry.auth.ID]; exhaustedHere {
+			continue
+		}
+		if isStoredCredential(entry.auth) && entry.state != scheduledStateReady && credentialBlockUnlocksTier(entry.auth, shard.modelKey, now) {
+			continue
 		}
 		if s.priorityHealth.concurrencyAtLimit(entry.auth) {
 			limited = limited || entry.state == scheduledStateReady && selectionPredicate(entry)
