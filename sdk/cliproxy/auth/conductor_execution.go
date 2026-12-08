@@ -1492,6 +1492,15 @@ func (m *Manager) executeMixedOnce(ctx context.Context, providers []string, req 
 					warnLogUpstreamFailure(execCtx, entry, provider, upstreamModel, auth, durationExec, errExec)
 				}
 			}
+			var ruleRetryBudget requestScopedRetryBudget
+			errExec = m.retryRequestScopedError(execCtx, auth, errExec, &ruleRetryBudget, func(retryCtx context.Context) error {
+				var retryErr error
+				resp, retryErr = executor.Execute(retryCtx, auth, execReq, execOpts)
+				return retryErr
+			})
+			if hasUpstreamExecutionAttempt(errExec) {
+				upstreamErr = errExec
+			}
 			if errCancel := requestCancellation(execCtx, errExec); errCancel != nil {
 				return cliproxyexecutor.Response{}, errCancel
 			}
@@ -1564,7 +1573,7 @@ func (m *Manager) executeMixedOnce(ctx context.Context, providers []string, req 
 					return cliproxyexecutor.Response{}, wrapRequestStopError(authErr)
 				}
 				if !homeMode {
-					ctx = withCredentialFailover(ctx, auth, opts, authErr)
+					ctx = withRequestScopedFailover(ctx, auth, opts)
 				}
 				lastErr = keepPreferredCandidateError(lastErr, authErr)
 				if homeMode {
@@ -1830,6 +1839,15 @@ func (m *Manager) executeCountMixedOnce(ctx context.Context, providers []string,
 					warnLogUpstreamFailure(execCtx, entry, provider, upstreamModel, auth, durationExec, errExec)
 				}
 			}
+			var ruleRetryBudget requestScopedRetryBudget
+			errExec = m.retryRequestScopedError(execCtx, auth, errExec, &ruleRetryBudget, func(retryCtx context.Context) error {
+				var retryErr error
+				resp, retryErr = executor.CountTokens(retryCtx, auth, execReq, execOpts)
+				return retryErr
+			})
+			if hasUpstreamExecutionAttempt(errExec) {
+				upstreamErr = errExec
+			}
 			if errCancel := requestCancellation(execCtx, errExec); errCancel != nil {
 				return cliproxyexecutor.Response{}, errCancel
 			}
@@ -1907,7 +1925,7 @@ func (m *Manager) executeCountMixedOnce(ctx context.Context, providers []string,
 					return cliproxyexecutor.Response{}, wrapRequestStopError(authErr)
 				}
 				if !homeMode {
-					ctx = withCredentialFailover(ctx, auth, opts, authErr)
+					ctx = withRequestScopedFailover(ctx, auth, opts)
 				}
 				lastErr = keepPreferredCandidateError(lastErr, authErr)
 				if homeMode {
@@ -2380,6 +2398,26 @@ func (m *Manager) executeStreamMixedOnce(ctx context.Context, providers []string
 				return nil, errCtx
 			}
 			if cliproxyexecutor.RequestRetriesDisabled(execCtx) {
+				return nil, errStream
+			}
+			action, okAction := matchRequestScopedErrorAction(auth, errStream, m.runtimeConfigSnapshot())
+			if okAction {
+				if isRequestScopedStop(action, okAction) {
+					return nil, wrapRequestStopError(errStream)
+				}
+				if !homeMode {
+					ctx = withRequestScopedFailover(ctx, auth, opts)
+				}
+				lastErr = errStream
+				if homeMode {
+					roundTiming.Observe(lastErr)
+				}
+				if homeMode {
+					homeAuthCount++
+				}
+				continue
+			}
+			if isRequestInvalidError(errStream) {
 				return nil, errStream
 			}
 			if !homeMode {

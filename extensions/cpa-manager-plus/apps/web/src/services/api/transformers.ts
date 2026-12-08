@@ -187,6 +187,8 @@ const normalizeApiKeyEntry = (entry: unknown): ApiKeyEntry | null => {
 };
 
 const normalizeRequestLimits = (record: Record<string, unknown> | null) => ({
+  ...(record?.['request-scoped-errors'] === undefined && record?.requestScopedErrors === undefined && record?.request_scoped_errors === undefined
+    ? {} : { requestScopedErrors: normalizeRequestScopedErrors(record?.['request-scoped-errors'] ?? record?.requestScopedErrors ?? record?.request_scoped_errors) }),
   credentialStatus: normalizeCredentialStatus(record),
   errorPolicy: (record?.['error-policy'] ?? record?.errorPolicy ?? record?.error_policy ?? undefined) as CredentialErrorPolicy | undefined,
   forceFast: normalizeBoolean(record?.['force-fast'] ?? record?.forceFast ?? record?.force_fast),
@@ -356,6 +358,10 @@ const normalizeRequestScopedErrors = (value: unknown): RequestScopedErrorRule[] 
     ) {
       rule.matchRegexr = matchRegexr;
     }
+    const retryCount = normalizeNumber(item['retry-count'] ?? item.retryCount);
+    if (retryCount !== undefined) rule.retryCount = retryCount;
+    const retryIntervalSeconds = normalizeNumber(item['retry-interval-seconds'] ?? item.retryIntervalSeconds);
+    if (retryIntervalSeconds !== undefined) rule.retryIntervalSeconds = retryIntervalSeconds;
     const action = normalizeString(item.action);
     if (action) rule.action = action;
     return [rule];

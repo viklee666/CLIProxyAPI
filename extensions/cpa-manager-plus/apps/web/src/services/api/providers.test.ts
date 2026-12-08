@@ -19,12 +19,38 @@ vi.mock('./client', () => ({
 }));
 
 import { providersApi } from './providers';
+import type { ProviderKeyConfig } from '@/types';
 
 beforeEach(() => {
   mocks.get.mockReset();
   mocks.post.mockReset();
   mocks.put.mockReset();
   mocks.patch.mockReset();
+});
+
+describe('provider custom error retries', () => {
+  const cases = [
+    { section: 'codex-api-key', load: providersApi.getCodexConfigs, save: providersApi.updateCodexConfig },
+    { section: 'claude-api-key', load: providersApi.getClaudeConfigs, save: providersApi.updateClaudeConfig },
+    { section: 'gemini-api-key', load: providersApi.getGeminiKeys, save: providersApi.updateGeminiKey },
+    { section: 'interactions-api-key', load: providersApi.getInteractionsKeys, save: providersApi.updateInteractionsKey },
+    { section: 'vertex-api-key', load: providersApi.getVertexConfigs, save: providersApi.updateVertexConfig },
+    ...(['xai', 'meta'] as const).map((kind) => ({
+      section: `${kind}-api-key`,
+      load: () => providersApi.getNativeProviderLimits(kind),
+      save: (original: ProviderKeyConfig, value: ProviderKeyConfig) => providersApi.updateNativeProviderLimits(kind, original, value),
+    })),
+  ];
+  it.each(cases)('loads, saves and clears retry rules for $section', async ({ section, load, save }) => {
+    const rawRule = { status: 503, match: ['busy'], 'match-regexr': ['overload.*'], action: 'continue', 'retry-count': 2, 'retry-interval-seconds': 3 };
+    mocks.get.mockResolvedValue({ [section]: [{ 'api-key': 'key', 'request-scoped-errors': [rawRule] }] });
+    const [record] = await load();
+    expect(record.requestScopedErrors).toEqual([{ status: 503, match: ['busy'], matchRegexr: ['overload.*'], action: 'continue', retryCount: 2, retryIntervalSeconds: 3 }]);
+    await save(record, record);
+    expect(mocks.patch).toHaveBeenLastCalledWith(`/${section}`, expect.objectContaining({ value: expect.objectContaining({ 'request-scoped-errors': [rawRule] }) }));
+    await save(record, { ...record, requestScopedErrors: [] });
+    expect(mocks.patch).toHaveBeenLastCalledWith(`/${section}`, expect.objectContaining({ value: expect.objectContaining({ 'request-scoped-errors': [] }) }));
+  });
 });
 
 describe('provider credential policies', () => {
@@ -335,6 +361,8 @@ describe('providersApi v1.16 provider fields', () => {
             match: ['quota exhausted'],
             matchRegexr: ['weekly.*limit'],
             action: 'stop-and-cooldown',
+            retryCount: 2,
+            retryIntervalSeconds: 3,
           },
         ],
       },
@@ -351,6 +379,8 @@ describe('providersApi v1.16 provider fields', () => {
             match: ['quota exhausted'],
             'match-regexr': ['weekly.*limit'],
             action: 'stop-and-cooldown',
+            'retry-count': 2,
+            'retry-interval-seconds': 3,
           },
         ],
       },

@@ -74,6 +74,23 @@ export function RequestScopedErrorsEditor({
               />
             </label>
           </div>
+          <Input
+            label={t('ai_providers.error_rule_retry_count')}
+            hint={t('ai_providers.error_rule_retry_hint')}
+            type="number"
+            min={0}
+            step={1}
+            value={rule.retryCount ?? 0}
+            onChange={(event) => update(index, { retryCount: Number(event.target.value) })}
+          />
+          <Input
+            label={t('ai_providers.error_rule_retry_interval')}
+            type="number"
+            min={0}
+            step={1}
+            value={rule.retryIntervalSeconds ?? 0}
+            onChange={(event) => update(index, { retryIntervalSeconds: Number(event.target.value) })}
+          />
           <div className="form-group">
             <label>{t('ai_providers.error_rule_action')}</label>
             <Select

@@ -363,6 +363,10 @@ func extractRequestScopedErrorRules(auth *Auth, cfg *internalconfig.Config) []in
 	}
 
 	switch provider {
+	case "vertex":
+		if index >= 0 && index < len(cfg.VertexCompatAPIKey) {
+			return cfg.VertexCompatAPIKey[index].RequestScopedErrors
+		}
 	case "claude":
 		if index >= 0 && index < len(cfg.ClaudeKey) {
 			return cfg.ClaudeKey[index].RequestScopedErrors
@@ -420,13 +424,65 @@ func MatchRequestScopedErrorAction(auth *Auth, err error, cfg *internalconfig.Co
 }
 
 func matchRequestScopedErrorAction(auth *Auth, err error, cfg *internalconfig.Config) (string, bool) {
-	if err == nil || cliproxyexecutor.IsUpstreamWebsocketTurnError(err) {
-		return "", false
+	rule, ok := matchRequestScopedErrorRule(auth, err, cfg)
+	return rule.Action, ok
+}
+
+func matchRequestScopedErrorRule(auth *Auth, err error, cfg *internalconfig.Config) (internalconfig.RequestScopedErrorRule, bool) {
+	if err == nil {
+		return internalconfig.RequestScopedErrorRule{}, false
 	}
-	if _, rejected := errors.AsType[antigravityTargetRejectedError](err); rejected {
-		return "", false
+	rules := extractRequestScopedErrorRules(auth, cfg)
+	if len(rules) == 0 {
+		return internalconfig.RequestScopedErrorRule{}, false
 	}
-	return MatchRequestScopedErrorRules(extractRequestScopedErrorRules(auth, cfg), err)
+
+	statusCode := statusCodeFromError(err)
+	body := extractErrorBody(err)
+
+	for _, rule := range rules {
+		if rule.Status <= 0 || rule.Status != statusCode {
+			continue
+		}
+		if len(rule.Match) == 0 && len(rule.MatchRegexr) == 0 {
+			continue
+		}
+
+		matched := false
+		for _, substr := range rule.Match {
+			if substr != "" && strings.Contains(body, substr) {
+				matched = true
+				break
+			}
+		}
+		if !matched {
+			for _, pattern := range rule.MatchRegexr {
+				if pattern != "" {
+					if re, errCompile := regexp.Compile(pattern); errCompile == nil && re.MatchString(body) {
+						matched = true
+						break
+					}
+				}
+			}
+		}
+		if !matched {
+			continue
+		}
+
+		action := strings.ToLower(strings.TrimSpace(rule.Action))
+		switch action {
+		case RequestScopedActionStop,
+			RequestScopedActionStopAndCooldown,
+			RequestScopedActionContinue,
+			RequestScopedActionContinueAndCooldown:
+			rule.Action = action
+			return rule, true
+		default:
+			continue
+		}
+	}
+
+	return internalconfig.RequestScopedErrorRule{}, false
 }
 
 func applyRequestScopedActionToResult(action string, okAction bool, result *Result) {

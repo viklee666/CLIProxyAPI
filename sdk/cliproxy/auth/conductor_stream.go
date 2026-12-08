@@ -826,6 +826,19 @@ func (m *Manager) executeStreamWithModelPool(ctx context.Context, executor Provi
 				warnLogUpstreamFailure(execCtx, entry, provider, execModel, auth, durationStream, errStream)
 			}
 		}
+		var ruleRetryBudget requestScopedRetryBudget
+		errStream = m.retryRequestScopedError(ctx, auth, errStream, &ruleRetryBudget, func(retryCtx context.Context) error {
+			if streamResult != nil {
+				discardStreamChunks(streamResult.Chunks)
+			}
+			var retryErr error
+			streamResult, retryErr = executor.ExecuteStream(retryCtx, auth, execReq, execOpts)
+			streamResult, retryErr = validateStreamResult(streamResult, retryErr)
+			return retryErr
+		})
+		if hasUpstreamExecutionAttempt(errStream) {
+			upstreamErr = errStream
+		}
 		if errCancel := requestCancellation(ctx, errStream); errCancel != nil {
 			if streamResult != nil {
 				discardStreamChunks(streamResult.Chunks)
@@ -988,6 +1001,16 @@ func (m *Manager) executeStreamWithModelPool(ctx context.Context, executor Provi
 			} else {
 				warnLogUpstreamFailure(execCtx, entry, provider, execModel, auth, time.Since(startStream), bootstrapErr)
 			}
+		}
+		bootstrapErr = m.retryRequestScopedError(ctx, auth, bootstrapErr, &ruleRetryBudget, func(retryCtx context.Context) error {
+			discardStreamChunks(streamResult.Chunks)
+			var retryErr error
+			streamResult, buffered, closed, retryErr = retryStreamBootstrap(retryCtx, executor, auth, execReq, execOpts)
+			streamResult = emptyStreamResult(streamResult)
+			return retryErr
+		})
+		if hasUpstreamExecutionAttempt(bootstrapErr) {
+			upstreamErr = newStreamBootstrapError(bootstrapErr, streamResult.Headers)
 		}
 		if errCancel := requestCancellation(ctx, bootstrapErr); errCancel != nil {
 			discardStreamChunks(streamResult.Chunks)

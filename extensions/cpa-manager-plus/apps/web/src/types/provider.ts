@@ -46,6 +46,7 @@ export interface CredentialErrorPolicy {
 }
 
 export interface RequestLimits {
+  requestScopedErrors?: RequestScopedErrorRule[];
   credentialStatus?: CredentialStatus;
   errorPolicy?: CredentialErrorPolicy | null;
   forceFast?: boolean;
@@ -92,6 +93,8 @@ export interface RequestScopedErrorRule {
   match?: string[];
   matchRegexr?: string[];
   action?: string;
+  retryCount?: number;
+  retryIntervalSeconds?: number;
 }
 
 export interface OpenAIProviderConfig extends RequestLimits {
@@ -107,6 +110,5 @@ export interface OpenAIProviderConfig extends RequestLimits {
   authIndex?: string;
   disableCooling?: boolean;
   nimCompat?: boolean;
-  requestScopedErrors?: RequestScopedErrorRule[];
   [key: string]: unknown;
 }
