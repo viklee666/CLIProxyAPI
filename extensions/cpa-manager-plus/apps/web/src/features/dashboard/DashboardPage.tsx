@@ -346,14 +346,31 @@ export function DashboardPage() {
       (providerStats.openai ?? 0)
     : 0;
 
+  const [onboardingDismissed, setOnboardingDismissed] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('cpamp.dashboard.onboardingDismissed') === '1';
+    } catch {
+      return false;
+    }
+  });
+
+  const dismissOnboarding = useCallback(() => {
+    setOnboardingDismissed(true);
+    try {
+      localStorage.setItem('cpamp.dashboard.onboardingDismissed', '1');
+    } catch {
+      /* ignore */
+    }
+  }, []);
+
   const quickStats: QuickStat[] = [
     {
       label: t('dashboard.management_keys'),
       value: stats.apiKeys ?? '-',
       icon: <IconKey size={24} />,
-      path: '/config',
+      path: '/client-keys',
       loading: loading && stats.apiKeys === null,
-      sublabel: t('nav.config_management'),
+      sublabel: t('nav.client_keys'),
     },
     {
       label: t('nav.ai_providers'),
@@ -418,9 +435,14 @@ export function DashboardPage() {
     day: '2-digit',
     hour: '2-digit',
     minute: '2-digit',
-    second: '2-digit',
     hour12: false,
   });
+
+  const hasAnyUpstream = (providerStatsReady && totalProviderKeys > 0) || (stats.authFiles ?? 0) > 0;
+  const hasAnyClientKeys = (stats.apiKeys ?? 0) > 0;
+  const hasAnyTraffic = (usageSummary.summary?.today.total_calls ?? 0) > 0;
+  const showOnboarding =
+    !onboardingDismissed && !loading && (!hasAnyUpstream || !hasAnyClientKeys);
 
   return (
     <>
@@ -439,7 +461,15 @@ export function DashboardPage() {
             />
             <div className={styles.statusInfo}>
               <span className={styles.statusLabel}>{t('common.connection_status')}</span>
-              <span className={styles.statusValue}>
+              <span
+                className={`${styles.statusValue} ${
+                  connectionStatus === 'connected'
+                    ? styles.connected
+                    : connectionStatus === 'connecting'
+                      ? styles.connecting
+                      : styles.disconnected
+                }`}
+              >
                 {t(
                   connectionStatus === 'connected'
                     ? 'common.connected'
@@ -476,6 +506,69 @@ export function DashboardPage() {
           </div>
         </div>
       </header>
+
+      {/* Beginner Quick Start Guide */}
+      {showOnboarding && (
+        <section className={styles.onboardingCard}>
+          <div className={styles.onboardingHeader}>
+            <div>
+              <h3>{t('dashboard.onboarding_title')}</h3>
+              <p>{t('dashboard.onboarding_subtitle')}</p>
+            </div>
+            <button
+              type="button"
+              className={styles.onboardingDismiss}
+              onClick={dismissOnboarding}
+            >
+              {t('dashboard.onboarding_dismiss')}
+            </button>
+          </div>
+          <div className={styles.onboardingSteps}>
+            <div className={`${styles.onboardingStep} ${hasAnyUpstream ? styles.onboardingStepDone : ''}`}>
+              <div className={styles.onboardingStepTop}>
+                <strong>{t('dashboard.onboarding_step_provider_title')}</strong>
+                {hasAnyUpstream && (
+                  <span className={styles.onboardingDoneBadge}>
+                    {t('dashboard.onboarding_done_badge')}
+                  </span>
+                )}
+              </div>
+              <p>{t('dashboard.onboarding_step_provider_desc')}</p>
+              <Link to="/ai-providers" className={styles.onboardingAction}>
+                {t('dashboard.onboarding_step_provider_action')} →
+              </Link>
+            </div>
+            <div className={`${styles.onboardingStep} ${hasAnyClientKeys ? styles.onboardingStepDone : ''}`}>
+              <div className={styles.onboardingStepTop}>
+                <strong>{t('dashboard.onboarding_step_key_title')}</strong>
+                {hasAnyClientKeys && (
+                  <span className={styles.onboardingDoneBadge}>
+                    {t('dashboard.onboarding_done_badge')}
+                  </span>
+                )}
+              </div>
+              <p>{t('dashboard.onboarding_step_key_desc')}</p>
+              <Link to="/client-keys" className={styles.onboardingAction}>
+                {t('dashboard.onboarding_step_key_action')} →
+              </Link>
+            </div>
+            <div className={`${styles.onboardingStep} ${hasAnyTraffic ? styles.onboardingStepDone : ''}`}>
+              <div className={styles.onboardingStepTop}>
+                <strong>{t('dashboard.onboarding_step_monitor_title')}</strong>
+                {hasAnyTraffic && (
+                  <span className={styles.onboardingDoneBadge}>
+                    {t('dashboard.onboarding_done_badge')}
+                  </span>
+                )}
+              </div>
+              <p>{t('dashboard.onboarding_step_monitor_desc')}</p>
+              <Link to="/monitoring" className={styles.onboardingAction}>
+                {t('dashboard.onboarding_step_monitor_action')} →
+              </Link>
+            </div>
+          </div>
+        </section>
+      )}
 
       {/* 2. Top Overview Row (Version & Health) */}
       <section className={styles.overviewRow}>

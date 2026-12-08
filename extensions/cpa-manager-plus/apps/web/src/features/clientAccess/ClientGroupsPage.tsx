@@ -220,7 +220,11 @@ export function ClientGroupsPage() {
           <p>{t('client_access.groups_description')}</p>
         </div>
         <div className={styles.actions}>
-          <Button variant="secondary" onClick={() => setBindingModalOpen(true)}>
+          <Button
+            variant="secondary"
+            title={t('client_access.groups_batch_assign_hint')}
+            onClick={() => setBindingModalOpen(true)}
+          >
             {t('client_access.assign_credentials')}
           </Button>
           <Button onClick={openCreate}>{t('client_access.add_group')}</Button>
@@ -252,7 +256,7 @@ export function ClientGroupsPage() {
                 <th>
                   {t('client_access.assigned_resources', { defaultValue: 'Assigned resources' })}
                 </th>
-                <th />
+                <th style={{ textAlign: 'right' }}>{t('client_access.actions_column')}</th>
               </tr>
             </thead>
             <tbody>
@@ -265,7 +269,9 @@ export function ClientGroupsPage() {
                   <tr key={group.id}>
                     <td>
                       <div className={styles.name}>{group.name}</div>
-                      <div className={styles.muted}>{group.description || '-'}</div>
+                      {group.description ? (
+                        <div className={styles.muted}>{group.description}</div>
+                      ) : null}
                     </td>
                     <td>
                       <span
@@ -326,7 +332,7 @@ export function ClientGroupsPage() {
                           variant="secondary"
                           onClick={() => setResourceGroup(group)}
                         >
-                          {t('client_access.assign_resources')}
+                          {t('client_access.groups_manage_resources')}
                         </Button>
                         <Button size="xs" variant="secondary" onClick={() => openEdit(group)}>
                           {t('common.edit')}
@@ -350,7 +356,7 @@ export function ClientGroupsPage() {
           disabled={page <= 1}
           onClick={() => setPage((value) => value - 1)}
         >
-          {t('common.previous')}
+          {t('common.page_prev')}
         </Button>
         <span>
           {page} / {pages}
@@ -361,7 +367,7 @@ export function ClientGroupsPage() {
           disabled={page >= pages}
           onClick={() => setPage((value) => value + 1)}
         >
-          {t('common.next')}
+          {t('common.page_next')}
         </Button>
       </div>
       <Modal

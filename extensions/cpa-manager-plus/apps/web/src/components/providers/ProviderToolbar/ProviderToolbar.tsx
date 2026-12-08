@@ -6,9 +6,9 @@ import { SelectionCheckbox } from '@/components/ui/SelectionCheckbox';
 import {
   IconArrowDownWideNarrow,
   IconArrowUpNarrowWide,
-  IconBinary,
   IconChevronDown,
   IconFilterAll,
+  IconFlask,
   IconSearch,
   IconShield,
   IconX,
@@ -574,7 +574,7 @@ export function ProviderToolbar({
           disabled={disabled || pelicanDisabled}
           className={styles.healthCheckButton}
         >
-          <IconBinary size={14} />
+          <IconFlask size={14} />
           {t('ai_providers.pelican_button')}
         </Button>
         {kind === 'all' ? (

@@ -27,7 +27,7 @@ import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Modal } from '@/components/ui/Modal';
 import { Select } from '@/components/ui/Select';
-import { IconBinary, IconFilterAll, IconSearch } from '@/components/ui/icons';
+import { IconFilterAll, IconFlask, IconSearch } from '@/components/ui/icons';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { ToggleSwitch } from '@/components/ui/ToggleSwitch';
 import {
@@ -1613,7 +1613,7 @@ export function AuthFilesPage() {
                   disabled={disableControls || pelicanLoading}
                   loading={pelicanLoading}
                 >
-                  <IconBinary size={14} />
+                  <IconFlask size={14} />
                   {t('ai_providers.pelican_button')}
                 </Button>
                 <Button
@@ -1644,6 +1644,15 @@ export function AuthFilesPage() {
                 >
                   {t('auth_files.upload_button')}
                 </Button>
+                <span
+                  aria-hidden="true"
+                  style={{
+                    width: 1,
+                    height: 20,
+                    background: 'var(--border-color)',
+                    margin: '0 4px',
+                  }}
+                />
                 <Button
                   variant="danger"
                   size="sm"
@@ -1723,38 +1732,42 @@ export function AuthFilesPage() {
                     fullWidth
                   />
                 </div>
-                <div className={styles.filterItem}>
-                  <label>{t('auth_files.codex_status_filter_label')}</label>
-                  <Select
-                    className={styles.sortSelect}
-                    value={codexStatusFilter}
-                    options={codexStatusFilterOptions}
-                    onChange={(value) => {
-                      const next = normalizeAuthFilesCodexStatusFilter(value);
-                      if (!next || next === codexStatusFilter) return;
-                      setCodexStatusFilter(next);
-                      setPage(1);
-                    }}
-                    ariaLabel={t('auth_files.codex_status_filter_label')}
-                    fullWidth
-                  />
-                </div>
-                <div className={styles.filterItem}>
-                  <label>{t('auth_files.codex_plan_filter_label')}</label>
-                  <Select
-                    className={styles.sortSelect}
-                    value={codexPlanFilter}
-                    options={codexPlanFilterOptions}
-                    onChange={(value) => {
-                      const next = normalizeAuthFilesCodexPlanFilter(value);
-                      if (!next || next === codexPlanFilter) return;
-                      setCodexPlanFilter(next);
-                      setPage(1);
-                    }}
-                    ariaLabel={t('auth_files.codex_plan_filter_label')}
-                    fullWidth
-                  />
-                </div>
+                {(normalizedFilter === 'all' || normalizedFilter === 'codex') && (
+                  <>
+                    <div className={styles.filterItem}>
+                      <label>{t('auth_files.codex_status_filter_label')}</label>
+                      <Select
+                        className={styles.sortSelect}
+                        value={codexStatusFilter}
+                        options={codexStatusFilterOptions}
+                        onChange={(value) => {
+                          const next = normalizeAuthFilesCodexStatusFilter(value);
+                          if (!next || next === codexStatusFilter) return;
+                          setCodexStatusFilter(next);
+                          setPage(1);
+                        }}
+                        ariaLabel={t('auth_files.codex_status_filter_label')}
+                        fullWidth
+                      />
+                    </div>
+                    <div className={styles.filterItem}>
+                      <label>{t('auth_files.codex_plan_filter_label')}</label>
+                      <Select
+                        className={styles.sortSelect}
+                        value={codexPlanFilter}
+                        options={codexPlanFilterOptions}
+                        onChange={(value) => {
+                          const next = normalizeAuthFilesCodexPlanFilter(value);
+                          if (!next || next === codexPlanFilter) return;
+                          setCodexPlanFilter(next);
+                          setPage(1);
+                        }}
+                        ariaLabel={t('auth_files.codex_plan_filter_label')}
+                        fullWidth
+                      />
+                    </div>
+                  </>
+                )}
                 <div className={`${styles.filterItem} ${styles.filterToggleItem}`}>
                   <label>{t('auth_files.display_options_label')}</label>
                   <div className={styles.filterToggleGroup}>
@@ -2070,7 +2083,7 @@ export function AuthFilesPage() {
                     onClick={() => void openPelicanTests(selectedTargetFiles)}
                     disabled={disableControls || pelicanLoading || selectedTargetFiles.length === 0}
                   >
-                    <IconBinary size={14} />
+                    <IconFlask size={14} />
                     {t('ai_providers.pelican_button')}
                   </Button>
                   <Button

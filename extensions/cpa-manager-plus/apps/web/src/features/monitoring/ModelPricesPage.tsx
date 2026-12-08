@@ -40,7 +40,7 @@ const resolveErrorMessage = (error: unknown, fallback: string) => {
 
 export function ModelPricesPage() {
   const { t } = useTranslation();
-  const { showNotification } = useNotificationStore();
+  const { showNotification, showConfirmation } = useNotificationStore();
   const managementKey = useAuthStore((state) => state.managementKey);
   const featureAvailability = usePanelFeatureAvailability();
   const { loading, modelPrices, setModelPrices, syncModelPrices, usageServiceAvailable } =
@@ -185,14 +185,21 @@ export function ModelPricesPage() {
     showNotification(t('usage_stats.model_price_saved'), 'success');
   };
 
-  const handleDelete = async (model: string) => {
-    const next = { ...modelPrices };
-    delete next[model];
-    await setModelPrices(next);
-    if (draft.model === model) {
-      setDraft(createEmptyPriceDraft());
-      setManualEditorOpen(false);
-    }
+  const handleDelete = (model: string) => {
+    showConfirmation({
+      title: t('common.delete'),
+      message: `${t('common.delete')} "${model}"?`,
+      variant: 'danger',
+      onConfirm: async () => {
+        const next = { ...modelPrices };
+        delete next[model];
+        await setModelPrices(next);
+        if (draft.model === model) {
+          setDraft(createEmptyPriceDraft());
+          setManualEditorOpen(false);
+        }
+      },
+    });
   };
 
   const setDraftField = (field: keyof PriceDraft, value: string) => {

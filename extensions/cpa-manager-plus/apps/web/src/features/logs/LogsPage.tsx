@@ -899,6 +899,38 @@ export function LogsPage() {
 
                             {line.message && <span className={styles.message}>{line.message}</span>}
                           </div>
+                          <div
+                            style={{
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: 4,
+                              marginLeft: 'auto',
+                              flexShrink: 0,
+                            }}
+                            onClick={(event) => event.stopPropagation()}
+                            onPointerDown={(event) => event.stopPropagation()}
+                          >
+                            <button
+                              type="button"
+                              className="btn btn-ghost btn-xs"
+                              style={{ height: 22, padding: '0 6px', fontSize: 11 }}
+                              onClick={() => void copyLogLine(line.raw)}
+                              title={t('logs.copy_line')}
+                            >
+                              {t('logs.copy_line')}
+                            </button>
+                            {line.requestId && (
+                              <button
+                                type="button"
+                                className="btn btn-ghost btn-xs"
+                                style={{ height: 22, padding: '0 6px', fontSize: 11 }}
+                                onClick={() => void downloadRequestLog(line.requestId!)}
+                                title={t('logs.download_request_log')}
+                              >
+                                {t('logs.download_request_log')}
+                              </button>
+                            )}
+                          </div>
                         </div>
                       );
                     })}
@@ -977,10 +1009,10 @@ export function LogsPage() {
                           onClick={() => void loadErrorLogs(Math.max(1, errorLogsPage - 1))}
                           disabled={disableControls || loadingErrors || errorLogsPage <= 1}
                         >
-                          {t('common.previous')}
+                          {t('common.page_prev')}
                         </Button>
                         <span>
-                          {t('auth_files.pagination_info', {
+                          {t('common.page_summary', {
                             current: errorLogsPage,
                             total: errorLogsTotalPages,
                             count: errorLogsTotal,
@@ -1000,7 +1032,7 @@ export function LogsPage() {
                             errorLogsPage >= errorLogsTotalPages
                           }
                         >
-                          {t('common.next')}
+                          {t('common.page_next')}
                         </Button>
                       </div>
                     )}

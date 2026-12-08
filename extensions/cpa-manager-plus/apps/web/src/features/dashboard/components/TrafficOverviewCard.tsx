@@ -15,6 +15,7 @@ import type {
   DashboardTokenMixSegment,
   DashboardTrafficPoint,
 } from '@/services/api/usageService';
+import { useThemeStore } from '@/stores';
 import { formatCompactNumber } from '@/utils/usage';
 import { buildVisibleTrafficTimeline, isCurrentTrafficBucket } from './trafficOverviewChartModel';
 import styles from './TrafficOverviewCard.module.scss';
@@ -93,155 +94,169 @@ const buildHealthTitle = (
 };
 
 const buildTrafficTrendOption = ({
+  isDark,
   locale,
   nowMs,
   t,
   timeline,
 }: {
+  isDark: boolean;
   locale: string;
   nowMs?: number | null;
   t: (key: string) => string;
   timeline: DashboardTrafficPoint[];
-}): TrafficTrendChartOption => ({
-  animationDuration: 260,
-  backgroundColor: 'transparent',
-  color: ['#3b82f6', '#10b981'],
-  dataZoom:
-    timeline.length > 12
-      ? [
-          {
-            type: 'inside',
-            xAxisIndex: 0,
-            filterMode: 'none',
-            minSpan: Math.min(100, Math.max(12, (6 / timeline.length) * 100)),
-            moveOnMouseMove: true,
-            moveOnMouseWheel: false,
-            zoomOnMouseWheel: true,
-          },
+}): TrafficTrendChartOption => {
+  const axisTextColor = isDark ? '#94a3b8' : '#64748b';
+  const axisLineColor = isDark ? 'rgba(148, 163, 184, 0.22)' : '#e2e8f0';
+  const splitLineColor = isDark ? 'rgba(148, 163, 184, 0.14)' : '#e8edf5';
+  const tooltipBg = isDark ? 'rgba(15, 23, 42, 0.96)' : 'rgba(255, 255, 255, 0.96)';
+  const tooltipBorder = isDark ? 'rgba(148, 163, 184, 0.24)' : '#dbe3ef';
+  const tooltipShadow = isDark
+    ? 'box-shadow: 0 16px 36px rgba(0, 0, 0, 0.45);'
+    : 'box-shadow: 0 16px 36px rgba(15, 23, 42, 0.14);';
+
+  return {
+    animationDuration: 260,
+    backgroundColor: 'transparent',
+    color: ['#3b82f6', '#10b981'],
+    dataZoom:
+      timeline.length > 12
+        ? [
+            {
+              type: 'inside',
+              xAxisIndex: 0,
+              filterMode: 'none',
+              minSpan: Math.min(100, Math.max(12, (6 / timeline.length) * 100)),
+              moveOnMouseMove: true,
+              moveOnMouseWheel: false,
+              zoomOnMouseWheel: true,
+            },
+          ]
+        : [],
+    grid: {
+      bottom: 24,
+      containLabel: true,
+      left: 4,
+      right: 10,
+      top: 18,
+    },
+    legend: { show: false },
+    tooltip: {
+      appendToBody: true,
+      axisPointer: {
+        lineStyle: { color: axisTextColor, type: 'dashed', width: 1 },
+        snap: true,
+        type: 'line',
+      },
+      backgroundColor: tooltipBg,
+      borderColor: tooltipBorder,
+      borderRadius: 10,
+      borderWidth: 1,
+      className: styles.echartsTooltipWrapper,
+      confine: true,
+      extraCssText: tooltipShadow,
+      textStyle: { color: isDark ? '#e2e8f0' : '#0f172a' },
+      formatter: (params: unknown) => {
+        const items = Array.isArray(params) ? params : [params];
+        const first = items[0] as { dataIndex?: number } | undefined;
+        const point =
+          typeof first?.dataIndex === 'number' ? timeline[first.dataIndex] : undefined;
+        const rows = [
+          [t('dashboard.traffic_calls'), point?.calls ?? 0],
+          [t('dashboard.traffic_tokens'), point?.tokens ?? 0],
         ]
-      : [],
-  grid: {
-    bottom: 24,
-    containLabel: true,
-    left: 4,
-    right: 10,
-    top: 18,
-  },
-  legend: { show: false },
-  tooltip: {
-    appendToBody: true,
-    axisPointer: {
-      lineStyle: { color: '#94a3b8', type: 'dashed', width: 1 },
-      snap: true,
-      type: 'line',
-    },
-    backgroundColor: 'rgba(255,255,255,0.96)',
-    borderColor: '#dbe3ef',
-    borderRadius: 10,
-    borderWidth: 1,
-    className: styles.echartsTooltipWrapper,
-    confine: true,
-    extraCssText: 'box-shadow: 0 16px 36px rgba(15,23,42,0.14);',
-    formatter: (params: unknown) => {
-      const items = Array.isArray(params) ? params : [params];
-      const first = items[0] as { dataIndex?: number } | undefined;
-      const point =
-        typeof first?.dataIndex === 'number' ? timeline[first.dataIndex] : undefined;
-      const rows = [
-        [t('dashboard.traffic_calls'), point?.calls ?? 0],
-        [t('dashboard.traffic_tokens'), point?.tokens ?? 0],
-      ]
-        .map(
-          ([label, value]) =>
-            `<div class="${styles.echartsTooltipRow}"><span>${label}</span><strong>${formatCompactNumber(Number(value))}</strong></div>`
-        )
-        .join('');
-      return `<div class="${styles.echartsTooltip}"><b>${
-        point ? formatHour(point.bucket_ms, locale) : ''
-      }</b>${rows}</div>`;
-    },
-    padding: 0,
-    trigger: 'axis',
-  },
-  xAxis: {
-    axisLabel: {
-      color: '#64748b',
-      fontSize: 10,
-      hideOverlap: true,
-      margin: 10,
-    },
-    axisLine: { lineStyle: { color: '#e2e8f0' } },
-    axisTick: { show: false },
-    data: timeline.map((point) => formatHour(point.bucket_ms, locale)),
-    type: 'category',
-  },
-  yAxis: [
-    {
-      axisLabel: {
-        color: '#64748b',
-        formatter: (value: number) => formatCompactNumber(value),
-        fontSize: 10,
+          .map(
+            ([label, value]) =>
+              `<div class="${styles.echartsTooltipRow}"><span>${label}</span><strong>${formatCompactNumber(Number(value))}</strong></div>`
+          )
+          .join('');
+        return `<div class="${styles.echartsTooltip}"><b>${
+          point ? formatHour(point.bucket_ms, locale) : ''
+        }</b>${rows}</div>`;
       },
-      nameTextStyle: { color: '#64748b' },
-      scale: true,
-      splitLine: { lineStyle: { color: '#e8edf5', type: 'dashed' } },
-      type: 'value',
+      padding: 0,
+      trigger: 'axis',
     },
-    {
+    xAxis: {
       axisLabel: {
-        color: '#3b82f6',
-        formatter: (value: number) => formatCompactNumber(value),
+        color: axisTextColor,
         fontSize: 10,
+        hideOverlap: true,
+        margin: 10,
       },
-      position: 'right',
-      scale: true,
-      splitLine: { show: false },
-      type: 'value',
+      axisLine: { lineStyle: { color: axisLineColor } },
+      axisTick: { show: false },
+      data: timeline.map((point) => formatHour(point.bucket_ms, locale)),
+      type: 'category',
     },
-  ],
-  series: [
-    {
-      barMaxWidth: 20,
-      data: timeline.map((point) => ({
+    yAxis: [
+      {
+        axisLabel: {
+          color: axisTextColor,
+          formatter: (value: number) => formatCompactNumber(value),
+          fontSize: 10,
+        },
+        nameTextStyle: { color: axisTextColor },
+        scale: true,
+        splitLine: { lineStyle: { color: splitLineColor, type: 'dashed' } },
+        type: 'value',
+      },
+      {
+        axisLabel: {
+          color: '#3b82f6',
+          formatter: (value: number) => formatCompactNumber(value),
+          fontSize: 10,
+        },
+        position: 'right',
+        scale: true,
+        splitLine: { show: false },
+        type: 'value',
+      },
+    ],
+    series: [
+      {
+        barMaxWidth: 20,
+        data: timeline.map((point) => ({
+          itemStyle: {
+            opacity: isCurrentTrafficBucket(point, nowMs) ? 0.58 : 1,
+          },
+          value: point.tokens,
+        })),
         itemStyle: {
-          opacity: isCurrentTrafficBucket(point, nowMs) ? 0.58 : 1,
+          borderRadius: [4, 4, 0, 0],
+          color: '#10b981',
         },
-        value: point.tokens,
-      })),
-      itemStyle: {
-        borderRadius: [4, 4, 0, 0],
-        color: '#10b981',
+        name: t('dashboard.traffic_tokens'),
+        type: 'bar',
+        yAxisIndex: 0,
       },
-      name: t('dashboard.traffic_tokens'),
-      type: 'bar',
-      yAxisIndex: 0,
-    },
-    {
-      areaStyle: {
-        color: {
-          colorStops: [
-            { color: 'rgba(59,130,246,0.18)', offset: 0 },
-            { color: 'rgba(59,130,246,0)', offset: 1 },
-          ],
-          x: 0,
-          x2: 0,
-          y: 0,
-          y2: 1,
-          type: 'linear',
+      {
+        areaStyle: {
+          color: {
+            colorStops: [
+              { color: 'rgba(59,130,246,0.18)', offset: 0 },
+              { color: 'rgba(59,130,246,0)', offset: 1 },
+            ],
+            x: 0,
+            x2: 0,
+            y: 0,
+            y2: 1,
+            type: 'linear',
+          },
         },
+        data: timeline.map((point) => point.calls),
+        lineStyle: { color: '#3b82f6', width: 2.4 },
+        name: t('dashboard.traffic_calls'),
+        showSymbol: timeline.length <= 24,
+        smooth: 0.22,
+        symbol: 'circle',
+        symbolSize: 5,
+        type: 'line',
+        yAxisIndex: 1,
       },
-      data: timeline.map((point) => point.calls),
-      lineStyle: { color: '#3b82f6', width: 2.4 },
-      name: t('dashboard.traffic_calls'),
-      showSymbol: timeline.length <= 24,
-      smooth: 0.22,
-      symbol: 'circle',
-      symbolSize: 5,
-      type: 'line',
-      yAxisIndex: 1,
-    },
-  ],
-});
+    ],
+  };
+};
 
 export function TrafficOverviewCard({
   timeline,
@@ -251,6 +266,8 @@ export function TrafficOverviewCard({
   loading,
 }: TrafficOverviewCardProps) {
   const { t, i18n } = useTranslation();
+  const resolvedTheme = useThemeStore((state) => state.resolvedTheme);
+  const isDark = resolvedTheme === 'dark';
   const [activeTokenSegment, setActiveTokenSegment] = useState<DashboardTokenMixSegment | null>(null);
   const visibleTimeline = buildVisibleTrafficTimeline(timeline, trafficNowMs);
   const hasData = visibleTimeline.some((point) => point.calls > 0 || point.tokens > 0);
@@ -272,12 +289,13 @@ export function TrafficOverviewCard({
   const trafficTrendOption = useMemo(
     () =>
       buildTrafficTrendOption({
+        isDark,
         locale: i18n.language,
         nowMs: trafficNowMs,
         t,
         timeline: visibleTimeline,
       }),
-    [i18n.language, t, trafficNowMs, visibleTimeline]
+    [i18n.language, isDark, t, trafficNowMs, visibleTimeline]
   );
 
   return (

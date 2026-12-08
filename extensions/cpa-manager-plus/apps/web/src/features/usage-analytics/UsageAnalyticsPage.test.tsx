@@ -836,7 +836,7 @@ describe('UsageAnalyticsPage', () => {
     expect(mocks.navigate).toHaveBeenCalledWith(
       '/monitoring?from_ms=1780000000000&to_ms=1780003600000&model=gpt-4o&provider=openai&auth_file=auth.json&status=success&search=req-42&min_latency_ms=10000&cache_status=hit'
     );
-    clickHostButton(findHostButtonByText(renderer, 'common.next'));
+    clickHostButton(findHostButtonByText(renderer, 'common.page_next'));
     expect(usageState.setModelPage).toHaveBeenCalledWith(2);
   });
 

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
@@ -53,6 +53,7 @@ interface HealthItem {
   tone: HealthTone;
   icon: ReactNode;
   to?: string;
+  onClick?: () => void;
 }
 
 const renderBadge = (
@@ -103,8 +104,6 @@ export function VersionCard({
   const [requestLogDraft, setRequestLogDraft] = useState(false);
   const [requestLogTouched, setRequestLogTouched] = useState(false);
   const [requestLogSaving, setRequestLogSaving] = useState(false);
-  const versionTapCount = useRef(0);
-  const versionTapTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const requestLogEnabled = config?.requestLog ?? false;
   const requestLogDirty = requestLogDraft !== requestLogEnabled;
@@ -161,25 +160,6 @@ export function VersionCard({
       });
     }
   }, [config, connectionStatus, fetchConfig, requestLogEnabled, showNotification, t]);
-
-  const handleInfoVersionTap = useCallback(() => {
-    versionTapCount.current += 1;
-    if (versionTapTimer.current) {
-      clearTimeout(versionTapTimer.current);
-    }
-
-    if (versionTapCount.current >= 7) {
-      versionTapCount.current = 0;
-      versionTapTimer.current = null;
-      openRequestLogModal();
-      return;
-    }
-
-    versionTapTimer.current = setTimeout(() => {
-      versionTapCount.current = 0;
-      versionTapTimer.current = null;
-    }, 1500);
-  }, [openRequestLogModal]);
 
   const handleRequestLogClose = useCallback(() => {
     setRequestLogModalOpen(false);
@@ -287,14 +267,6 @@ export function VersionCard({
     }
   }, [requestLogModalOpen, requestLogTouched, requestLogEnabled]);
 
-  useEffect(() => {
-    return () => {
-      if (versionTapTimer.current) {
-        clearTimeout(versionTapTimer.current);
-      }
-    };
-  }, []);
-
   const appBadge = useMemo(
     () => renderBadge(compareVersions(latest.latestApp, appVersion), latest.latestApp, t),
     [appVersion, latest.latestApp, t]
@@ -375,7 +347,7 @@ export function VersionCard({
         }
       : {
           label: t('dashboard.health_queue_status'),
-          value: collector?.queue || (collectorLoading && !collectorStatus ? '...' : t('dashboard.health_status_normal')),
+          value: collectorLoading && !collectorStatus ? '...' : t('dashboard.health_status_normal'),
           tone: collectorLoading && !collectorStatus ? 'muted' : 'ok',
           icon: <IconCheck size={16} />,
         };
@@ -392,25 +364,22 @@ export function VersionCard({
     to: '/logs?tab=errors',
   };
 
-  const healthItems = [usageState, collectorState, queueState, errorLogState];
+  const requestLogState: HealthItem = {
+    label: t('basic_settings.request_log_title'),
+    value: requestLogEnabled ? t('common.enabled') : t('common.disabled'),
+    tone: requestLogEnabled ? 'warn' : 'muted',
+    icon: <IconSettings size={16} />,
+    onClick: canEditRequestLog ? openRequestLogModal : undefined,
+  };
+
+  const healthItems = [usageState, collectorState, queueState, errorLogState, requestLogState];
 
   return (
     <div className={styles.container}>
       <section className={styles.section}>
         <h2 className={styles.heading}>{t('dashboard.system_overview')}</h2>
         <div className={`${styles.grid} ${styles.systemGrid}`}>
-          <div
-            className={`${styles.item} ${styles.tapItem}`}
-            role="button"
-            tabIndex={0}
-            onClick={handleInfoVersionTap}
-            onKeyDown={(event) => {
-              if (event.key === 'Enter' || event.key === ' ') {
-                event.preventDefault();
-                handleInfoVersionTap();
-              }
-            }}
-          >
+          <div className={styles.item}>
             <div className={styles.icon}><IconSettings size={18} /></div>
             <div className={styles.content}>
               <div className={styles.versionHeader}>
@@ -421,11 +390,7 @@ export function VersionCard({
                   size="xs"
                   iconOnly
                   className={styles.versionAction}
-                  onClick={(event) => {
-                    event.stopPropagation();
-                    void handleAppVersionCheck();
-                  }}
-                  onKeyDown={(event) => event.stopPropagation()}
+                  onClick={() => void handleAppVersionCheck()}
                   loading={checkingAppVersion}
                   title={t('system_info.version_check_button')}
                   aria-label={t('system_info.version_check_button')}
@@ -502,6 +467,16 @@ export function VersionCard({
               <Link key={item.label} to={item.to} className={`${styles.healthItem} ${styles.healthLink}`}>
                 {content}
               </Link>
+            ) : item.onClick ? (
+              <button
+                key={item.label}
+                type="button"
+                onClick={item.onClick}
+                className={`${styles.healthItem} ${styles.healthLink}`}
+                style={{ textAlign: 'left', font: 'inherit', cursor: 'pointer' }}
+              >
+                {content}
+              </button>
             ) : (
               <div key={item.label} className={styles.healthItem}>
                 {content}

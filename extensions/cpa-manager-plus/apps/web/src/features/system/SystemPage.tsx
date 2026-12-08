@@ -2,7 +2,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
-import { IconGithub, IconBookOpen, IconExternalLink, IconCode } from '@/components/ui/icons';
+import { Input } from '@/components/ui/Input';
+import { IconGithub, IconBookOpen, IconExternalLink, IconCode, IconSearch } from '@/components/ui/icons';
+import { copyToClipboard } from '@/utils/clipboard';
 import {
   useAuthStore,
   useConfigStore,
@@ -56,6 +58,7 @@ export function SystemPage() {
     type: 'success' | 'warning' | 'error' | 'muted';
     message: string;
   }>();
+  const [modelSearch, setModelSearch] = useState('');
 
   const apiKeysCache = useRef<string[]>([]);
 
@@ -268,6 +271,16 @@ export function SystemPage() {
           }
         >
           <p className={styles.sectionDescription}>{t('system_info.models_desc')}</p>
+          {models.length > 0 && (
+            <div style={{ marginBottom: 12, maxWidth: 420 }}>
+              <Input
+                value={modelSearch}
+                onChange={(event) => setModelSearch(event.target.value)}
+                placeholder={t('system_info.models_search_placeholder')}
+                rightElement={<IconSearch size={15} />}
+              />
+            </div>
+          )}
           {modelStatus && (
             <div className={`status-badge ${modelStatus.type}`}>{modelStatus.message}</div>
           )}
@@ -278,34 +291,58 @@ export function SystemPage() {
             <div className="hint">{t('system_info.models_empty')}</div>
           ) : (
             <div className="item-list">
-              {groupedModels.map((group) => {
-                const iconSrc = getIconForCategory(group.id);
-                return (
-                  <div key={group.id} className="item-row">
-                    <div className="item-meta">
-                      <div className={styles.groupTitle}>
-                        {iconSrc && <img src={iconSrc} alt="" className={styles.groupIcon} />}
-                        <span className="item-title">{group.label}</span>
+              {groupedModels
+                .map((group) => {
+                  const keyword = modelSearch.trim().toLowerCase();
+                  const filteredItems = keyword
+                    ? group.items.filter(
+                        (model) =>
+                          model.name.toLowerCase().includes(keyword) ||
+                          (model.alias && model.alias.toLowerCase().includes(keyword))
+                      )
+                    : group.items;
+                  return { ...group, items: filteredItems };
+                })
+                .filter((group) => group.items.length > 0)
+                .map((group) => {
+                  const iconSrc = getIconForCategory(group.id);
+                  return (
+                    <div key={group.id} className="item-row">
+                      <div className="item-meta">
+                        <div className={styles.groupTitle}>
+                          {iconSrc && <img src={iconSrc} alt="" className={styles.groupIcon} />}
+                          <span className="item-title">{group.label}</span>
+                        </div>
+                        <div className="item-subtitle">
+                          {t('system_info.models_count', { count: group.items.length })}
+                        </div>
                       </div>
-                      <div className="item-subtitle">
-                        {t('system_info.models_count', { count: group.items.length })}
+                      <div className={styles.modelTags}>
+                        {group.items.map((model) => (
+                          <button
+                            key={`${model.name}-${model.alias ?? 'default'}`}
+                            type="button"
+                            className={styles.modelTag}
+                            style={{ cursor: 'pointer', font: 'inherit' }}
+                            title={model.description || t('system_info.models_search_placeholder')}
+                            onClick={async () => {
+                              const copied = await copyToClipboard(model.name);
+                              showNotification(
+                                copied
+                                  ? t('system_info.model_copied', { model: model.name })
+                                  : t('notification.copy_failed'),
+                                copied ? 'success' : 'error'
+                              );
+                            }}
+                          >
+                            <span className={styles.modelName}>{model.name}</span>
+                            {model.alias && <span className={styles.modelAlias}>{model.alias}</span>}
+                          </button>
+                        ))}
                       </div>
                     </div>
-                    <div className={styles.modelTags}>
-                      {group.items.map((model) => (
-                        <span
-                          key={`${model.name}-${model.alias ?? 'default'}`}
-                          className={styles.modelTag}
-                          title={model.description || ''}
-                        >
-                          <span className={styles.modelName}>{model.name}</span>
-                          {model.alias && <span className={styles.modelAlias}>{model.alias}</span>}
-                        </span>
-                      ))}
-                    </div>
-                  </div>
-                );
-              })}
+                  );
+                })}
             </div>
           )}
         </Card>

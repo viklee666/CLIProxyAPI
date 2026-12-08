@@ -48,7 +48,15 @@
       display: flex;
       flex-direction: column;
       .statusLabel { font-size: 11px; color: var(--text-tertiary); line-height: 1; margin-bottom: 2px; }
-      .statusValue { font-size: 13px; font-weight: 600; color: #10b981; }
+      .statusValue {
+        font-size: 13px;
+        font-weight: 600;
+        color: var(--text-primary);
+
+        &.connected { color: #10b981; }
+        &.connecting { color: #f59e0b; }
+        &.disconnected { color: #ef4444; }
+      }
     }
   }
 
@@ -110,6 +118,121 @@
   grid-template-columns: 1fr;
   gap: var(--app-gap);
   min-width: 0;
+}
+
+.onboardingCard {
+  background: var(--glass-bg);
+  backdrop-filter: var(--glass-backdrop-filter);
+  border: 1px solid color-mix(in srgb, var(--primary-color) 24%, var(--glass-border));
+  border-radius: var(--app-radius-md);
+  padding: 18px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.onboardingHeader {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+
+  h3 {
+    margin: 0 0 4px;
+    font-size: 15px;
+    font-weight: 700;
+    color: var(--text-primary);
+  }
+
+  p {
+    margin: 0;
+    font-size: 13px;
+    color: var(--text-secondary);
+  }
+}
+
+.onboardingDismiss {
+  border: 0;
+  background: transparent;
+  color: var(--text-tertiary);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  padding: 4px 8px;
+  border-radius: 6px;
+
+  &:hover {
+    background: var(--app-surface-muted);
+    color: var(--text-primary);
+  }
+}
+
+.onboardingSteps {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+
+  @media (max-width: 900px) {
+    grid-template-columns: 1fr;
+  }
+}
+
+.onboardingStep {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 14px 16px;
+  border-radius: var(--app-radius-sm);
+  border: 1px solid var(--border-color);
+  background: var(--surface-subtle);
+
+  p {
+    margin: 0;
+    font-size: 12.5px;
+    line-height: 1.5;
+    color: var(--text-secondary);
+    flex: 1 1 auto;
+  }
+}
+
+.onboardingStepDone {
+  border-color: var(--success-badge-border);
+  background: color-mix(in srgb, var(--success-badge-bg) 55%, var(--surface-subtle));
+}
+
+.onboardingStepTop {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+
+  strong {
+    font-size: 13.5px;
+    color: var(--text-primary);
+  }
+}
+
+.onboardingDoneBadge {
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--success-badge-text);
+  background: var(--success-badge-bg);
+  border: 1px solid var(--success-badge-border);
+  white-space: nowrap;
+}
+
+.onboardingAction {
+  margin-top: 4px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--primary-color);
+  text-decoration: none;
+
+  &:hover {
+    text-decoration: underline;
+  }
 }
 
 .metricsRow {
@@ -188,12 +311,11 @@
       }
 
       &:hover {
-        transform: none;
-        box-shadow: none;
+        background: var(--surface-subtle-hover);
 
         .bentoArrow {
-          transform: none;
-          opacity: 0.5;
+          transform: translateX(3px);
+          opacity: 1;
         }
       }
 
@@ -211,6 +333,7 @@
       .bentoContent {
         display: flex;
         flex-direction: column;
+        flex: 1 1 auto;
         .bentoValue { font-size: 30px; font-weight: 700; line-height: 1.2; order: 2; }
         .bentoLabel { font-size: 14px; color: var(--text-primary); margin-top: 4px; order: 1; }
         .bentoSublabel {
@@ -223,14 +346,15 @@
       }
 
       .bentoArrow {
-        position: absolute;
-        bottom: 16px;
-        right: 18px;
-        font-size: 14px;
+        margin-top: auto;
+        align-self: flex-end;
+        font-size: 13px;
         color: var(--color-primary);
         font-weight: 600;
-        opacity: 0.5;
-        transition: all 0.2s;
+        opacity: 0.72;
+        transition:
+          transform 0.2s ease,
+          opacity 0.2s ease;
       }
     }
   }
@@ -324,11 +448,13 @@
   100% { opacity: 1; transform: scale(1); }
 }
 
-@media (max-width: 1200px) {
+@media (max-width: 1439px) {
   .dataRow {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+}
 
+@media (max-width: 1200px) {
   .bottomSummaryRow .bentoGrid {
     grid-template-columns: repeat(2, 1fr);
   }

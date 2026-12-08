@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Modal } from '@/components/ui/Modal';
@@ -10,6 +11,7 @@ import {
   type TenantProviderAdminView,
 } from '@/services/api';
 import { useNotificationStore } from '@/stores';
+import { copyToClipboard } from '@/utils/clipboard';
 import styles from '@/features/clientAccess/ClientAccessPage.module.scss';
 
 type TenantForm = {
@@ -19,6 +21,7 @@ type TenantForm = {
 
 type PasswordDisclosure = {
   title: string;
+  tenantName: string;
   password: string;
 };
 
@@ -29,7 +32,13 @@ const formatDate = (value: string) => {
   return Number.isNaN(date.getTime()) ? '-' : date.toLocaleString();
 };
 
+const resolveTenantLoginUrl = () => {
+  if (typeof window === 'undefined') return '/user/login';
+  return `${window.location.origin}/user/login`;
+};
+
 export function TenantManagementPage() {
+  const { t } = useTranslation();
   const showNotification = useNotificationStore((state) => state.showNotification);
   const showConfirmation = useNotificationStore((state) => state.showConfirmation);
   const [tenants, setTenants] = useState<TenantProfile[]>([]);
@@ -45,13 +54,15 @@ export function TenantManagementPage() {
   const [providerLoading, setProviderLoading] = useState(false);
   const [providerError, setProviderError] = useState('');
 
+  const tenantLoginUrl = resolveTenantLoginUrl();
+
   const load = useCallback(async () => {
     setLoading(true);
     setError('');
     try {
       setTenants(await tenantsApi.list());
     } catch (loadError) {
-      setError(loadError instanceof Error ? loadError.message : '加载租户失败');
+      setError(loadError instanceof Error ? loadError.message : String(loadError));
     } finally {
       setLoading(false);
     }
@@ -77,7 +88,7 @@ export function TenantManagementPage() {
   const save = async () => {
     const displayName = form.displayName.trim();
     if (!displayName) {
-      showNotification('请填写租户名称', 'error');
+      showNotification(t('tenant_admin.field_name'), 'error');
       return;
     }
 
@@ -88,19 +99,20 @@ export function TenantManagementPage() {
           display_name: displayName,
           enabled: form.enabled,
         });
-        showNotification('租户已保存', 'success');
+        showNotification(t('notification.saved', { defaultValue: 'Saved' }), 'success');
       } else {
         const result = await tenantsApi.create({ display_name: displayName });
         setPasswordDisclosure({
-          title: `已创建 ${result.tenant.display_name}`,
+          title: t('tenant_admin.password_modal_title'),
+          tenantName: result.tenant.display_name,
           password: result.password,
         });
-        showNotification('租户已创建', 'success');
+        showNotification(t('notification.saved', { defaultValue: 'Created' }), 'success');
       }
       setFormOpen(false);
       await load();
     } catch (saveError) {
-      showNotification(saveError instanceof Error ? saveError.message : '保存租户失败', 'error');
+      showNotification(saveError instanceof Error ? saveError.message : String(saveError), 'error');
     } finally {
       setSaving(false);
     }
@@ -108,16 +120,23 @@ export function TenantManagementPage() {
 
   const resetPassword = (tenant: TenantProfile) => {
     showConfirmation({
-      title: '重置租户密码',
-      message: `确认重置 ${tenant.display_name} 的密码？当前会话将立即失效。`,
+      title: t('tenant_admin.action_reset_password'),
+      message: `${t('tenant_admin.action_reset_password')}: ${tenant.display_name}`,
       variant: 'danger',
       onConfirm: async () => {
         try {
           const result = await tenantsApi.resetPassword(tenant.id);
-          setPasswordDisclosure({ title: `已重置 ${tenant.display_name} 的密码`, password: result.password });
-          showNotification('密码已重置', 'success');
+          setPasswordDisclosure({
+            title: t('tenant_admin.password_modal_title'),
+            tenantName: tenant.display_name,
+            password: result.password,
+          });
+          showNotification(t('notification.saved', { defaultValue: 'Updated' }), 'success');
         } catch (resetError) {
-          showNotification(resetError instanceof Error ? resetError.message : '重置密码失败', 'error');
+          showNotification(
+            resetError instanceof Error ? resetError.message : String(resetError),
+            'error'
+          );
         }
       },
     });
@@ -125,16 +144,19 @@ export function TenantManagementPage() {
 
   const remove = (tenant: TenantProfile) => {
     showConfirmation({
-      title: '删除租户',
-      message: `确认删除 ${tenant.display_name}？其提供商、分组、API Key 和会话都会被删除。`,
+      title: t('tenant_admin.delete_confirm_title'),
+      message: t('tenant_admin.delete_confirm_message', { name: tenant.display_name }),
       variant: 'danger',
       onConfirm: async () => {
         try {
           await tenantsApi.delete(tenant.id);
-          showNotification('租户已删除', 'success');
+          showNotification(t('common.deleted', { defaultValue: 'Deleted' }), 'success');
           await load();
         } catch (removeError) {
-          showNotification(removeError instanceof Error ? removeError.message : '删除租户失败', 'error');
+          showNotification(
+            removeError instanceof Error ? removeError.message : String(removeError),
+            'error'
+          );
         }
       },
     });
@@ -148,46 +170,50 @@ export function TenantManagementPage() {
     try {
       setProviders(await tenantsApi.listProviders(tenant.id));
     } catch (loadError) {
-      setProviderError(loadError instanceof Error ? loadError.message : '加载提供商失败');
+      setProviderError(loadError instanceof Error ? loadError.message : String(loadError));
     } finally {
       setProviderLoading(false);
     }
   };
 
-  const copyPassword = async () => {
+  const copyAllLoginInfo = async () => {
     if (!passwordDisclosure) return;
-    try {
-      await navigator.clipboard.writeText(passwordDisclosure.password);
-      showNotification('密码已复制', 'success');
-    } catch {
-      showNotification('复制失败，请手动保存密码', 'error');
-    }
+    const text = [
+      `${t('tenant_admin.field_name')}: ${passwordDisclosure.tenantName}`,
+      `${t('tenant_admin.login_url_label')}: ${tenantLoginUrl}`,
+      `${t('tenant_admin.password_label')}: ${passwordDisclosure.password}`,
+    ].join('\n');
+    const copied = await copyToClipboard(text);
+    showNotification(
+      copied ? t('tenant_admin.copied_login_info') : t('notification.copy_failed'),
+      copied ? 'success' : 'error'
+    );
   };
 
   return (
     <div className={styles.page}>
       <header className={styles.header}>
         <div>
-          <h1>租户管理</h1>
-          <p>创建和维护非管理员用户，并查看其已脱敏的上游提供商配置。</p>
+          <h1>{t('tenant_admin.title')}</h1>
+          <p>{t('tenant_admin.subtitle')}</p>
         </div>
-        <Button onClick={openCreate}>创建租户</Button>
+        <Button onClick={openCreate}>{t('tenant_admin.create_button')}</Button>
       </header>
 
       <div className={styles.tableWrap}>
-        {loading ? <div className={styles.loading}>正在加载...</div> : null}
+        {loading ? <div className={styles.loading}>{t('common.loading')}</div> : null}
         {!loading && error ? <div className={styles.error}>{error}</div> : null}
         {!loading && !error && tenants.length === 0 ? (
-          <div className={styles.empty}>尚未创建租户。</div>
+          <div className={styles.empty}>{t('tenant_admin.empty')}</div>
         ) : null}
         {!loading && !error && tenants.length > 0 ? (
-          <table className={`${styles.table} ${styles.groupsTable}`}>
+          <table className={`${styles.table} ${styles.compactTable}`}>
             <thead>
               <tr>
-                <th>名称</th>
-                <th>状态</th>
-                <th>创建时间</th>
-                <th />
+                <th>{t('tenant_admin.col_name')}</th>
+                <th>{t('tenant_admin.col_status')}</th>
+                <th>{t('common.created_at', { defaultValue: 'Created' })}</th>
+                <th style={{ textAlign: 'right' }}>{t('tenant_admin.col_actions')}</th>
               </tr>
             </thead>
             <tbody>
@@ -203,23 +229,29 @@ export function TenantManagementPage() {
                         tenant.enabled ? styles.badgeActive : styles.badgeDisabled
                       }`}
                     >
-                      {tenant.enabled ? '已启用' : '已停用'}
+                      {tenant.enabled
+                        ? t('tenant_admin.status_enabled')
+                        : t('tenant_admin.status_disabled')}
                     </span>
                   </td>
                   <td className={styles.muted}>{formatDate(tenant.created_at)}</td>
                   <td>
                     <div className={styles.actions}>
-                      <Button size="xs" variant="secondary" onClick={() => void openProviders(tenant)}>
-                        提供商
+                      <Button
+                        size="xs"
+                        variant="secondary"
+                        onClick={() => void openProviders(tenant)}
+                      >
+                        {t('tenant_admin.action_view_providers')}
                       </Button>
                       <Button size="xs" variant="secondary" onClick={() => resetPassword(tenant)}>
-                        重置密码
+                        {t('tenant_admin.action_reset_password')}
                       </Button>
                       <Button size="xs" variant="secondary" onClick={() => openEdit(tenant)}>
-                        编辑
+                        {t('tenant_admin.action_edit')}
                       </Button>
                       <Button size="xs" variant="danger" onClick={() => remove(tenant)}>
-                        删除
+                        {t('tenant_admin.action_delete')}
                       </Button>
                     </div>
                   </td>
@@ -233,31 +265,39 @@ export function TenantManagementPage() {
       <Modal
         open={formOpen}
         onClose={() => setFormOpen(false)}
-        title={editing ? '编辑租户' : '创建租户'}
+        title={editing ? t('tenant_admin.modal_edit_title') : t('tenant_admin.modal_create_title')}
         footer={
           <>
             <Button variant="secondary" onClick={() => setFormOpen(false)}>
-              取消
+              {t('common.cancel')}
             </Button>
             <Button loading={saving} onClick={() => void save()}>
-              保存
+              {t('common.save')}
             </Button>
           </>
         }
       >
-        <Input
-          label="租户名称"
-          value={form.displayName}
-          autoFocus
-          onChange={(event) => setForm((current) => ({ ...current, displayName: event.target.value }))}
-        />
-        {editing ? (
-          <ToggleSwitch
-            checked={form.enabled}
-            onChange={(enabled) => setForm((current) => ({ ...current, enabled }))}
-            label="启用此租户"
-          />
-        ) : null}
+        <div className={styles.modalGrid}>
+          <div className={styles.fullWidth}>
+            <Input
+              label={t('tenant_admin.field_name')}
+              value={form.displayName}
+              autoFocus
+              onChange={(event) =>
+                setForm((current) => ({ ...current, displayName: event.target.value }))
+              }
+            />
+          </div>
+          {editing ? (
+            <div className={styles.fullWidth}>
+              <ToggleSwitch
+                checked={form.enabled}
+                onChange={(enabled) => setForm((current) => ({ ...current, enabled }))}
+                label={t('tenant_admin.field_enabled')}
+              />
+            </div>
+          ) : null}
+        </div>
       </Modal>
 
       <Modal
@@ -266,64 +306,80 @@ export function TenantManagementPage() {
         title={passwordDisclosure?.title}
         footer={
           <>
-            <Button variant="secondary" onClick={() => void copyPassword()}>
-              复制密码
+            <Button variant="secondary" onClick={() => void copyAllLoginInfo()}>
+              {t('tenant_admin.copy_login_info')}
             </Button>
-            <Button onClick={() => setPasswordDisclosure(null)}>关闭</Button>
+            <Button onClick={() => setPasswordDisclosure(null)}>{t('common.close')}</Button>
           </>
         }
       >
-        <p>此密码只会显示一次。请在关闭前将其交给租户并安全保存。</p>
-        <div className={styles.secretBox}>{passwordDisclosure?.password}</div>
+        <p className={styles.scopeHint} style={{ marginBottom: 12 }}>
+          {t('tenant_admin.password_once_hint')}
+        </p>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+          <div>
+            <div className={styles.muted} style={{ fontSize: 12, marginBottom: 4 }}>
+              {t('tenant_admin.login_url_label')}
+            </div>
+            <div className={styles.secretBox}>{tenantLoginUrl}</div>
+          </div>
+          <div>
+            <div className={styles.muted} style={{ fontSize: 12, marginBottom: 4 }}>
+              {t('tenant_admin.password_label')}
+            </div>
+            <div className={styles.secretBox}>{passwordDisclosure?.password}</div>
+          </div>
+        </div>
       </Modal>
 
       <Modal
         open={providerTenant !== null}
         onClose={() => setProviderTenant(null)}
-        title={providerTenant ? `${providerTenant.display_name} 的提供商` : '提供商'}
-        width={1080}
-        footer={<Button onClick={() => setProviderTenant(null)}>关闭</Button>}
+        title={
+          providerTenant
+            ? t('tenant_admin.providers_modal_title', { name: providerTenant.display_name })
+            : t('tenant_admin.action_view_providers')
+        }
+        width={960}
+        footer={<Button onClick={() => setProviderTenant(null)}>{t('common.close')}</Button>}
       >
-        {providerLoading ? <div className={styles.loading}>正在加载...</div> : null}
-        {!providerLoading && providerError ? <div className={styles.error}>{providerError}</div> : null}
+        {providerLoading ? <div className={styles.loading}>{t('common.loading')}</div> : null}
+        {!providerLoading && providerError ? (
+          <div className={styles.error}>{providerError}</div>
+        ) : null}
         {!providerLoading && !providerError && providers.length === 0 ? (
-          <div className={styles.empty}>该租户尚未配置提供商。</div>
+          <div className={styles.empty}>{t('tenant_admin.providers_empty')}</div>
         ) : null}
         {!providerLoading && !providerError && providers.length > 0 ? (
           <div className={styles.tableWrap}>
-            <table className={styles.table}>
+            <table className={`${styles.table} ${styles.compactTable}`}>
               <thead>
                 <tr>
-                  <th>名称</th>
-                  <th>通道</th>
+                  <th>{t('common.name')}</th>
+                  <th>{t('common.provider')}</th>
                   <th>Base URL</th>
                   <th>API Key</th>
-                  <th>优先级</th>
-                  <th>模型数</th>
-                  <th>状态</th>
+                  <th>{t('common.priority')}</th>
+                  <th>{t('common.status')}</th>
                 </tr>
               </thead>
               <tbody>
                 {providers.map((provider) => (
                   <tr key={provider.id}>
-                    <td>
-                      <div className={styles.name}>{provider.name}</div>
-                      <div className={styles.muted}>{provider.auth_index || '-'}</div>
-                    </td>
+                    <td className={styles.name}>{provider.name}</td>
                     <td>{provider.channel}</td>
-                    <td>{provider.base_url || '默认地址'}</td>
+                    <td>{provider.base_url || '-'}</td>
                     <td>
-                      <code>{provider.api_key}</code>
+                      <code>{provider.api_key || '-'}</code>
                     </td>
                     <td>{provider.priority}</td>
-                    <td>{provider.model_count}</td>
                     <td>
                       <span
                         className={`${styles.badge} ${
-                          provider.disabled ? styles.badgeDisabled : styles.badgeActive
+                          !provider.disabled ? styles.badgeActive : styles.badgeDisabled
                         }`}
                       >
-                        {provider.disabled ? '已停用' : '可用'}
+                        {!provider.disabled ? t('common.enabled') : t('common.disabled')}
                       </span>
                     </td>
                   </tr>

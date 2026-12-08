@@ -452,7 +452,7 @@ export function AccountActionCandidatesPage() {
               disabled={page <= 1 || loading}
               onClick={() => setPage((current) => Math.max(1, current - 1))}
             >
-              {t('common.previous')}
+              {t('common.page_prev')}
             </Button>
             <Button
               variant="secondary"
@@ -460,7 +460,7 @@ export function AccountActionCandidatesPage() {
               disabled={page >= totalPages || loading}
               onClick={() => setPage((current) => current + 1)}
             >
-              {t('common.next')}
+              {t('common.page_next')}
             </Button>
           </div>
         </div>

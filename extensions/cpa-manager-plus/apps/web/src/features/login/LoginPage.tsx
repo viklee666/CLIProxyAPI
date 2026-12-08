@@ -42,7 +42,7 @@ import { resolveUsageServiceLoginMode } from './loginMode';
 import styles from './LoginPage.module.scss';
 
 type RedirectState = { from?: { pathname?: string } };
-type UsageSetupStep = 'admin' | 'connection' | 'cpaKey' | 'monitoring' | 'polling' | 'review';
+type UsageSetupStep = 'admin' | 'connection' | 'review';
 const CONFIG_TAB_STORAGE_KEY = 'config-management:tab';
 
 function getLocalizedErrorMessage(
@@ -128,6 +128,7 @@ export function LoginPage() {
   const [rememberCredential, setRememberCredential] = useState(false);
   const [requestMonitoringEnabled, setRequestMonitoringEnabled] = useState(true);
   const [pollIntervalMs, setPollIntervalMs] = useState('500');
+  const [showAdvancedSetup, setShowAdvancedSetup] = useState(false);
   const [loading, setLoading] = useState(false);
   const [autoLoading, setAutoLoading] = useState(true);
   const [autoLoginSuccess, setAutoLoginSuccess] = useState(false);
@@ -152,17 +153,7 @@ export function LoginPage() {
     ? t('login.admin_key_hint')
     : t('login.cpa_management_key_hint');
 
-  const usageSetupSteps = useMemo<UsageSetupStep[]>(
-    () => [
-      'admin',
-      'connection',
-      'cpaKey',
-      'monitoring',
-      ...(requestMonitoringEnabled ? (['polling'] as UsageSetupStep[]) : []),
-      'review',
-    ],
-    [requestMonitoringEnabled]
-  );
+  const usageSetupSteps = useMemo<UsageSetupStep[]>(() => ['admin', 'connection', 'review'], []);
   const usageSetupStepIndex = Math.max(0, usageSetupSteps.indexOf(usageSetupStep));
   const usageSetupIsFirstStep = usageSetupStepIndex <= 0;
   const usageSetupIsLastStep = usageSetupStep === 'review';
@@ -170,9 +161,6 @@ export function LoginPage() {
     () => ({
       admin: t('login.step_admin_key'),
       connection: t('login.step_connection'),
-      cpaKey: t('login.step_cpa_key'),
-      monitoring: t('login.step_monitoring'),
-      polling: t('login.step_polling'),
       review: t('login.step_review'),
     }),
     [t]
@@ -318,15 +306,17 @@ export function LoginPage() {
         setError(t('login.admin_key_required'));
         return false;
       }
-      if (step === 'connection' && !apiBase.trim()) {
-        setError(t('login.cpa_address_required'));
-        return false;
+      if (step === 'connection') {
+        if (!apiBase.trim()) {
+          setError(t('login.cpa_address_required'));
+          return false;
+        }
+        if (!cpaManagementKey.trim()) {
+          setError(t('login.cpa_management_key_required'));
+          return false;
+        }
       }
-      if (step === 'cpaKey' && !cpaManagementKey.trim()) {
-        setError(t('login.cpa_management_key_required'));
-        return false;
-      }
-      if (step === 'polling') {
+      if (step === 'review' && requestMonitoringEnabled) {
         const parsedPollIntervalMs = Number(pollIntervalMs);
         if (
           !/^\d+$/.test(pollIntervalMs.trim()) ||
@@ -340,7 +330,7 @@ export function LoginPage() {
       setError('');
       return true;
     },
-    [adminKey, apiBase, cpaManagementKey, pollIntervalMs, t]
+    [adminKey, apiBase, cpaManagementKey, pollIntervalMs, requestMonitoringEnabled, t]
   );
 
   const handleUsageSetupNext = useCallback(() => {
@@ -653,13 +643,7 @@ export function LoginPage() {
                           onKeyDown={handleSubmitKeyDown}
                           hint={t('login.cpa_connection_hint')}
                         />
-                      </div>
-                    )}
-
-                    {usageSetupStep === 'cpaKey' && (
-                      <div className={styles.stepFields}>
                         <Input
-                          autoFocus
                           label={t('login.cpa_management_key_label')}
                           placeholder={t('login.cpa_management_key_placeholder')}
                           type={showCPAManagementKey ? 'text' : 'password'}
@@ -674,7 +658,7 @@ export function LoginPage() {
                       </div>
                     )}
 
-                    {usageSetupStep === 'monitoring' && (
+                    {usageSetupStep === 'review' && (
                       <div className={styles.stepFields}>
                         <div className={styles.optionBox}>
                           <SelectionCheckbox
@@ -689,28 +673,35 @@ export function LoginPage() {
                               ? t('login.request_monitoring_enabled_hint')
                               : t('login.request_monitoring_disabled_hint')}
                           </p>
+                          {requestMonitoringEnabled && (
+                            <div style={{ marginTop: 8 }}>
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="xs"
+                                onClick={() => setShowAdvancedSetup((prev) => !prev)}
+                              >
+                                {showAdvancedSetup
+                                  ? t('common.hide_advanced')
+                                  : t('common.show_advanced')}
+                              </Button>
+                              {showAdvancedSetup && (
+                                <div style={{ marginTop: 10 }}>
+                                  <Input
+                                    label={t('login.poll_interval_label')}
+                                    type="number"
+                                    min="1"
+                                    placeholder="500"
+                                    value={pollIntervalMs}
+                                    onChange={(event) => setPollIntervalMs(event.target.value)}
+                                    onKeyDown={handleSubmitKeyDown}
+                                    hint={t('login.poll_interval_hint')}
+                                  />
+                                </div>
+                              )}
+                            </div>
+                          )}
                         </div>
-                      </div>
-                    )}
-
-                    {usageSetupStep === 'polling' && (
-                      <div className={styles.stepFields}>
-                        <Input
-                          autoFocus
-                          label={t('login.poll_interval_label')}
-                          type="number"
-                          min="1"
-                          placeholder="500"
-                          value={pollIntervalMs}
-                          onChange={(event) => setPollIntervalMs(event.target.value)}
-                          onKeyDown={handleSubmitKeyDown}
-                          hint={t('login.poll_interval_hint')}
-                        />
-                      </div>
-                    )}
-
-                    {usageSetupStep === 'review' && (
-                      <div className={styles.stepFields}>
                         <div className={styles.optionBox}>
                           <SelectionCheckbox
                             checked={rememberCredential}
@@ -727,15 +718,6 @@ export function LoginPage() {
                             </span>
                             <span>{t('login.admin_key_label')}</span>
                             <strong>{adminKey ? '************' : '-'}</strong>
-                          </div>
-                          <div>
-                            <span className={styles.reviewIcon}>
-                              <IconKey size={18} />
-                            </span>
-                            <span>{t('login.remember_credential_label')}</span>
-                            <strong>
-                              {rememberCredential ? t('common.enabled') : t('common.disabled')}
-                            </strong>
                           </div>
                           <div>
                             <span className={styles.reviewIcon}>
@@ -768,7 +750,7 @@ export function LoginPage() {
                                 <IconTimer size={18} />
                               </span>
                               <span>{t('login.poll_interval_label')}</span>
-                              <strong>{pollIntervalMs}</strong>
+                              <strong>{pollIntervalMs} ms</strong>
                             </div>
                           )}
                         </div>

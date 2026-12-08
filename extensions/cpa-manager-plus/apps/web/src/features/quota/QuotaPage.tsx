@@ -183,9 +183,144 @@ export function QuotaPage() {
     []
   );
 
+  const [activeProviderTab, setActiveProviderTab] = useState<string>('all');
+
+  const quotaMeta = useMemo(
+    () =>
+      [
+        { type: CODEX_CONFIG.type, i18nPrefix: CODEX_CONFIG.i18nPrefix, count: syncedFiles.filter((file) => CODEX_CONFIG.filterFn(file)).length },
+        { type: CLAUDE_CONFIG.type, i18nPrefix: CLAUDE_CONFIG.i18nPrefix, count: syncedFiles.filter((file) => CLAUDE_CONFIG.filterFn(file)).length },
+        { type: ANTIGRAVITY_CONFIG.type, i18nPrefix: ANTIGRAVITY_CONFIG.i18nPrefix, count: syncedFiles.filter((file) => ANTIGRAVITY_CONFIG.filterFn(file)).length },
+        { type: KIMI_CONFIG.type, i18nPrefix: KIMI_CONFIG.i18nPrefix, count: syncedFiles.filter((file) => KIMI_CONFIG.filterFn(file)).length },
+        { type: XAI_CONFIG.type, i18nPrefix: XAI_CONFIG.i18nPrefix, count: syncedFiles.filter((file) => XAI_CONFIG.filterFn(file)).length },
+      ].sort((a, b) => (b.count > 0 ? 1 : 0) - (a.count > 0 ? 1 : 0)),
+    [syncedFiles]
+  );
+
+  const allEmpty = quotaMeta.every((item) => item.count === 0);
+  const shouldShowSection = (type: QuotaSectionType, count: number) =>
+    activeProviderTab === 'all' ? count > 0 || loading || allEmpty : activeProviderTab === type;
+
+  const renderSection = (type: QuotaSectionType) => {
+    switch (type) {
+      case CODEX_CONFIG.type:
+        return (
+          <QuotaSection
+            key={CODEX_CONFIG.type}
+            config={CODEX_CONFIG}
+            files={syncedFiles}
+            loading={loading}
+            disabled={disableControls}
+            searchQuery={searchQuery}
+            sortMode={sortMode}
+            viewMode={getSectionViewMode(CODEX_CONFIG.type)}
+            onViewModeChange={(viewMode) => setSectionViewMode(CODEX_CONFIG.type, viewMode)}
+            onReauthAccount={(file) => setCodexReauthTarget(createCodexReauthTargetFromAuthFile(file))}
+            accountDisplayMode={getAccountDisplayMode(CODEX_CONFIG.type)}
+            onAccountDisplayModeChange={(mode) => setAccountDisplayMode(CODEX_CONFIG.type, mode)}
+            headerSnapshotLookup={headerSnapshotLookup}
+          />
+        );
+      case CLAUDE_CONFIG.type:
+        return (
+          <QuotaSection
+            key={CLAUDE_CONFIG.type}
+            config={CLAUDE_CONFIG}
+            files={syncedFiles}
+            loading={loading}
+            disabled={disableControls}
+            searchQuery={searchQuery}
+            sortMode={sortMode}
+            viewMode={getSectionViewMode(CLAUDE_CONFIG.type)}
+            onViewModeChange={(viewMode) => setSectionViewMode(CLAUDE_CONFIG.type, viewMode)}
+            accountDisplayMode={getAccountDisplayMode(CLAUDE_CONFIG.type)}
+            onAccountDisplayModeChange={(mode) => setAccountDisplayMode(CLAUDE_CONFIG.type, mode)}
+          />
+        );
+      case ANTIGRAVITY_CONFIG.type:
+        return (
+          <QuotaSection
+            key={ANTIGRAVITY_CONFIG.type}
+            config={ANTIGRAVITY_CONFIG}
+            files={syncedFiles}
+            loading={loading}
+            disabled={disableControls}
+            searchQuery={searchQuery}
+            sortMode={sortMode}
+            viewMode={getSectionViewMode(ANTIGRAVITY_CONFIG.type)}
+            onViewModeChange={(viewMode) => setSectionViewMode(ANTIGRAVITY_CONFIG.type, viewMode)}
+            accountDisplayMode={getAccountDisplayMode(ANTIGRAVITY_CONFIG.type)}
+            onAccountDisplayModeChange={(mode) => setAccountDisplayMode(ANTIGRAVITY_CONFIG.type, mode)}
+          />
+        );
+      case KIMI_CONFIG.type:
+        return (
+          <QuotaSection
+            key={KIMI_CONFIG.type}
+            config={KIMI_CONFIG}
+            files={syncedFiles}
+            loading={loading}
+            disabled={disableControls}
+            searchQuery={searchQuery}
+            sortMode={sortMode}
+            viewMode={getSectionViewMode(KIMI_CONFIG.type)}
+            onViewModeChange={(viewMode) => setSectionViewMode(KIMI_CONFIG.type, viewMode)}
+            accountDisplayMode={getAccountDisplayMode(KIMI_CONFIG.type)}
+            onAccountDisplayModeChange={(mode) => setAccountDisplayMode(KIMI_CONFIG.type, mode)}
+          />
+        );
+      case XAI_CONFIG.type:
+        return (
+          <QuotaSection
+            key={XAI_CONFIG.type}
+            config={XAI_CONFIG}
+            files={syncedFiles}
+            loading={loading}
+            disabled={disableControls}
+            searchQuery={searchQuery}
+            sortMode={sortMode}
+            viewMode={getSectionViewMode(XAI_CONFIG.type)}
+            onViewModeChange={(viewMode) => setSectionViewMode(XAI_CONFIG.type, viewMode)}
+            accountDisplayMode={getAccountDisplayMode(XAI_CONFIG.type)}
+            onAccountDisplayModeChange={(mode) => setAccountDisplayMode(XAI_CONFIG.type, mode)}
+          />
+        );
+      default:
+        return null;
+    }
+  };
+
   return (
     <div className={styles.container}>
       {error && <div className={styles.errorBox}>{error}</div>}
+
+      <div
+        style={{
+          display: 'flex',
+          flexWrap: 'wrap',
+          gap: 8,
+          alignItems: 'center',
+        }}
+      >
+        <button
+          type="button"
+          className={`btn btn-sm ${activeProviderTab === 'all' ? 'btn-primary' : 'btn-secondary'}`}
+          onClick={() => setActiveProviderTab('all')}
+        >
+          {t('common.all', { defaultValue: 'All' })} ({syncedFiles.length})
+        </button>
+        {quotaMeta.map(({ type, i18nPrefix, count }) => (
+          <button
+            key={type}
+            type="button"
+            className={`btn btn-sm ${activeProviderTab === type ? 'btn-primary' : 'btn-secondary'}`}
+            onClick={() => setActiveProviderTab(type)}
+            style={count === 0 && activeProviderTab !== type ? { opacity: 0.6 } : undefined}
+          >
+            {t(`${i18nPrefix}.title`, { defaultValue: type })} ({count})
+          </button>
+        ))}
+      </div>
 
       <div className={styles.toolbar}>
         <div className={styles.toolbarField}>
@@ -213,70 +348,9 @@ export function QuotaPage() {
         </div>
       </div>
 
-      <QuotaSection
-        config={CODEX_CONFIG}
-        files={syncedFiles}
-        loading={loading}
-        disabled={disableControls}
-        searchQuery={searchQuery}
-        sortMode={sortMode}
-        viewMode={getSectionViewMode(CODEX_CONFIG.type)}
-        onViewModeChange={(viewMode) => setSectionViewMode(CODEX_CONFIG.type, viewMode)}
-        onReauthAccount={(file) => setCodexReauthTarget(createCodexReauthTargetFromAuthFile(file))}
-        accountDisplayMode={getAccountDisplayMode(CODEX_CONFIG.type)}
-        onAccountDisplayModeChange={(mode) => setAccountDisplayMode(CODEX_CONFIG.type, mode)}
-        headerSnapshotLookup={headerSnapshotLookup}
-      />
-      <QuotaSection
-        config={CLAUDE_CONFIG}
-        files={syncedFiles}
-        loading={loading}
-        disabled={disableControls}
-        searchQuery={searchQuery}
-        sortMode={sortMode}
-        viewMode={getSectionViewMode(CLAUDE_CONFIG.type)}
-        onViewModeChange={(viewMode) => setSectionViewMode(CLAUDE_CONFIG.type, viewMode)}
-        accountDisplayMode={getAccountDisplayMode(CLAUDE_CONFIG.type)}
-        onAccountDisplayModeChange={(mode) => setAccountDisplayMode(CLAUDE_CONFIG.type, mode)}
-      />
-      <QuotaSection
-        config={ANTIGRAVITY_CONFIG}
-        files={syncedFiles}
-        loading={loading}
-        disabled={disableControls}
-        searchQuery={searchQuery}
-        sortMode={sortMode}
-        viewMode={getSectionViewMode(ANTIGRAVITY_CONFIG.type)}
-        onViewModeChange={(viewMode) => setSectionViewMode(ANTIGRAVITY_CONFIG.type, viewMode)}
-        accountDisplayMode={getAccountDisplayMode(ANTIGRAVITY_CONFIG.type)}
-        onAccountDisplayModeChange={(mode) =>
-          setAccountDisplayMode(ANTIGRAVITY_CONFIG.type, mode)
-        }
-      />
-      <QuotaSection
-        config={KIMI_CONFIG}
-        files={syncedFiles}
-        loading={loading}
-        disabled={disableControls}
-        searchQuery={searchQuery}
-        sortMode={sortMode}
-        viewMode={getSectionViewMode(KIMI_CONFIG.type)}
-        onViewModeChange={(viewMode) => setSectionViewMode(KIMI_CONFIG.type, viewMode)}
-        accountDisplayMode={getAccountDisplayMode(KIMI_CONFIG.type)}
-        onAccountDisplayModeChange={(mode) => setAccountDisplayMode(KIMI_CONFIG.type, mode)}
-      />
-      <QuotaSection
-        config={XAI_CONFIG}
-        files={syncedFiles}
-        loading={loading}
-        disabled={disableControls}
-        searchQuery={searchQuery}
-        sortMode={sortMode}
-        viewMode={getSectionViewMode(XAI_CONFIG.type)}
-        onViewModeChange={(viewMode) => setSectionViewMode(XAI_CONFIG.type, viewMode)}
-        accountDisplayMode={getAccountDisplayMode(XAI_CONFIG.type)}
-        onAccountDisplayModeChange={(mode) => setAccountDisplayMode(XAI_CONFIG.type, mode)}
-      />
+      {quotaMeta
+        .filter(({ type, count }) => shouldShowSection(type, count))
+        .map(({ type }) => renderSection(type))}
 
       <CodexReauthDialog
         open={Boolean(codexReauthTarget)}

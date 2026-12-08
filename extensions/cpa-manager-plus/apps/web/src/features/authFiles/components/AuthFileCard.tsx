@@ -6,8 +6,8 @@ import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
 import { SelectionCheckbox } from '@/components/ui/SelectionCheckbox';
 import { ToggleSwitch } from '@/components/ui/ToggleSwitch';
 import {
-  IconBinary,
   IconDownload,
+  IconFlask,
   IconInfo,
   IconModelCluster,
   IconRefreshCw,
@@ -460,7 +460,7 @@ export function AuthFileCard(props: AuthFileCardProps) {
                           aria-label={t('ai_providers.pelican_button')}
                           disabled={disableControls}
                         >
-                          <IconBinary className={styles.actionIcon} size={16} />
+                          <IconFlask className={styles.actionIcon} size={16} />
                         </Button>
                       )}
                       <Button

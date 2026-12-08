@@ -328,43 +328,48 @@ textarea {
 
 .notification-container {
   position: fixed;
-  top: calc(var(--header-height, 50px) + 12px);
-  right: $spacing-lg;
+  top: 14px;
+  left: 50%;
+  transform: translateX(-50%);
   display: flex;
   flex-direction: column;
+  align-items: center;
   gap: $spacing-sm;
-  z-index: 10050;
-  max-width: 360px;
+  z-index: $z-notification;
+  width: min(420px, calc(100vw - 32px));
+  pointer-events: none;
 }
 
 @keyframes notification-enter {
   from {
     opacity: 0;
-    transform: translateX(100%);
+    transform: translateY(-12px) scale(0.98);
   }
   to {
     opacity: 1;
-    transform: translateX(0);
+    transform: translateY(0) scale(1);
   }
 }
 
 @keyframes notification-exit {
   from {
     opacity: 1;
-    transform: translateX(0);
+    transform: translateY(0) scale(1);
   }
   to {
     opacity: 0;
-    transform: translateX(100%);
+    transform: translateY(-10px) scale(0.98);
   }
 }
 
 .notification {
-  padding: $spacing-md;
+  pointer-events: auto;
+  width: 100%;
+  padding: 12px 16px;
   border-radius: var(--app-radius-md);
-  box-shadow: var(--glass-shadow);
-  border: 1px solid var(--glass-border);
-  background: var(--glass-bg);
+  box-shadow: var(--shadow-md);
+  border: 1px solid var(--border-primary);
+  background: var(--app-surface-strong);
   color: var(--text-primary);
   backdrop-filter: var(--glass-backdrop-filter);
   -webkit-backdrop-filter: var(--glass-backdrop-filter);
@@ -375,11 +380,11 @@ textarea {
 
   // Animation states
   &.entering {
-    animation: notification-enter 0.3s ease-out forwards;
+    animation: notification-enter 0.22s ease-out forwards;
   }
 
   &.exiting {
-    animation: notification-exit 0.3s ease-in forwards;
+    animation: notification-exit 0.2s ease-in forwards;
   }
 
   &.success {
@@ -518,7 +523,8 @@ textarea {
 .modal-overlay {
   position: fixed;
   inset: 0;
-  background: rgba(0, 0, 0, 0.35);
+  background: rgba(15, 23, 42, 0.45);
+  backdrop-filter: blur(2px);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -526,11 +532,11 @@ textarea {
   padding: $spacing-lg;
 
   &.modal-overlay-entering {
-    animation: modal-overlay-fade-in 0.25s ease-out forwards;
+    animation: modal-overlay-fade-in 0.18s ease-out forwards;
   }
 
   &.modal-overlay-closing {
-    animation: modal-overlay-fade-out 0.35s ease-in forwards;
+    animation: modal-overlay-fade-out 0.18s ease-in forwards;
   }
 }
 
@@ -553,32 +559,31 @@ textarea {
 }
 
 .modal {
-  background: var(--bg-primary);
+  background: var(--app-surface-strong);
   border-radius: $radius-lg;
-  border: 1px solid var(--border-color);
-  box-shadow: $shadow-lg;
+  border: 1px solid var(--border-primary);
+  box-shadow: var(--shadow-lg);
   max-width: 100%;
   max-height: 90vh;
   overflow: hidden;
   display: flex;
   flex-direction: column;
   position: relative;
-  // 关闭按钮中心位置: right 12px + 16px = 28px, top 12px + 16px = 28px
-  transform-origin: calc(100% - 28px) 28px;
+  transform-origin: center center;
 
   &.modal-entering {
-    animation: modal-scale-in 0.3s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+    animation: modal-scale-in 0.2s cubic-bezier(0.16, 1, 0.3, 1) forwards;
   }
 
   &.modal-closing {
-    animation: modal-collapse-to-close 0.35s cubic-bezier(0.4, 0, 0.2, 1) forwards;
+    animation: modal-collapse-to-close 0.18s ease-in forwards;
   }
 }
 
 @keyframes modal-scale-in {
   from {
     opacity: 0;
-    transform: scale(0.85) translateY(20px);
+    transform: scale(0.96) translateY(8px);
   }
   to {
     opacity: 1;
@@ -589,11 +594,11 @@ textarea {
 @keyframes modal-collapse-to-close {
   0% {
     opacity: 1;
-    transform: scale(1);
+    transform: scale(1) translateY(0);
   }
   100% {
     opacity: 0;
-    transform: scale(0);
+    transform: scale(0.97) translateY(6px);
   }
 }
 
