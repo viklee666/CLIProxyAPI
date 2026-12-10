@@ -34,18 +34,17 @@ Codex stored credentials automatically withhold bounded stream bootstrap events 
 
 All AI provider editors expose `request-scoped-errors`, including Codex, Claude, Gemini, Interactions, Vertex, xAI, Meta, and OpenAI-compatible providers. OAuth provider defaults use `oauth-request-scoped-errors`; credential metadata overrides still take precedence.
 
-Each rule matches an HTTP status and at least one body substring or regular expression. Optional `retry-count` specifies additional attempts on the same credential (default `0`), and `retry-interval-seconds` specifies the delay between attempts (default `0`). For example:
+Each rule matches an HTTP status. Body substrings (`match`) and regular expressions (`match-regexr`) are optional: when both are omitted, empty, or contain only blank entries, the status code alone matches, even if the upstream response body is empty. If either contains a nonblank entry, at least one substring or regex must also match. Rules are evaluated in order, so place more specific body rules before a general status-only rule. Optional `retry-count` specifies additional attempts on the same credential (default `0`), and `retry-interval-seconds` specifies the delay between attempts (default `0`). For example:
 
 ```yaml
 request-scoped-errors:
-  - status: 503
-    match: ["temporarily unavailable"]
-    retry-count: 2
-    retry-interval-seconds: 3
-    action: continue-and-cooldown
+  - status: 401
+    retry-count: 5
+    retry-interval-seconds: 1
+    action: stop
 ```
 
-This performs at most three attempts: the original plus two retries, three seconds apart. Intermediate matched failures are kept internal and do not change credential health or cooldown state. A success returns normally. A nonmatching error immediately returns to normal error handling. After retries are exhausted, the final matching rule's existing action applies: `stop`, `stop-and-cooldown`, `continue`, or `continue-and-cooldown`. For credentials that permit failover, explicit continue actions exclude the failed identity for that request and permit trying other authorized credentials across priority tiers. Ordinary unmatched errors retain the strict-priority behavior described above.
+This retries any upstream HTTP 401 response at most five times after the original attempt, one second apart, regardless of its error text. Intermediate matched failures are kept internal and do not change credential health or cooldown state. A success returns normally. A nonmatching error immediately returns to normal error handling. After retries are exhausted, the final matching rule's existing action applies: `stop`, `stop-and-cooldown`, `continue`, or `continue-and-cooldown`. For credentials that permit failover, explicit continue actions exclude the failed identity for that request and permit trying other authorized credentials across priority tiers. Ordinary unmatched errors retain the strict-priority behavior described above.
 
 Configured providers (`*-api-key` and `openai-compatibility`, including keyless endpoints) also honor these explicit same-credential retries. For example, `retry-count: 5` makes at most six upstream attempts. Setting only `retry-interval-seconds` leaves the default retry count at zero and does not enable retries. Configured providers keep ordinary credential/model failover, global and per-provider `request-retry`, executor retries, and handler bootstrap retries disabled; custom error rules enable only the same-credential retry loop.
 

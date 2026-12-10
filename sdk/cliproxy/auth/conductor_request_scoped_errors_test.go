@@ -58,6 +58,61 @@ type customStatusError struct {
 	retryAfter *time.Duration
 }
 
+func TestRequestScopedErrors_StatusOnlyAndOptionalBodyFilters(t *testing.T) {
+	for _, tc := range []struct {
+		name        string
+		match       []string
+		matchRegexr []string
+		body        string
+		status      int
+		wantMatch   bool
+	}{
+		{name: "status only", status: 401, body: "any upstream error", wantMatch: true},
+		{name: "empty body", status: 401, wantMatch: true},
+		{name: "empty arrays", status: 401, match: []string{}, matchRegexr: []string{}, wantMatch: true},
+		{name: "blank filters", status: 401, match: []string{"", " \t"}, matchRegexr: []string{"\n", ""}, wantMatch: true},
+		{name: "different status", status: 403, body: "any upstream error"},
+		{name: "text match", status: 401, match: []string{"expired"}, body: "token expired", wantMatch: true},
+		{name: "text mismatch", status: 401, match: []string{"expired"}, matchRegexr: []string{""}, body: "unauthorized"},
+		{name: "regex match", status: 401, match: []string{""}, matchRegexr: []string{"token.*expired$"}, body: "token has expired", wantMatch: true},
+		{name: "regex mismatch", status: 401, matchRegexr: []string{"expired$"}, body: "unauthorized"},
+		{name: "invalid regex is not a wildcard", status: 401, matchRegexr: []string{"["}, body: "unauthorized"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			auth := &Auth{Metadata: map[string]any{"request_scoped_errors": []internalconfig.RequestScopedErrorRule{{
+				Status: 401, Match: tc.match, MatchRegexr: tc.matchRegexr, Action: "stop", RetryCount: 5,
+			}}}}
+			for _, err := range []error{
+				customStatusError{code: tc.status, msg: tc.body},
+				fmt.Errorf("wrapped: %w", customStatusError{code: tc.status, msg: tc.body}),
+			} {
+				rule, ok := matchRequestScopedErrorRule(auth, err, nil)
+				if ok != tc.wantMatch || ok && (rule.Action != "stop" || rule.RetryCount != 5) {
+					t.Fatalf("matched=%t rule=%+v, want match=%t", ok, rule, tc.wantMatch)
+				}
+			}
+		})
+	}
+}
+
+func TestRequestScopedErrors_StatusOnlyRulesRespectOrderAndAction(t *testing.T) {
+	err := customStatusError{code: 401, msg: "unauthorized"}
+	for _, firstAction := range []string{"stop", "continue-and-cooldown"} {
+		auth := &Auth{Metadata: map[string]any{"request_scoped_errors": []internalconfig.RequestScopedErrorRule{
+			{Status: 401, Action: "invalid"},
+			{Status: 401, Match: []string{"unmatched"}, Action: "continue"},
+			{Status: 401, Action: firstAction},
+			{Status: 401, Action: "stop-and-cooldown"},
+		}}}
+		if action, ok := matchRequestScopedErrorAction(auth, err, nil); !ok || action != firstAction {
+			t.Fatalf("action=%q matched=%t, want first valid rule %q", action, ok, firstAction)
+		}
+		if _, ok := matchRequestScopedErrorRule(auth, nil, nil); ok {
+			t.Fatal("status-only rule matched a successful execution")
+		}
+	}
+}
+
 func TestUnwrapExecutionBoundaryErrorRemovesInternalMarkers(t *testing.T) {
 	t.Parallel()
 

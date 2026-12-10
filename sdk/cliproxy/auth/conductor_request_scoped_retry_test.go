@@ -33,7 +33,7 @@ func TestConfigProviderRequestScopedRetryExecution(t *testing.T) {
 							ID: t.Name() + "-primary", Provider: provider, Status: StatusActive,
 							Attributes: map[string]string{AttributeSource: "config:codex[0]", AttributeAuthKind: AuthKindAPIKey, "priority": "10"},
 							Metadata: map[string]any{"request_scoped_errors": []internalconfig.RequestScopedErrorRule{{
-								Status: http.StatusUnauthorized, Match: []string{"matched rejection"}, Action: action,
+								Status: http.StatusUnauthorized, Action: action,
 								RetryCount: 5, RetryIntervalSeconds: 1,
 							}}},
 						}
@@ -265,7 +265,7 @@ func TestRequestScopedRetryOAuthDefaultsRespectDisabledRetries(t *testing.T) {
 	for _, disabled := range []bool{false, true} {
 		m := NewManager(nil, nil, nil)
 		m.SetConfig(&internalconfig.Config{OAuthRequestScopedErrors: map[string][]internalconfig.RequestScopedErrorRule{
-			"codex": {{Status: 503, Match: []string{"busy"}, Action: "stop", RetryCount: 2}},
+			"codex": {{Status: 503, Action: "stop", RetryCount: 2}},
 		}})
 		auth := &Auth{Provider: "codex", Attributes: map[string]string{"auth_kind": "oauth", AttributeSourceBackend: AuthSourceFile}}
 		ctx := cliproxyexecutor.WithRequestRetryState(context.Background())

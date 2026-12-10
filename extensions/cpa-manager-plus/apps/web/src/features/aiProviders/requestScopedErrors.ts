@@ -46,15 +46,6 @@ export const parseRequestScopedErrors = (
     ) {
       return { rules: null, error: 'invalid_match' };
     }
-    if (
-      validateValues &&
-      ![
-        ...((match as string[] | undefined) ?? []),
-        ...((matchRegexr as string[] | undefined) ?? []),
-      ].some((entry) => entry.trim())
-    ) {
-      return { rules: null, error: 'empty_match' };
-    }
     const action = record.action;
     if (
       (validateValues && action === undefined) ||

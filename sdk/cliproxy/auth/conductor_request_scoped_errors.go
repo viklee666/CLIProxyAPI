@@ -209,28 +209,33 @@ func matchRequestScopedErrorRule(auth *Auth, err error, cfg *internalconfig.Conf
 		if rule.Status <= 0 || rule.Status != statusCode {
 			continue
 		}
-		if len(rule.Match) == 0 && len(rule.MatchRegexr) == 0 {
-			continue
-		}
-
+		// Empty body filters make this a status-only rule. Nonempty text and
+		// regex filters retain their existing OR matching semantics.
+		hasBodyFilter := false
 		matched := false
 		for _, substr := range rule.Match {
-			if substr != "" && strings.Contains(body, substr) {
+			if strings.TrimSpace(substr) == "" {
+				continue
+			}
+			hasBodyFilter = true
+			if strings.Contains(body, substr) {
 				matched = true
 				break
 			}
 		}
 		if !matched {
 			for _, pattern := range rule.MatchRegexr {
-				if pattern != "" {
-					if re, errCompile := regexp.Compile(pattern); errCompile == nil && re.MatchString(body) {
-						matched = true
-						break
-					}
+				if strings.TrimSpace(pattern) == "" {
+					continue
+				}
+				hasBodyFilter = true
+				if re, errCompile := regexp.Compile(pattern); errCompile == nil && re.MatchString(body) {
+					matched = true
+					break
 				}
 			}
 		}
-		if !matched {
+		if hasBodyFilter && !matched {
 			continue
 		}
 

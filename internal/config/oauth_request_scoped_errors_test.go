@@ -91,7 +91,13 @@ func TestSanitizeOAuthRequestScopedErrors(t *testing.T) {
 					Action: "stop",
 				},
 				{
-					Status: 400, // missing match / action
+					Status: 400, // missing action
+				},
+				{
+					Status: 401, Action: " STOP ", RetryCount: 5, RetryIntervalSeconds: 1,
+				},
+				{
+					Status: 503, Match: []string{"", " \t"}, MatchRegexr: []string{""}, Action: "continue",
 				},
 			},
 			" empty-channel ": {},
@@ -105,8 +111,8 @@ func TestSanitizeOAuthRequestScopedErrors(t *testing.T) {
 	}
 
 	rules := cfg.OAuthRequestScopedErrors["vertex"]
-	if len(rules) != 1 {
-		t.Fatalf("expected 1 rule for vertex, got %d", len(rules))
+	if len(rules) != 3 {
+		t.Fatalf("expected 3 rules for vertex, got %d", len(rules))
 	}
 	if rules[0].Status != 400 || rules[0].Action != "stop" {
 		t.Errorf("unexpected sanitized rule: %+v", rules[0])
@@ -116,5 +122,11 @@ func TestSanitizeOAuthRequestScopedErrors(t *testing.T) {
 	}
 	if len(rules[0].MatchRegexr) != 1 || rules[0].MatchRegexr[0] != "^error.*" {
 		t.Errorf("unexpected sanitized regexr: %+v", rules[0].MatchRegexr)
+	}
+	if rules[1].Status != 401 || rules[1].Action != "stop" || rules[1].RetryCount != 5 || rules[1].RetryIntervalSeconds != 1 {
+		t.Fatalf("status-only rule lost: %+v", rules[1])
+	}
+	if rules[2].Status != 503 || rules[2].Action != "continue" || len(rules[2].Match) != 0 || len(rules[2].MatchRegexr) != 0 {
+		t.Fatalf("blank body filters not normalized to status-only: %+v", rules[2])
 	}
 }

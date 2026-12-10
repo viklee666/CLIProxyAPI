@@ -923,8 +923,12 @@ nonstream-keepalive-interval: 0
 #   meta:
 #     - "muse-spark-1.1"
 
-# All provider request-scoped-errors rules also accept retry-count (additional attempts,
-# default 0) and retry-interval-seconds (default 0). Matching failures retry the same
+# All provider request-scoped-errors rules match status first. Body match and
+# match-regexr filters are optional; omit or leave both blank to match that status
+# regardless of the upstream error text, including an empty response body.
+# Rules apply in order; put specific body filters before status-only rules.
+# Rules also accept retry-count (additional attempts, default 0) and
+# retry-interval-seconds (default 0). Matching failures retry the same
 # credential before applying action, without exposing intermediate errors downstream.
 # This includes configured API-key/keyless providers; request-retry remains disabled
 # for them. Setting only retry-interval-seconds does not enable retries.
