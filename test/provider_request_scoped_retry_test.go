@@ -18,6 +18,8 @@ func TestConfigProviderRequestScopedRetriesReachUpstream(t *testing.T) {
 			for _, tc := range []struct {
 				name         string
 				status       int
+				statusOnly   bool
+				emptyBody    bool
 				ruleOptions  string
 				wantAttempts int
 			}{
@@ -25,6 +27,10 @@ func TestConfigProviderRequestScopedRetriesReachUpstream(t *testing.T) {
 				{name: "unavailable-five-retries", status: 503, ruleOptions: "        retry-count: 5\n", wantAttempts: 6},
 				{name: "interval-without-count", status: 401, ruleOptions: "        retry-interval-seconds: 5\n", wantAttempts: 1},
 				{name: "unmatched-body", status: 401, ruleOptions: "        retry-count: 5\n", wantAttempts: 1},
+				{name: "status-only", status: 401, statusOnly: true, ruleOptions: "        retry-count: 5\n", wantAttempts: 6},
+				{name: "status-only-empty-body", status: 401, statusOnly: true, emptyBody: true, ruleOptions: "        retry-count: 5\n", wantAttempts: 6},
+				{name: "status-only-empty-arrays", status: 401, statusOnly: true, ruleOptions: "        retry-count: 5\n        match: []\n        match-regexr: []\n", wantAttempts: 6},
+				{name: "status-only-blank-filters", status: 401, statusOnly: true, ruleOptions: "        retry-count: 5\n        match: [\"\", \"  \"]\n        match-regexr: [\"\"]\n", wantAttempts: 6},
 			} {
 				t.Run(fmt.Sprintf("%s/stream=%t/%s", provider, stream, tc.name), func(t *testing.T) {
 					var attemptsMu sync.Mutex
@@ -35,17 +41,23 @@ func TestConfigProviderRequestScopedRetriesReachUpstream(t *testing.T) {
 						attemptsMu.Unlock()
 						w.Header().Set("Content-Type", "application/json")
 						w.WriteHeader(tc.status)
-						_, _ = w.Write([]byte(`{"error":{"message":"matched upstream rejection","type":"upstream_error"}}`))
+						if !tc.emptyBody {
+							_, _ = w.Write([]byte(`{"error":{"message":"matched upstream rejection","type":"upstream_error"}}`))
+						}
 					}))
 					defer upstream.Close()
-					match := "matched upstream rejection"
-					if tc.name == "unmatched-body" {
-						match = "a different error"
+					match := ""
+					if !tc.statusOnly {
+						text := "matched upstream rejection"
+						if tc.name == "unmatched-body" {
+							text = "a different error"
+						}
+						match = fmt.Sprintf("        match: [%q]\n", text)
 					}
-					rules := fmt.Sprintf("    request-scoped-errors:\n      - status: %d\n        match: [%q]\n        action: stop\n%s", tc.status, match, tc.ruleOptions)
+					rules := fmt.Sprintf("    request-scoped-errors:\n      - status: %d\n%s        action: stop\n%s", tc.status, match, tc.ruleOptions)
 					handler := newSingleAttemptProviderHandler(t, provider, upstream.URL, rules)
 					response := singleAttemptChatRequest(t, handler, stream)
-					if response.Code != tc.status || !strings.Contains(response.Body.String(), "matched upstream rejection") {
+					if response.Code != tc.status || !tc.emptyBody && !strings.Contains(response.Body.String(), "matched upstream rejection") {
 						t.Fatalf("downstream status=%d body=%s, want original upstream error %d", response.Code, response.Body.String(), tc.status)
 					}
 					attemptsMu.Lock()

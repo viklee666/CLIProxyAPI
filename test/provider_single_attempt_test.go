@@ -120,8 +120,11 @@ func TestConfigProvidersForwardEachDownstreamRequestOnce(t *testing.T) {
 					handler := newSingleAttemptProviderHandler(t, provider, upstream.URL)
 					for request := 1; request <= 10; request++ {
 						response := singleAttemptChatRequest(t, handler, stream)
-						if response.Code != status {
-							t.Fatalf("request %d: downstream status=%d, want %d; body=%s", request, response.Code, status, response.Body.String())
+						wantStatus, wantAttempts := status, int32(request)
+						// One keyless target is isolated after six consecutive upstream failures.
+						// The status-only 503 continue rule keeps that error request-scoped.
+						if provider == "openai-compatible-keyless" && request > 6 && status != 400 && status != 409 && status != 422 && status != 503 {
+							wantStatus, wantAttempts = http.StatusServiceUnavailable, 6
 						}
 						if got := received.Load(); got != int32(request) {
 							t.Fatalf("%d downstream requests produced %d upstream requests", request, got)

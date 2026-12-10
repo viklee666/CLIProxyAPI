@@ -41,6 +41,14 @@ describe('provider custom error retries', () => {
       save: (original: ProviderKeyConfig, value: ProviderKeyConfig) => providersApi.updateNativeProviderLimits(kind, original, value),
     })),
   ];
+  it.each(cases)('preserves status-only rules for $section', async ({ section, load, save }) => {
+    const rule = { status: 401, action: 'stop', 'retry-count': 5, 'retry-interval-seconds': 1 };
+    mocks.get.mockResolvedValue({ [section]: [{ 'api-key': 'key', 'request-scoped-errors': [rule] }] });
+    const [record] = await load();
+    expect(record.requestScopedErrors).toEqual([{ status: 401, action: 'stop', retryCount: 5, retryIntervalSeconds: 1 }]);
+    await save(record, record);
+    expect(mocks.patch).toHaveBeenLastCalledWith(`/${section}`, expect.objectContaining({ value: expect.objectContaining({ 'request-scoped-errors': [rule] }) }));
+  });
   it.each(cases)('loads, saves and clears retry rules for $section', async ({ section, load, save }) => {
     const rawRule = { status: 503, match: ['busy'], 'match-regexr': ['overload.*'], action: 'continue', 'retry-count': 2, 'retry-interval-seconds': 3 };
     mocks.get.mockResolvedValue({ [section]: [{ 'api-key': 'key', 'request-scoped-errors': [rawRule] }] });

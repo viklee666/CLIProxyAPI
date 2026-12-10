@@ -33,6 +33,7 @@ describe('RequestScopedErrorsEditor', () => {
     expect(renderer.root.findAllByType('textarea')).toHaveLength(0);
     act(() => button('ai_providers.error_rule_add').props.onClick());
     expect(JSON.parse(value)).toEqual([{ status: 429, action: 'continue-and-cooldown' }]);
+    expect(renderer.root.findAllByProps({ role: 'alert' })).toHaveLength(0);
 
     // Intermediate status digits must leave the form editable while validation is shown.
     const statusInput = () => renderer.root.findAllByType(Input).find((node) => node.props.label === 'ai_providers.error_rule_status')!;
@@ -65,6 +66,10 @@ describe('RequestScopedErrorsEditor', () => {
         matchRegexr: ['limit.*reached'],
       },
     ]);
+    act(() => renderer.root.findAllByType('textarea')[0].props.onChange({ target: { value: '' } }));
+    act(() => renderer.root.findAllByType('textarea')[1].props.onChange({ target: { value: '' } }));
+    expect(renderer.root.findAllByProps({ role: 'alert' })).toHaveLength(0);
+    expect(JSON.parse(value)[0]).toMatchObject({ status: 400, match: [''], matchRegexr: [''] });
     act(() => button('ai_providers.error_rule_remove').props.onClick());
     expect(value).toBe('[]');
     act(() => renderer.unmount());
