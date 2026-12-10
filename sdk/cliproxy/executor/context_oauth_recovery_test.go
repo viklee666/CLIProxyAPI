@@ -5,6 +5,22 @@ import (
 	"testing"
 )
 
+func TestConfiguredProviderRetrySuppressionAllowsExplicitScopedRetries(t *testing.T) {
+	ctx := WithRequestRetryState(context.Background())
+	DisableConfiguredProviderRetries(ctx)
+	if !RequestRetriesDisabled(ctx) {
+		t.Fatal("configured provider retry suppression was not applied")
+	}
+	if RequestScopedRetriesDisabled(ctx) {
+		t.Fatal("configured provider suppression must allow explicit scoped retries")
+	}
+
+	DisableRequestRetries(ctx)
+	if !RequestScopedRetriesDisabled(ctx) {
+		t.Fatal("explicit retry suppression must disable scoped retries")
+	}
+}
+
 func TestOAuthRecoveryDoesNotEnableOrdinaryRetries(t *testing.T) {
 	ctx := WithRequestRetryState(context.Background())
 	DisableRequestRetries(ctx)

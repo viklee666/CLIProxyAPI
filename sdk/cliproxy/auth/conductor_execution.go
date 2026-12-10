@@ -1622,7 +1622,7 @@ func (m *Manager) prepareHomeRequestAuth(ctx context.Context, executor ProviderE
 	}
 	auth := selection.CloneAuth()
 	if auth.AuthSourceKind() == AuthSourceConfig {
-		cliproxyexecutor.DisableRequestRetries(ctx)
+		cliproxyexecutor.DisableConfiguredProviderRetries(ctx)
 	}
 	prepared, errPrepare := m.prepareHomeAuthSnapshot(ctx, executor, auth)
 	if errPrepare != nil {
@@ -1697,9 +1697,11 @@ func (m *Manager) persistPreparedHomeAuth(ctx context.Context, updated *Auth) (*
 }
 
 func (m *Manager) prepareRequestAuth(ctx context.Context, executor ProviderExecutor, auth *Auth) (*Auth, error) {
-	// Configured AI providers, including keyless endpoints, get one attempt per request.
+	// Configured AI providers, including keyless endpoints, disable ordinary
+	// retries and credential failover. Matching request-scoped rules may still
+	// request additional attempts on the same credential.
 	if auth.AuthSourceKind() == AuthSourceConfig {
-		cliproxyexecutor.DisableRequestRetries(ctx)
+		cliproxyexecutor.DisableConfiguredProviderRetries(ctx)
 	}
 	if m == nil || executor == nil || auth == nil {
 		return auth, nil

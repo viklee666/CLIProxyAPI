@@ -2,7 +2,10 @@ package auth
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"fmt"
+	"net/http"
 	"reflect"
 	"strings"
 	"testing"
@@ -11,8 +14,118 @@ import (
 
 	internalconfig "github.com/router-for-me/CLIProxyAPI/v7/internal/config"
 	"github.com/router-for-me/CLIProxyAPI/v7/internal/registry"
+	"github.com/router-for-me/CLIProxyAPI/v7/sdk/cliproxy/executionregistry"
 	cliproxyexecutor "github.com/router-for-me/CLIProxyAPI/v7/sdk/cliproxy/executor"
 )
+
+func TestConfigProviderRequestScopedRetryExecution(t *testing.T) {
+	for _, homeMode := range []bool{false, true} {
+		for _, mode := range []string{"execute", "count", "stream-http", "stream-bootstrap", "stream-mixed"} {
+			for _, outcome := range []string{"success", "stop", "stop-and-cooldown", "continue", "continue-and-cooldown", "disabled"} {
+				t.Run(fmt.Sprintf("home=%t/%s/%s", homeMode, mode, outcome), func(t *testing.T) {
+					synctest.Test(t, func(t *testing.T) {
+						const provider, model = "codex", "config-scoped-retry-model"
+						action := outcome
+						if outcome == "success" || outcome == "disabled" {
+							action = "stop-and-cooldown"
+						}
+						primary := &Auth{
+							ID: t.Name() + "-primary", Provider: provider, Status: StatusActive,
+							Attributes: map[string]string{AttributeSource: "config:codex[0]", AttributeAuthKind: AuthKindAPIKey, "priority": "10"},
+							Metadata: map[string]any{"request_scoped_errors": []internalconfig.RequestScopedErrorRule{{
+								Status: http.StatusUnauthorized, Match: []string{"matched rejection"}, Action: action,
+								RetryCount: 5, RetryIntervalSeconds: 1,
+							}}},
+						}
+						backup := &Auth{ID: t.Name() + "-backup", Provider: provider, Status: StatusActive}
+						m := NewManager(nil, &FillFirstSelector{}, nil)
+						m.SetConfig(&internalconfig.Config{Home: internalconfig.HomeConfig{Enabled: homeMode}})
+						m.SetRetryConfig(8, 0, 0)
+						for _, a := range []*Auth{primary, backup} {
+							if _, errRegister := m.Register(WithSkipPersist(context.Background()), a); errRegister != nil {
+								t.Fatal(errRegister)
+							}
+							registry.GetGlobalRegistry().RegisterClient(a.ID, provider, []*registry.ModelInfo{{ID: model}})
+							t.Cleanup(func() { registry.GetGlobalRegistry().UnregisterClient(a.ID) })
+						}
+						if homeMode {
+							response, errMarshal := json.Marshal(homeAuthDispatchResponse{Auth: *primary})
+							if errMarshal != nil {
+								t.Fatal(errMarshal)
+							}
+							m.PublishHomeDispatch(&accessIsolationHomeDispatcher{response: response}, executionregistry.New(), 1)
+						}
+						calls := 0
+						call := func(ctx context.Context, a *Auth, _ cliproxyexecutor.Request, _ cliproxyexecutor.Options) (cliproxyexecutor.Response, error) {
+							calls++
+							if a.ID != primary.ID || !cliproxyexecutor.RequestRetriesDisabled(ctx) {
+								t.Fatal("custom retries changed credential or enabled ordinary retries")
+							}
+							cliproxyexecutor.MarkUpstreamAttempt(ctx)
+							if !homeMode {
+								current, _ := m.GetByID(primary.ID)
+								if current.Disabled || current.LastError != nil || current.ModelStates[model] != nil {
+									t.Fatal("credential penalized before custom retries finished")
+								}
+							}
+							if outcome == "success" && calls == 3 {
+								return cliproxyexecutor.Response{Payload: []byte(`{"ok":true}`)}, nil
+							}
+							return cliproxyexecutor.Response{}, customStatusError{code: http.StatusUnauthorized, msg: "matched rejection"}
+						}
+						executor := &customStreamMockExecutor{identifier: provider, mockCustomErrorExecutor: mockCustomErrorExecutor{executeFn: call, countFn: call}}
+						executor.streamFn = func(ctx context.Context, a *Auth, req cliproxyexecutor.Request, opts cliproxyexecutor.Options) (*cliproxyexecutor.StreamResult, error) {
+							resp, errStream := call(ctx, a, req, opts)
+							if errStream != nil && (mode == "stream-http" || mode == "stream-mixed" && calls == 1) {
+								return nil, errStream
+							}
+							chunks := make(chan cliproxyexecutor.StreamChunk, 1)
+							chunks <- cliproxyexecutor.StreamChunk{Payload: resp.Payload, Err: errStream}
+							close(chunks)
+							return &cliproxyexecutor.StreamResult{Chunks: chunks}, nil
+						}
+						m.RegisterExecutor(executor)
+						ctx := cliproxyexecutor.WithRequestRetryState(t.Context())
+						if outcome == "disabled" {
+							cliproxyexecutor.DisableRequestRetries(ctx)
+						}
+						start := time.Now()
+						req := cliproxyexecutor.Request{Model: model}
+						var err error
+						switch mode {
+						case "execute":
+							_, err = m.Execute(ctx, []string{provider}, req, cliproxyexecutor.Options{})
+						case "count":
+							_, err = m.ExecuteCount(ctx, []string{provider}, req, cliproxyexecutor.Options{})
+						default:
+							var stream *cliproxyexecutor.StreamResult
+							stream, err = m.ExecuteStream(ctx, []string{provider}, req, cliproxyexecutor.Options{})
+							if stream != nil {
+								for chunk := range stream.Chunks {
+									if chunk.Err != nil {
+										err = chunk.Err
+									}
+								}
+							}
+						}
+						wantCalls := 6
+						if outcome == "success" {
+							wantCalls = 3
+						} else if outcome == "disabled" {
+							wantCalls = 1
+						}
+						if calls != wantCalls || time.Since(start) != time.Duration(wantCalls-1)*time.Second {
+							t.Fatalf("calls=%d elapsed=%v, want %d calls one second apart", calls, time.Since(start), wantCalls)
+						}
+						if outcome == "success" && err != nil || outcome != "success" && statusCodeFromError(err) != http.StatusUnauthorized {
+							t.Fatalf("error=%v for %s", err, outcome)
+						}
+					})
+				})
+			}
+		}
+	}
+}
 
 func TestRequestScopedRetryExecution(t *testing.T) {
 	for _, provider := range []string{"codex", "claude", "gemini", "interactions", "vertex", "xai", "meta", "openai-compatible-test"} {
@@ -103,40 +216,48 @@ func TestRequestScopedRetryExecution(t *testing.T) {
 }
 
 func TestRequestScopedRetryDelayAndCancellation(t *testing.T) {
-	for _, cancelWait := range []bool{false, true} {
-		t.Run(map[bool]string{false: "delay", true: "cancellation"}[cancelWait], func(t *testing.T) {
-			synctest.Test(t, func(t *testing.T) {
-				ctx, cancel := context.WithCancel(context.Background())
-				defer cancel()
-				m := NewManager(nil, nil, nil)
-				auth := &Auth{Metadata: map[string]any{"request_scoped_errors": []internalconfig.RequestScopedErrorRule{{Status: 503, Match: []string{"busy"}, Action: "stop", RetryCount: 2, RetryIntervalSeconds: 3}}}}
-				done := make(chan error, 1)
-				calls := 0
-				start := time.Now()
-				go func() {
-					var budget requestScopedRetryBudget
-					done <- m.retryRequestScopedError(ctx, auth, customStatusError{code: 503, msg: "busy"}, &budget, func(context.Context) error {
-						calls++
-						if calls == 1 {
-							return customStatusError{code: 503, msg: "busy"}
-						}
-						return nil
-					})
-				}()
-				if cancelWait {
-					synctest.Wait()
-					cancel()
-				}
-				err := <-done
-				if cancelWait {
-					if !errors.Is(err, context.Canceled) || calls != 0 {
-						t.Fatalf("error=%v calls=%d", err, calls)
+	for _, source := range []string{AuthSourceFile, AuthSourceConfig} {
+		for _, cancelWait := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s/cancel=%t", source, cancelWait), func(t *testing.T) {
+				synctest.Test(t, func(t *testing.T) {
+					ctx, cancel := context.WithCancel(cliproxyexecutor.WithRequestRetryState(t.Context()))
+					defer cancel()
+					m := NewManager(nil, nil, nil)
+					auth := &Auth{
+						Attributes: map[string]string{AttributeSourceBackend: source},
+						Metadata:   map[string]any{"request_scoped_errors": []internalconfig.RequestScopedErrorRule{{Status: 503, Match: []string{"busy"}, Action: "stop", RetryCount: 2, RetryIntervalSeconds: 3}}},
 					}
-				} else if err != nil || calls != 2 || time.Since(start) != 6*time.Second {
-					t.Fatalf("error=%v calls=%d elapsed=%v", err, calls, time.Since(start))
-				}
+					if _, errPrepare := m.prepareRequestAuth(ctx, nil, auth); errPrepare != nil {
+						t.Fatal(errPrepare)
+					}
+					done := make(chan error, 1)
+					calls := 0
+					start := time.Now()
+					go func() {
+						var budget requestScopedRetryBudget
+						done <- m.retryRequestScopedError(ctx, auth, customStatusError{code: 503, msg: "busy"}, &budget, func(context.Context) error {
+							calls++
+							if calls == 1 {
+								return customStatusError{code: 503, msg: "busy"}
+							}
+							return nil
+						})
+					}()
+					if cancelWait {
+						synctest.Wait()
+						cancel()
+					}
+					err := <-done
+					if cancelWait {
+						if !errors.Is(err, context.Canceled) || calls != 0 {
+							t.Fatalf("error=%v calls=%d", err, calls)
+						}
+					} else if err != nil || calls != 2 || time.Since(start) != 6*time.Second {
+						t.Fatalf("error=%v calls=%d elapsed=%v", err, calls, time.Since(start))
+					}
+				})
 			})
-		})
+		}
 	}
 }
 

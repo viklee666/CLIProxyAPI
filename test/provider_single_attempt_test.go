@@ -22,8 +22,12 @@ import (
 
 const singleAttemptModel = "single-attempt-model"
 
-func newSingleAttemptProviderHandler(t *testing.T, provider, upstreamURL string) *openai.OpenAIAPIHandler {
+func newSingleAttemptProviderHandler(t *testing.T, provider, upstreamURL string, customRules ...string) *openai.OpenAIAPIHandler {
 	t.Helper()
+	rules := "    request-scoped-errors:\n      - status: 503\n        action: continue\n"
+	if len(customRules) > 0 {
+		rules = customRules[0]
+	}
 	var raw strings.Builder
 	raw.WriteString("request-retry: 8\nmax-retry-credentials: 0\ndisable-cooling: true\nstreaming:\n  bootstrap-retries: 4\n  first-event-timeout-retries: 4\n")
 	if strings.HasPrefix(provider, "openai-compatible") {
@@ -31,7 +35,8 @@ func newSingleAttemptProviderHandler(t *testing.T, provider, upstreamURL string)
 		if provider != "openai-compatible-keyless" {
 			raw.WriteString("    api-key-entries:\n      - api-key: key-a\n      - api-key: key-b\n      - api-key: key-c\n")
 		}
-		raw.WriteString("    request-scoped-errors:\n      - status: 503\n        action: continue\n    models:\n      - name: upstream-a\n        alias: " + singleAttemptModel + "\n      - name: upstream-b\n        alias: " + singleAttemptModel + "\n")
+		raw.WriteString(rules)
+		raw.WriteString("    models:\n      - name: upstream-a\n        alias: " + singleAttemptModel + "\n      - name: upstream-b\n        alias: " + singleAttemptModel + "\n")
 	} else {
 		section := provider + "-api-key"
 		if provider == "gemini-interactions" {
@@ -40,6 +45,9 @@ func newSingleAttemptProviderHandler(t *testing.T, provider, upstreamURL string)
 		fmt.Fprintf(&raw, "%s:\n", section)
 		for _, key := range []string{"key-a", "key-b", "key-c"} {
 			fmt.Fprintf(&raw, "  - api-key: %s\n    base-url: %q\n    request-retry: 12\n    disable-cooling: true\n    models:\n      - name: upstream-a\n        alias: %s\n", key, upstreamURL, singleAttemptModel)
+			if len(customRules) > 0 {
+				raw.WriteString(rules)
+			}
 		}
 	}
 	cfg, errParse := config.ParseConfigBytes([]byte(raw.String()))

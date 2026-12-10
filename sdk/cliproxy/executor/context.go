@@ -12,7 +12,8 @@ type requestRetryStateContextKey struct{}
 type oauthRecoveryAllowedContextKey struct{}
 
 type requestRetryState struct {
-	disabled atomic.Bool
+	disabled              atomic.Bool
+	scopedRetriesDisabled atomic.Bool
 }
 
 type upstreamAttemptTracker struct {
@@ -67,9 +68,23 @@ func WithRequestRetryState(ctx context.Context) context.Context {
 	return context.WithValue(ctx, requestRetryStateContextKey{}, &requestRetryState{})
 }
 
-// DisableRequestRetries prevents any further retries for the current request.
+// DisableRequestRetries prevents any further retries for the current request,
+// including retries explicitly configured by a request-scoped error rule.
 // The context must have been initialized with WithRequestRetryState.
 func DisableRequestRetries(ctx context.Context) {
+	if ctx == nil {
+		return
+	}
+	if state, ok := ctx.Value(requestRetryStateContextKey{}).(*requestRetryState); ok && state != nil {
+		state.disabled.Store(true)
+		state.scopedRetriesDisabled.Store(true)
+	}
+}
+
+// DisableConfiguredProviderRetries prevents ordinary retries and credential
+// failover for a configured provider while preserving explicitly configured
+// request-scoped retries on the same credential.
+func DisableConfiguredProviderRetries(ctx context.Context) {
 	if ctx == nil {
 		return
 	}
@@ -78,13 +93,24 @@ func DisableRequestRetries(ctx context.Context) {
 	}
 }
 
-// RequestRetriesDisabled reports whether the selected provider requires a single attempt.
+// RequestRetriesDisabled reports whether ordinary retries and credential/model
+// fallback are disabled for the request.
 func RequestRetriesDisabled(ctx context.Context) bool {
 	if ctx == nil {
 		return false
 	}
 	state, ok := ctx.Value(requestRetryStateContextKey{}).(*requestRetryState)
 	return ok && state != nil && state.disabled.Load()
+}
+
+// RequestScopedRetriesDisabled reports whether all retries, including those
+// explicitly configured by a request-scoped error rule, are disabled.
+func RequestScopedRetriesDisabled(ctx context.Context) bool {
+	if ctx == nil {
+		return false
+	}
+	state, ok := ctx.Value(requestRetryStateContextKey{}).(*requestRetryState)
+	return ok && state != nil && state.scopedRetriesDisabled.Load()
 }
 
 // WithOAuthRecoveryAllowed permits same-credential OAuth recovery even when
