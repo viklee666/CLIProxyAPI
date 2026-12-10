@@ -23,7 +23,7 @@ func (m *Manager) retryRequestScopedError(ctx context.Context, auth *Auth, err e
 		if errCancel := requestCancellation(ctx, err); errCancel != nil {
 			return errCancel
 		}
-		if cliproxyexecutor.RequestRetriesDisabled(ctx) {
+		if cliproxyexecutor.RequestScopedRetriesDisabled(ctx) {
 			return err
 		}
 		rule, ok := matchRequestScopedErrorRule(auth, err, m.runtimeConfigSnapshot())

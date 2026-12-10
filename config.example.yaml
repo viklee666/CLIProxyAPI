@@ -152,7 +152,131 @@ client-access:
 
 # Optional credential concurrency and observation contracts.
 
-# credentials:
+# Enable pprof HTTP debug server (host:port). Keep it bound to localhost for safety.
+pprof:
+  enable: false
+  addr: "127.0.0.1:8316"
+
+# Enable local network mDNS / DNS-SD service discovery (RFC 6762 / RFC 6763).
+# When enabled, broadcasts _ai-gateway._tcp with API protocol subtypes on the local network.
+# NOTE for Docker users: Link-local multicast (224.0.0.251) cannot cross default NAT bridge networks.
+# To broadcast across the physical LAN, run the container with host networking (--net=host / network_mode: host).
+discovery:
+  enabled: false
+  # service-name: ""                  # Optional name prefix. Advertised as CPA-<ShortID> or <name>-<ShortID> (e.g. office-8F3B)
+  # service-type: "_ai-gateway._tcp"  # Service type (RFC 6335 compliant)
+  # subtypes:                         # DNS-SD API protocol subtypes to advertise
+  #   - "_chat-completions"
+  #   - "_responses"
+  #   - "_messages"
+  #   - "_generate-content"
+  #   - "_interactions"
+  # interfaces:
+  #   include: []                     # White-listed interfaces (empty: auto-detect physical interfaces)
+  #   exclude: []                     # Additional interface patterns to exclude
+  # auth-required: true               # Advertise that credentials are required
+
+# Credential concurrency is configured by Home in Home mode. The synthesized Home config is
+# authoritative and local values, including the values below, are ignored. Do not use local
+# configuration to override a Home concurrency policy.
+# credential-concurrency:
+#   lifecycle-config-revision: 1
+#   observation-barrier-revision: 0
+#   cpa-heartbeat-timeout: "3s"
+#   cpa-cancel-bound: "5s"
+#   reclaim-grace: "5s"
+#   cleanup-interval: "5s"
+#   release-flush-interval: 250ms
+#   release-max-backoff: 2s
+#   busy-retry-min: 250ms
+#   busy-retry-max: 1s
+#   max-limit: 1000000
+
+# Credential in-flight observation snapshot contract.
+# credential-in-flight:
+#   snapshot-interval: 2s
+#   stale-after: 10s
+#   max-part-bytes: 262144
+#   max-part-count: 64
+#   max-revision-bytes: 16777216
+#   max-aggregate-groups: 100000
+#   max-details: 10000
+#   max-string-bytes: 256
+#   staging-retention: 1m
+
+# Standard dynamic library plugins are trusted in-process code. They are disabled by default.
+# Build Go examples with go build -buildmode=c-shared for the target GOOS/GOARCH.
+# Other languages can implement the same C ABI and JSON method protocol.
+# Plugin executors require a matching auth record with the same provider key.
+# If the same provider is configured as OpenAI-compatible, the native executor wins.
+# Plugin command-line flags and Management API routes are optional capabilities.
+# Existing native flags/routes and higher-priority plugin flags/routes cannot be replaced.
+# Plugin list Management API reads Logo and ConfigFields from plugin metadata for management UI display.
+# Per-plugin enabled only controls plugins.configs.<pluginID>.enabled and does not implicitly change global plugins.enabled.
+plugins:
+  enabled: false
+  dir: "plugins"
+  # Additional plugin store registries. The built-in official registry is always included.
+  # store-sources:
+  #   - "https://example.com/cliproxy-plugins/registry.json"
+  # Optional plugin store auth rules. Values are read from environment variables;
+  # tokens are not written into plugin manifests or node status.
+  # store-auth:
+  #   - match: "https://example.com/cliproxy-plugins/"
+  #     apply-to: ["registry", "artifact"]
+  #     type: bearer
+  #     token-env: "CLIPROXY_PLUGIN_STORE_TOKEN"
+  configs:
+    example:
+      enabled: true
+      priority: 1
+      config1: true
+      config2: "string"
+      config3: 3
+      mode: "safe" # enum example: safe, fast
+
+# When true, disable high-overhead request logging and HTTP middleware features to reduce per-request memory usage under high concurrency.
+commercial-mode: false
+
+# When true, write application logs to rotating files instead of stdout
+logging-to-file: false
+
+# Maximum total size (MB) of log files under the logs directory. When exceeded, the oldest log
+# files are deleted until within the limit. Set to 0 to disable.
+logs-max-total-size-mb: 0
+
+# Maximum number of error log files retained when request logging is disabled.
+# When exceeded, the oldest error log files are deleted. Default is 10. Set to 0 to disable cleanup.
+error-logs-max-files: 10
+
+# When false, disable in-memory usage statistics aggregation
+usage-statistics-enabled: false
+
+# How long (in seconds) usage queue items are retained in memory for the Management API.
+# The local Redis RESP usage output is disabled.
+# Default: 60. Max: 3600.
+redis-usage-queue-retention-seconds: 60
+
+# Proxy URL. Supports socks5/http/https protocols. Example: socks5://user:pass@192.168.1.1:1080/
+# Per-entry proxy-url also supports "direct" or "none" to bypass both the global proxy-url and environment proxies explicitly.
+proxy-url: ""
+
+# When true, unprefixed model requests only use credentials without a prefix (except when prefix == model name).
+force-model-prefix: false
+
+# When true, forward filtered upstream response headers to downstream clients.
+# Default is false (disabled).
+passthrough-headers: false
+
+# Configured AI providers (*-api-key and openai-compatibility, including keyless
+# endpoints) default to one attempt per downstream request. Explicit matching
+# request-scoped-errors rules with retry-count > 0 allow additional attempts on
+# the same credential before the configured action is applied. Ordinary
+# credential/model failover, retry rounds, stream bootstrap retries, first-event
+# timeout retries, and HTTP redirect following remain disabled. The retry settings
+# below apply to other credentials, such as OAuth/auth-file accounts.
+# Provider request-retry fields remain accepted for configuration compatibility
+# but cannot enable retries for configured AI providers.
 #
 #   # Credential concurrency is configured by Home in Home mode. The synthesized Home config is
 #   # authoritative and local values, including the values below, are ignored. Do not use local
@@ -1400,6 +1524,8 @@ upstream:
 # All provider request-scoped-errors rules also accept retry-count (additional attempts,
 # default 0) and retry-interval-seconds (default 0). Matching failures retry the same
 # credential before applying action, without exposing intermediate errors downstream.
+# This includes configured API-key/keyless providers; request-retry remains disabled
+# for them. Setting only retry-interval-seconds does not enable retries.
 # Streaming retries stop once response content or a committed operation is emitted.
 # OAuth provider request-scoped error rules (custom error classification for OAuth credentials)
 # oauth-request-scoped-errors:
