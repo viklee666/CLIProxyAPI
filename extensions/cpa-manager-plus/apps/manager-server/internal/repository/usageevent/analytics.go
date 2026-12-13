@@ -685,48 +685,47 @@ order by timestamp_ms`, where)
 
 func (r *repository) LatencySummaryWithFilter(ctx context.Context, filter AnalyticsFilter) (LatencySummary, error) {
 	where, args := analyticsWhere(filter)
-	query := fmt.Sprintf(`with samples(kind, value) as (
-	select 'latency', latency_ms from usage_events %s and latency_ms > 0
-	union all
-	select 'ttft', ttft_ms from usage_events %s and ttft_ms > 0
-), ranked as (
-	select
-		kind,
-		value,
-		row_number() over (partition by kind order by value) as sample_number,
-		count(*) over (partition by kind) as sample_count
-	from samples
-)
-select kind, value
-from ranked
-where sample_number = ((sample_count * 95) + 99) / 100`, where, where)
-	queryArgs := make([]any, 0, len(args)*2)
-	queryArgs = append(queryArgs, args...)
-	queryArgs = append(queryArgs, args...)
-	rows, err := r.db.QueryContext(ctx, query, queryArgs...)
+	rows, err := r.db.QueryContext(ctx, `select latency_ms, ttft_ms
+from usage_events `+where+`
+and (latency_ms > 0 or ttft_ms > 0)`, args...)
 	if err != nil {
 		return LatencySummary{}, err
 	}
 	defer rows.Close()
-
-	var summary LatencySummary
+	latencies := make([]int64, 0)
+	ttfts := make([]int64, 0)
 	for rows.Next() {
-		var kind string
-		var value float64
-		if err := rows.Scan(&kind, &value); err != nil {
+		var latencyMS, ttftMS sql.NullInt64
+		if err := rows.Scan(&latencyMS, &ttftMS); err != nil {
 			return LatencySummary{}, err
 		}
-		switch kind {
-		case "latency":
-			summary.P95LatencyMS = sql.NullFloat64{Float64: value, Valid: true}
-		case "ttft":
-			summary.P95TTFTMS = sql.NullFloat64{Float64: value, Valid: true}
+		if latencyMS.Valid && latencyMS.Int64 > 0 {
+			latencies = append(latencies, latencyMS.Int64)
+		}
+		if ttftMS.Valid && ttftMS.Int64 > 0 {
+			ttfts = append(ttfts, ttftMS.Int64)
 		}
 	}
 	if err := rows.Err(); err != nil {
 		return LatencySummary{}, err
 	}
+	var summary LatencySummary
+	if value, ok := nearestRank95(latencies); ok {
+		summary.P95LatencyMS = sql.NullFloat64{Float64: float64(value), Valid: true}
+	}
+	if value, ok := nearestRank95(ttfts); ok {
+		summary.P95TTFTMS = sql.NullFloat64{Float64: float64(value), Valid: true}
+	}
 	return summary, nil
+}
+
+func nearestRank95(values []int64) (int64, bool) {
+	if len(values) == 0 {
+		return 0, false
+	}
+	sort.Slice(values, func(i, j int) bool { return values[i] < values[j] })
+	rank := (len(values)*95 + 99) / 100
+	return values[rank-1], true
 }
 
 func percentile95(values []float64) (float64, bool) {
@@ -791,95 +790,135 @@ order by timestamp_ms`, args...)
 }
 
 func (r *repository) FilterOptionValuesWithFilter(ctx context.Context, filter AnalyticsFilter) (FilterOptionValues, error) {
-	providers, err := r.distinctFilterValues(ctx, filter, "coalesce(nullif(auth_provider_snapshot, ''), nullif(provider, ''), '')")
-	if err != nil {
-		return FilterOptionValues{}, err
-	}
-	authFiles, err := r.distinctFilterValues(ctx, filter, "coalesce(auth_file_snapshot, '')")
-	if err != nil {
-		return FilterOptionValues{}, err
-	}
-	projectIDs, err := r.distinctFilterValues(ctx, filter, "coalesce(auth_project_id_snapshot, '')")
-	if err != nil {
-		return FilterOptionValues{}, err
-	}
-	requestTypes, err := r.distinctFilterValues(ctx, filter, "coalesce(executor_type, '')")
-	if err != nil {
-		return FilterOptionValues{}, err
-	}
-	headerErrorKinds, err := r.distinctFilterValues(ctx, filter, "coalesce(header_error_kind, '')")
-	if err != nil {
-		return FilterOptionValues{}, err
-	}
-	headerErrorCodes, err := r.distinctFilterValues(ctx, filter, "coalesce(header_error_code, '')")
-	if err != nil {
-		return FilterOptionValues{}, err
-	}
-	headerQuotaPlans, err := r.distinctFilterValues(ctx, filter, "coalesce(header_quota_plan_type, '')")
-	if err != nil {
-		return FilterOptionValues{}, err
-	}
-	headerTraceIDs, err := r.distinctFilterValues(ctx, filter, "coalesce(header_trace_id, '')")
+	values, err := r.distinctOptionValueSets(ctx, filter)
 	if err != nil {
 		return FilterOptionValues{}, err
 	}
 	return FilterOptionValues{
-		Providers:        providers,
-		AuthFiles:        authFiles,
-		ProjectIDs:       projectIDs,
-		RequestTypes:     requestTypes,
-		HeaderErrorKinds: headerErrorKinds,
-		HeaderErrorCodes: headerErrorCodes,
-		HeaderQuotaPlans: headerQuotaPlans,
-		HeaderTraceIDs:   headerTraceIDs,
+		Providers:        values[0],
+		AuthFiles:        values[1],
+		ProjectIDs:       values[2],
+		RequestTypes:     values[3],
+		HeaderErrorKinds: values[4],
+		HeaderErrorCodes: values[5],
+		HeaderQuotaPlans: values[6],
+		HeaderTraceIDs:   values[7],
 	}, nil
 }
 
-func (r *repository) FilterSelectorValuesWithFilter(ctx context.Context, filter AnalyticsFilter) (FilterSelectorValues, error) {
-	models, err := r.distinctFilterValues(ctx, filter, "coalesce(nullif(model, ''), '')")
-	if err != nil {
-		return FilterSelectorValues{}, err
+func (r *repository) distinctOptionValueSets(ctx context.Context, filter AnalyticsFilter) ([][]string, error) {
+	expressions := []string{
+		"coalesce(nullif(auth_provider_snapshot, ''), nullif(provider, ''), '')",
+		"coalesce(auth_file_snapshot, '')",
+		"coalesce(auth_project_id_snapshot, '')",
+		"coalesce(executor_type, '')",
+		"coalesce(header_error_kind, '')",
+		"coalesce(header_error_code, '')",
+		"coalesce(header_quota_plan_type, '')",
+		"coalesce(header_trace_id, '')",
 	}
-	apiKeyHashes, err := r.distinctFilterValues(ctx, filter, "coalesce(api_key_hash, '')")
-	if err != nil {
-		return FilterSelectorValues{}, err
-	}
-	providers, err := r.distinctFilterValues(ctx, filter, "coalesce(nullif(auth_provider_snapshot, ''), nullif(provider, ''), '')")
-	if err != nil {
-		return FilterSelectorValues{}, err
-	}
-	authFiles, err := r.distinctFilterValues(ctx, filter, "coalesce(auth_file_snapshot, '')")
-	if err != nil {
-		return FilterSelectorValues{}, err
-	}
-	return FilterSelectorValues{
-		Models:       models,
-		APIKeyHashes: apiKeyHashes,
-		Providers:    providers,
-		AuthFiles:    authFiles,
-	}, nil
+	return r.distinctValueSets(ctx, filter, expressions)
 }
 
-func (r *repository) distinctFilterValues(ctx context.Context, filter AnalyticsFilter, expression string) ([]string, error) {
+func (r *repository) distinctValueSets(ctx context.Context, filter AnalyticsFilter, expressions []string) ([][]string, error) {
 	where, args := analyticsWhere(filter)
-	rows, err := r.db.QueryContext(ctx, `select distinct `+expression+` as value
-from usage_events `+where+`
-and `+expression+` <> ''
-order by value`, args...)
+	conditions := make([]string, len(expressions))
+	for index, expression := range expressions {
+		conditions[index] = expression + " <> ''"
+	}
+	query := "select " + strings.Join(expressions, ", ") + " from usage_events " + where + " and (" + strings.Join(conditions, " or ") + ")"
+	rows, err := r.db.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-
-	values := make([]string, 0)
+	sets := make([]map[string]struct{}, len(expressions))
+	for index := range sets {
+		sets[index] = make(map[string]struct{})
+	}
+	row := make([]string, len(expressions))
+	destinations := make([]any, len(expressions))
 	for rows.Next() {
-		var value string
-		if err := rows.Scan(&value); err != nil {
+		for index := range row {
+			row[index] = ""
+			destinations[index] = &row[index]
+		}
+		if err := rows.Scan(destinations...); err != nil {
 			return nil, err
 		}
-		values = append(values, value)
+		for index, value := range row {
+			if value != "" {
+				sets[index][value] = struct{}{}
+			}
+		}
 	}
-	return values, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	result := make([][]string, len(sets))
+	for index, set := range sets {
+		result[index] = make([]string, 0, len(set))
+		for value := range set {
+			result[index] = append(result[index], value)
+		}
+		sort.Strings(result[index])
+	}
+	return result, nil
+}
+
+func (r *repository) FilterSelectorValuesWithFilter(ctx context.Context, filter AnalyticsFilter) (FilterSelectorValues, error) {
+	values, err := r.distinctSelectorValueSets(ctx, filter)
+	if err != nil {
+		return FilterSelectorValues{}, err
+	}
+	return FilterSelectorValues{
+		Models:       values[0],
+		APIKeyHashes: values[1],
+		Providers:    values[2],
+		AuthFiles:    values[3],
+	}, nil
+}
+
+func (r *repository) distinctSelectorValueSets(ctx context.Context, filter AnalyticsFilter) ([][]string, error) {
+	where, args := analyticsWhere(filter)
+	query := "select coalesce(nullif(model, ''), ''), coalesce(api_key_hash, ''), " +
+		"coalesce(nullif(auth_provider_snapshot, ''), nullif(provider, ''), ''), coalesce(auth_file_snapshot, '') " +
+		"from usage_events " + where + " and (coalesce(nullif(model, ''), '') <> '' " +
+		"or coalesce(api_key_hash, '') <> '' " +
+		"or coalesce(nullif(auth_provider_snapshot, ''), nullif(provider, ''), '') <> '' " +
+		"or coalesce(auth_file_snapshot, '') <> '')"
+	rows, err := r.db.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	values := make([]map[string]struct{}, 4)
+	for index := range values {
+		values[index] = make(map[string]struct{})
+	}
+	var model, apiKey, provider, authFile string
+	for rows.Next() {
+		if err := rows.Scan(&model, &apiKey, &provider, &authFile); err != nil {
+			return nil, err
+		}
+		for index, value := range []string{model, apiKey, provider, authFile} {
+			if value != "" {
+				values[index][value] = struct{}{}
+			}
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	result := make([][]string, len(values))
+	for index, set := range values {
+		result[index] = make([]string, 0, len(set))
+		for value := range set {
+			result[index] = append(result[index], value)
+		}
+		sort.Strings(result[index])
+	}
+	return result, nil
 }
 
 func (r *repository) HeatmapWithFilter(ctx context.Context, filter AnalyticsFilter, location *time.Location) ([]HeatmapPoint, error) {

@@ -117,13 +117,13 @@ func (r *Reader) loadRows(
 		r.logFallback(fmt.Sprintf("checkpoint query failed: %v", err))
 		return Snapshot{}, false
 	}
-	latestID, err := r.store.LatestUsageEventID(ctx)
+	pending, err := r.store.HasPendingUsageEventsInRange(ctx, checkpoint.LastEventID, fullStartMS, fullEndMS)
 	if err != nil {
-		r.logFallback(fmt.Sprintf("latest event query failed: %v", err))
+		r.logFallback(fmt.Sprintf("pending event query failed: %v", err))
 		return Snapshot{}, false
 	}
-	if checkpoint.LastEventID < latestID {
-		r.logFallback(fmt.Sprintf("checkpoint pending: last_event_id=%d latest_event_id=%d", checkpoint.LastEventID, latestID))
+	if pending {
+		r.logFallback(fmt.Sprintf("checkpoint pending in range: last_event_id=%d from_ms=%d to_ms=%d", checkpoint.LastEventID, fullStartMS, fullEndMS))
 		return Snapshot{}, false
 	}
 
