@@ -39,7 +39,8 @@ const GenerateMetadataKey = "generate"
 
 const (
 	// ClientKeyIDMetadataKey identifies a persistent advanced client key.
-	ClientKeyIDMetadataKey = "client_key_id"
+	ClientKeyIDMetadataKey        = "client_key_id"
+	ClientModelAliasesMetadataKey = "client_model_aliases"
 	// ClientTenantIDMetadataKey identifies the tenant that owns a client key.
 	ClientTenantIDMetadataKey = "client_tenant_id"
 	// ClientGroupIDsMetadataKey carries the credential groups allowed for this request.

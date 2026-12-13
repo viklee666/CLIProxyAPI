@@ -7,7 +7,10 @@ export type ClientAccessPage<T> = {
   page_size: number;
 };
 
+export type ClientModelAlias = { name: string; alias?: string; fork?: boolean; 'force-mapping'?: boolean };
+
 export type ClientGroup = {
+  model_aliases?: ClientModelAlias[];
   force_fast?: boolean;
   force_ultrafast?: boolean;
   id: number;
@@ -21,6 +24,7 @@ export type ClientGroup = {
 };
 
 export type ClientKey = {
+  model_aliases?: ClientModelAlias[];
   id: number;
   name: string;
   secret?: string;
@@ -89,6 +93,7 @@ export type CredentialBindingBulkResult = {
 };
 
 export type ClientGroupInput = {
+  model_aliases?: ClientModelAlias[];
   force_fast?: boolean;
   force_ultrafast?: boolean;
   name: string;
@@ -97,6 +102,7 @@ export type ClientGroupInput = {
 };
 
 export type ClientKeyInput = {
+  model_aliases?: ClientModelAlias[];
   name: string;
   secret?: string;
   enabled?: boolean;

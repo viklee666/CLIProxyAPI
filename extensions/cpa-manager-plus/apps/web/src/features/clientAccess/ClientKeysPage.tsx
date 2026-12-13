@@ -4,6 +4,8 @@ import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Modal } from '@/components/ui/Modal';
 import { ToggleSwitch } from '@/components/ui/ToggleSwitch';
+import { ModelInputList } from '@/components/ui/ModelInputList';
+import { modelsToEntries, entriesToModels, type ModelEntry } from '@/components/ui/modelInputListUtils';
 import { useHeaderRefresh } from '@/hooks/useHeaderRefresh';
 import { clientAccessApi, type ClientGroup, type ClientKey } from '@/services/api';
 import { useNotificationStore } from '@/stores';
@@ -28,6 +30,7 @@ type KeyForm = {
   tokenLimit5h: string;
   tokenLimit1d: string;
   tokenLimit7d: string;
+  modelAliases: ModelEntry[];
 };
 
 const emptyForm: KeyForm = {
@@ -48,6 +51,7 @@ const emptyForm: KeyForm = {
   tokenLimit5h: '0',
   tokenLimit1d: '0',
   tokenLimit7d: '0',
+  modelAliases: [{ name: '', alias: '' }],
 };
 
 const numberValue = (value: string) => Math.max(0, Number.parseInt(value || '0', 10) || 0);
@@ -151,6 +155,7 @@ export function ClientKeysPage() {
       tokenLimit5h: String(key.token_limit_5h ?? 0),
       tokenLimit1d: String(key.token_limit_1d ?? 0),
       tokenLimit7d: String(key.token_limit_7d ?? 0),
+      modelAliases: modelsToEntries(key.model_aliases),
     });
     setModalOpen(true);
   };
@@ -172,6 +177,7 @@ export function ClientKeysPage() {
       allow_all_groups: form.allowAllGroups,
       allow_ungrouped: form.allowUngrouped,
       group_ids: form.groupIDs,
+      model_aliases: entriesToModels(form.modelAliases),
       rpm_limit: numberValue(form.rpmLimit),
       concurrency_limit: numberValue(form.concurrencyLimit),
       request_limit_total: numberValue(form.requestLimitTotal),
@@ -337,6 +343,7 @@ export function ClientKeysPage() {
                 </div>
               </>
             ) : null}
+            <ModelInputList entries={form.modelAliases} onChange={(modelAliases) => setForm((value) => ({ ...value, modelAliases }))} addLabel={t('common.add')} namePlaceholder={t('providers.model_name')} aliasPlaceholder={t('providers.model_alias')} />
           </div>
 
           <div className={styles.modalSection}>

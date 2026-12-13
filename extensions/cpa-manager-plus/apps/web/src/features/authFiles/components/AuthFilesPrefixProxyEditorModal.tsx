@@ -8,6 +8,8 @@ import { CodexCloakingSelect } from '@/components/providers/CodexCloakingSelect'
 import { RequestLimitsInput } from '@/components/providers/RequestLimitsInput';
 import { validRequestLimits } from '@/components/providers/requestLimits';
 import { ToggleSwitch } from '@/components/ui/ToggleSwitch';
+import { ModelInputList } from '@/components/ui/ModelInputList';
+import { entriesToModels, modelsToEntries } from '@/components/ui/modelInputListUtils';
 import type {
   PrefixProxyEditorField,
   PrefixProxyEditorFieldValue,
@@ -44,6 +46,10 @@ export function AuthFilesPrefixProxyEditorModal(props: AuthFilesPrefixProxyEdito
   };
   const previewText = formatJsonText(updatedText);
   const invalidContentPreview = editor?.invalidContentPreview ?? '';
+  let modelAliasEntries = [{ name: '', alias: '' }];
+  if (editor) {
+    try { modelAliasEntries = modelsToEntries(JSON.parse(editor.modelAliasesText)); } catch { /* Keep an empty editable row while invalid JSON is corrected. */ }
+  }
 
   return (
     <Modal
@@ -130,6 +136,15 @@ export function AuthFilesPrefixProxyEditorModal(props: AuthFilesPrefixProxyEdito
               </div>
               {editor.json && (
                 <div className={styles.prefixProxyFields}>
+                  <div className={styles.prefixProxyJsonWrapper}>
+                    <label className={styles.prefixProxyLabel}>{t('auth_files.model_aliases_label')}</label>
+                    <ModelInputList entries={modelAliasEntries} onChange={(entries) => onChange('modelAliases', JSON.stringify(entriesToModels(entries), null, 2))} disabled={disableControls || editor.saving} namePlaceholder={t('providers.model_name')} aliasPlaceholder={t('providers.model_alias')} />
+                    <span className={styles.prefixProxyLabel}>{t('auth_files.model_aliases_hint')}</span>
+                  </div>
+                  <div className={styles.prefixProxyJsonWrapper}>
+                    <label className={styles.prefixProxyLabel}>{t('auth_files.excluded_models_label')}</label>
+                    <textarea className={styles.prefixProxyTextarea} rows={3} value={editor.excludedModelsText} disabled={disableControls || editor.saving} onChange={(event) => onChange('excludedModels', event.target.value)} />
+                  </div>
                   <Input
                     label={t('auth_files.prefix_label')}
                     value={editor.prefix}

@@ -5,6 +5,8 @@ import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Modal } from '@/components/ui/Modal';
 import { ToggleSwitch } from '@/components/ui/ToggleSwitch';
+import { ModelInputList } from '@/components/ui/ModelInputList';
+import { modelsToEntries, entriesToModels, type ModelEntry } from '@/components/ui/modelInputListUtils';
 import { useHeaderRefresh } from '@/hooks/useHeaderRefresh';
 import { authFilesApi, clientAccessApi, providersApi, type ClientGroup } from '@/services/api';
 import { useNotificationStore } from '@/stores';
@@ -13,7 +15,7 @@ import { GroupResourceAssignmentsModal } from './GroupResourceAssignmentsModal';
 import { buildProviderResources } from './providerResources';
 import styles from './ClientAccessPage.module.scss';
 
-type GroupForm = { name: string; description: string; enabled: boolean; force_fast: boolean; force_ultrafast: boolean };
+type GroupForm = { name: string; description: string; enabled: boolean; force_fast: boolean; force_ultrafast: boolean; modelAliases: ModelEntry[] };
 type GroupResourceSummary = {
   resourceCount: number;
   credentials: string[];
@@ -21,7 +23,7 @@ type GroupResourceSummary = {
   priorities: number[];
 };
 
-const emptyForm: GroupForm = { name: '', description: '', enabled: true, force_fast: false, force_ultrafast: false };
+const emptyForm: GroupForm = { name: '', description: '', enabled: true, force_fast: false, force_ultrafast: false, modelAliases: [{ name: '', alias: '' }] };
 const authIndexOf = (file: AuthFileItem) => String(file.authIndex ?? file.auth_index ?? '').trim();
 
 export function ClientGroupsPage() {
@@ -177,7 +179,7 @@ export function ClientGroupsPage() {
 
   const openEdit = (group: ClientGroup) => {
     setEditing(group);
-    setForm({ name: group.name, description: group.description ?? '', enabled: group.enabled, force_fast: Boolean(group.force_fast), force_ultrafast: Boolean(group.force_ultrafast) });
+    setForm({ name: group.name, description: group.description ?? '', enabled: group.enabled, force_fast: Boolean(group.force_fast), force_ultrafast: Boolean(group.force_ultrafast), modelAliases: modelsToEntries(group.model_aliases) });
     setModalOpen(true);
   };
 
@@ -185,8 +187,9 @@ export function ClientGroupsPage() {
     if (!form.name.trim()) return;
     setSaving(true);
     try {
-      if (editing) await clientAccessApi.updateGroup(editing.id, form);
-      else await clientAccessApi.createGroup(form);
+      const payload = { ...form, model_aliases: entriesToModels(form.modelAliases) };
+      if (editing) await clientAccessApi.updateGroup(editing.id, payload);
+      else await clientAccessApi.createGroup(payload);
       setModalOpen(false);
       showNotification(t('client_access.saved'), 'success');
       await load();
@@ -396,6 +399,7 @@ export function ClientGroupsPage() {
           onChange={(event) => setForm((value) => ({ ...value, description: event.target.value }))}
         />
         <CodexServiceTierInput fast={form.force_fast} ultrafast={form.force_ultrafast} onFastChange={(force_fast) => setForm((value) => ({ ...value, force_fast }))} onUltrafastChange={(force_ultrafast) => setForm((value) => ({ ...value, force_ultrafast }))} disabled={saving} />
+        <ModelInputList entries={form.modelAliases} onChange={(modelAliases) => setForm((value) => ({ ...value, modelAliases }))} addLabel={t('common.add')} namePlaceholder={t('providers.model_name')} aliasPlaceholder={t('providers.model_alias')} />
         <div className="hint">{t('credential_policy.group_hint')}</div>
         <ToggleSwitch
           checked={form.enabled}
