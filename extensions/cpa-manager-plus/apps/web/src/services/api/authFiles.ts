@@ -77,6 +77,8 @@ export type AuthFilesListQuery = {
 };
 type AuthFileJsonValue = Record<string, unknown> | Record<string, unknown>[];
 export type AuthFileFieldsPatch = {
+  model_aliases?: Array<Record<string, unknown>>;
+  excluded_models?: string[];
   error_policy?: import('@/types/provider').CredentialErrorPolicy | null;
   force_fast?: boolean;
   force_ultrafast?: boolean;

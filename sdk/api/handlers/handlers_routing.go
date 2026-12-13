@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -8,6 +9,7 @@ import (
 
 	"github.com/tidwall/sjson"
 
+	"github.com/router-for-me/CLIProxyAPI/v7/internal/config"
 	. "github.com/router-for-me/CLIProxyAPI/v7/internal/constant"
 	"github.com/router-for-me/CLIProxyAPI/v7/internal/interfaces"
 	"github.com/router-for-me/CLIProxyAPI/v7/internal/thinking"
@@ -16,6 +18,23 @@ import (
 	"github.com/router-for-me/CLIProxyAPI/v7/sdk/pluginapi"
 	"golang.org/x/net/context"
 )
+
+func applyClientModelAlias(model string, metadata map[string]any) string {
+	raw, ok := metadata[coreexecutor.ClientModelAliasesMetadataKey].(string)
+	if !ok || strings.TrimSpace(raw) == "" {
+		return model
+	}
+	var aliases []config.OAuthModelAlias
+	if json.Unmarshal([]byte(raw), &aliases) != nil {
+		return model
+	}
+	for _, alias := range aliases {
+		if strings.EqualFold(strings.TrimSpace(alias.Alias), strings.TrimSpace(model)) && strings.TrimSpace(alias.Name) != "" {
+			return alias.Name
+		}
+	}
+	return model
+}
 
 // PluginModelRouterHost routes matching requests to a plugin executor, the router's own executor,
 // or a built-in provider before model-to-provider resolution and auth selection.
@@ -154,6 +173,7 @@ func (h *BaseAPIHandler) providersForExecutionForContext(ctx context.Context, mo
 		if routeDecision.Model != "" {
 			normalizedModel = routeDecision.Model
 		}
+		normalizedModel = applyClientModelAlias(normalizedModel, requestExecutionMetadata(ctx))
 		if errMsg := h.validateImageOnlyModel(normalizedModel, allowImageModel); errMsg != nil {
 			return nil, "", errMsg
 		}

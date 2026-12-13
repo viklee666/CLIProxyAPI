@@ -7,6 +7,7 @@ import (
 	"database/sql"
 	"encoding/base64"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -35,9 +36,10 @@ type authKey struct {
 }
 
 type authSnapshot struct {
-	byHash      map[string]*authKey
-	credentials map[string]map[int64]int
-	codexTiers  map[string]string
+	byHash       map[string]*authKey
+	credentials  map[string]map[int64]int
+	codexTiers   map[string]string
+	groupAliases map[int64]ModelAliasList
 }
 
 type runtimeState struct {
@@ -216,10 +218,15 @@ func (s *Service) reload(ctx context.Context) error {
 	if errBindings != nil {
 		return errBindings
 	}
+	groupAliases, errAliases := s.store.ListAllGroupModelAliases(ctx)
+	if errAliases != nil {
+		return errAliases
+	}
 	next := &authSnapshot{
-		byHash:      make(map[string]*authKey, len(keys)),
-		credentials: make(map[string]map[int64]int),
-		codexTiers:  make(map[string]string),
+		byHash:       make(map[string]*authKey, len(keys)),
+		credentials:  make(map[string]map[int64]int),
+		codexTiers:   make(map[string]string),
+		groupAliases: groupAliases,
 	}
 	for i := range keys {
 		item := keys[i]
@@ -317,6 +324,20 @@ func (s *Service) Authenticate(_ context.Context, request *http.Request) (*sdkac
 		MetadataKeyAllowAllGroups: strconv.FormatBool(key.AllowAllGroups),
 		MetadataKeyAllowUngrouped: strconv.FormatBool(key.AllowUngrouped),
 		MetadataKeyReservationID:  reservationID,
+	}
+	effectiveAliases := key.ModelAliases
+	if len(effectiveAliases) == 0 && snapshot != nil {
+		for _, groupID := range key.GroupIDs {
+			if aliases := snapshot.groupAliases[groupID]; len(aliases) > 0 {
+				effectiveAliases = aliases
+				break
+			}
+		}
+	}
+	if len(effectiveAliases) > 0 {
+		if value, errMarshal := json.Marshal(effectiveAliases); errMarshal == nil {
+			metadata[MetadataModelAliases] = string(value)
+		}
 	}
 	if key.TenantID > 0 {
 		metadata[MetadataKeyTenantID] = strconv.FormatInt(key.TenantID, 10)

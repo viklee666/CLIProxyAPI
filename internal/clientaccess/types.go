@@ -1,6 +1,43 @@
 package clientaccess
 
-import "time"
+import (
+	"database/sql/driver"
+	"encoding/json"
+	"fmt"
+	"strings"
+	"time"
+
+	"github.com/router-for-me/CLIProxyAPI/v7/internal/config"
+)
+
+type ModelAliasList []config.OAuthModelAlias
+
+func (items ModelAliasList) Value() (driver.Value, error) {
+	if items == nil {
+		return "[]", nil
+	}
+	value, err := json.Marshal(items)
+	return string(value), err
+}
+
+func (items *ModelAliasList) Scan(value any) error {
+	if items == nil {
+		return fmt.Errorf("scan model aliases into nil receiver")
+	}
+	data, ok := value.(string)
+	if !ok {
+		if bytes, isBytes := value.([]byte); isBytes {
+			data = string(bytes)
+		} else {
+			return fmt.Errorf("invalid model aliases value %T", value)
+		}
+	}
+	if strings.TrimSpace(data) == "" {
+		*items = nil
+		return nil
+	}
+	return json.Unmarshal([]byte(data), items)
+}
 
 const (
 	ProviderIdentifier = "client-access"
@@ -9,6 +46,7 @@ const (
 
 const (
 	MetadataKeyID             = "client_key_id"
+	MetadataModelAliases      = "client_model_aliases"
 	MetadataKeyTenantID       = "client_tenant_id"
 	MetadataKeyHash           = "client_key_hash"
 	MetadataKeyGroupIDs       = "client_group_ids"
@@ -18,60 +56,62 @@ const (
 )
 
 type Group struct {
-	ForceFast       bool      `json:"force_fast"`
-	ForceUltrafast  bool      `json:"force_ultrafast"`
-	ID              int64     `json:"id"`
-	TenantID        int64     `json:"tenant_id,omitempty"`
-	Name            string    `json:"name"`
-	Description     string    `json:"description,omitempty"`
-	Enabled         bool      `json:"enabled"`
-	KeyCount        int64     `json:"key_count"`
-	CredentialCount int64     `json:"credential_count"`
-	CreatedAt       time.Time `json:"created_at"`
-	UpdatedAt       time.Time `json:"updated_at"`
+	ModelAliases    ModelAliasList `json:"model_aliases,omitempty"`
+	ForceFast       bool           `json:"force_fast"`
+	ForceUltrafast  bool           `json:"force_ultrafast"`
+	ID              int64          `json:"id"`
+	TenantID        int64          `json:"tenant_id,omitempty"`
+	Name            string         `json:"name"`
+	Description     string         `json:"description,omitempty"`
+	Enabled         bool           `json:"enabled"`
+	KeyCount        int64          `json:"key_count"`
+	CredentialCount int64          `json:"credential_count"`
+	CreatedAt       time.Time      `json:"created_at"`
+	UpdatedAt       time.Time      `json:"updated_at"`
 }
 
 type Key struct {
-	ID                 int64      `json:"id"`
-	TenantID           int64      `json:"tenant_id,omitempty"`
-	Name               string     `json:"name"`
-	Secret             string     `json:"secret,omitempty"`
-	KeyPrefix          string     `json:"key_prefix"`
-	KeyMask            string     `json:"key_mask"`
-	Enabled            bool       `json:"enabled"`
-	AllowAllGroups     bool       `json:"allow_all_groups"`
-	AllowUngrouped     bool       `json:"allow_ungrouped"`
-	GroupIDs           []int64    `json:"group_ids"`
-	ExpiresAt          *time.Time `json:"expires_at,omitempty"`
-	RPMLimit           int        `json:"rpm_limit"`
-	ConcurrencyLimit   int        `json:"concurrency_limit"`
-	CurrentConcurrency int        `json:"current_concurrency"`
-	RequestLimitTotal  int64      `json:"request_limit_total"`
-	RequestUsedTotal   int64      `json:"request_used_total"`
-	RequestLimit5h     int64      `json:"request_limit_5h"`
-	RequestUsed5h      int64      `json:"request_used_5h"`
-	RequestWindow5hAt  *time.Time `json:"request_window_5h_at,omitempty"`
-	RequestLimit1d     int64      `json:"request_limit_1d"`
-	RequestUsed1d      int64      `json:"request_used_1d"`
-	RequestWindow1dAt  *time.Time `json:"request_window_1d_at,omitempty"`
-	RequestLimit7d     int64      `json:"request_limit_7d"`
-	RequestUsed7d      int64      `json:"request_used_7d"`
-	RequestWindow7dAt  *time.Time `json:"request_window_7d_at,omitempty"`
-	TokenLimitTotal    int64      `json:"token_limit_total"`
-	TokenUsedTotal     int64      `json:"token_used_total"`
-	TokenReserved      int64      `json:"token_reserved"`
-	TokenLimit5h       int64      `json:"token_limit_5h"`
-	TokenUsed5h        int64      `json:"token_used_5h"`
-	TokenWindow5hAt    *time.Time `json:"token_window_5h_at,omitempty"`
-	TokenLimit1d       int64      `json:"token_limit_1d"`
-	TokenUsed1d        int64      `json:"token_used_1d"`
-	TokenWindow1dAt    *time.Time `json:"token_window_1d_at,omitempty"`
-	TokenLimit7d       int64      `json:"token_limit_7d"`
-	TokenUsed7d        int64      `json:"token_used_7d"`
-	TokenWindow7dAt    *time.Time `json:"token_window_7d_at,omitempty"`
-	LastUsedAt         *time.Time `json:"last_used_at,omitempty"`
-	CreatedAt          time.Time  `json:"created_at"`
-	UpdatedAt          time.Time  `json:"updated_at"`
+	ModelAliases       ModelAliasList `json:"model_aliases,omitempty"`
+	ID                 int64          `json:"id"`
+	TenantID           int64          `json:"tenant_id,omitempty"`
+	Name               string         `json:"name"`
+	Secret             string         `json:"secret,omitempty"`
+	KeyPrefix          string         `json:"key_prefix"`
+	KeyMask            string         `json:"key_mask"`
+	Enabled            bool           `json:"enabled"`
+	AllowAllGroups     bool           `json:"allow_all_groups"`
+	AllowUngrouped     bool           `json:"allow_ungrouped"`
+	GroupIDs           []int64        `json:"group_ids"`
+	ExpiresAt          *time.Time     `json:"expires_at,omitempty"`
+	RPMLimit           int            `json:"rpm_limit"`
+	ConcurrencyLimit   int            `json:"concurrency_limit"`
+	CurrentConcurrency int            `json:"current_concurrency"`
+	RequestLimitTotal  int64          `json:"request_limit_total"`
+	RequestUsedTotal   int64          `json:"request_used_total"`
+	RequestLimit5h     int64          `json:"request_limit_5h"`
+	RequestUsed5h      int64          `json:"request_used_5h"`
+	RequestWindow5hAt  *time.Time     `json:"request_window_5h_at,omitempty"`
+	RequestLimit1d     int64          `json:"request_limit_1d"`
+	RequestUsed1d      int64          `json:"request_used_1d"`
+	RequestWindow1dAt  *time.Time     `json:"request_window_1d_at,omitempty"`
+	RequestLimit7d     int64          `json:"request_limit_7d"`
+	RequestUsed7d      int64          `json:"request_used_7d"`
+	RequestWindow7dAt  *time.Time     `json:"request_window_7d_at,omitempty"`
+	TokenLimitTotal    int64          `json:"token_limit_total"`
+	TokenUsedTotal     int64          `json:"token_used_total"`
+	TokenReserved      int64          `json:"token_reserved"`
+	TokenLimit5h       int64          `json:"token_limit_5h"`
+	TokenUsed5h        int64          `json:"token_used_5h"`
+	TokenWindow5hAt    *time.Time     `json:"token_window_5h_at,omitempty"`
+	TokenLimit1d       int64          `json:"token_limit_1d"`
+	TokenUsed1d        int64          `json:"token_used_1d"`
+	TokenWindow1dAt    *time.Time     `json:"token_window_1d_at,omitempty"`
+	TokenLimit7d       int64          `json:"token_limit_7d"`
+	TokenUsed7d        int64          `json:"token_used_7d"`
+	TokenWindow7dAt    *time.Time     `json:"token_window_7d_at,omitempty"`
+	LastUsedAt         *time.Time     `json:"last_used_at,omitempty"`
+	CreatedAt          time.Time      `json:"created_at"`
+	UpdatedAt          time.Time      `json:"updated_at"`
 }
 
 type CreatedKey struct {
@@ -109,63 +149,67 @@ type CredentialBindingChangeStats struct {
 }
 
 type GroupCreate struct {
-	ForceFast      bool   `json:"force_fast"`
-	ForceUltrafast bool   `json:"force_ultrafast"`
-	TenantID       int64  `json:"-"`
-	Name           string `json:"name"`
-	Description    string `json:"description"`
-	Enabled        *bool  `json:"enabled,omitempty"`
+	ModelAliases   ModelAliasList `json:"model_aliases,omitempty"`
+	ForceFast      bool           `json:"force_fast"`
+	ForceUltrafast bool           `json:"force_ultrafast"`
+	TenantID       int64          `json:"-"`
+	Name           string         `json:"name"`
+	Description    string         `json:"description"`
+	Enabled        *bool          `json:"enabled,omitempty"`
 }
 
 type GroupUpdate struct {
-	ForceFast      *bool   `json:"force_fast,omitempty"`
-	ForceUltrafast *bool   `json:"force_ultrafast,omitempty"`
-	Name           *string `json:"name,omitempty"`
-	Description    *string `json:"description,omitempty"`
-	Enabled        *bool   `json:"enabled,omitempty"`
+	ModelAliases   *ModelAliasList `json:"model_aliases,omitempty"`
+	ForceFast      *bool           `json:"force_fast,omitempty"`
+	ForceUltrafast *bool           `json:"force_ultrafast,omitempty"`
+	Name           *string         `json:"name,omitempty"`
+	Description    *string         `json:"description,omitempty"`
+	Enabled        *bool           `json:"enabled,omitempty"`
 }
 
 type KeyCreate struct {
-	TenantID          int64      `json:"-"`
-	Name              string     `json:"name"`
-	CustomSecret      string     `json:"secret,omitempty"`
-	Enabled           *bool      `json:"enabled,omitempty"`
-	AllowAllGroups    *bool      `json:"allow_all_groups,omitempty"`
-	AllowUngrouped    bool       `json:"allow_ungrouped"`
-	GroupIDs          []int64    `json:"group_ids"`
-	ExpiresAt         *time.Time `json:"expires_at,omitempty"`
-	RPMLimit          int        `json:"rpm_limit"`
-	ConcurrencyLimit  int        `json:"concurrency_limit"`
-	RequestLimitTotal int64      `json:"request_limit_total"`
-	RequestLimit5h    int64      `json:"request_limit_5h"`
-	RequestLimit1d    int64      `json:"request_limit_1d"`
-	RequestLimit7d    int64      `json:"request_limit_7d"`
-	TokenLimitTotal   int64      `json:"token_limit_total"`
-	TokenLimit5h      int64      `json:"token_limit_5h"`
-	TokenLimit1d      int64      `json:"token_limit_1d"`
-	TokenLimit7d      int64      `json:"token_limit_7d"`
+	ModelAliases      ModelAliasList `json:"model_aliases,omitempty"`
+	TenantID          int64          `json:"-"`
+	Name              string         `json:"name"`
+	CustomSecret      string         `json:"secret,omitempty"`
+	Enabled           *bool          `json:"enabled,omitempty"`
+	AllowAllGroups    *bool          `json:"allow_all_groups,omitempty"`
+	AllowUngrouped    bool           `json:"allow_ungrouped"`
+	GroupIDs          []int64        `json:"group_ids"`
+	ExpiresAt         *time.Time     `json:"expires_at,omitempty"`
+	RPMLimit          int            `json:"rpm_limit"`
+	ConcurrencyLimit  int            `json:"concurrency_limit"`
+	RequestLimitTotal int64          `json:"request_limit_total"`
+	RequestLimit5h    int64          `json:"request_limit_5h"`
+	RequestLimit1d    int64          `json:"request_limit_1d"`
+	RequestLimit7d    int64          `json:"request_limit_7d"`
+	TokenLimitTotal   int64          `json:"token_limit_total"`
+	TokenLimit5h      int64          `json:"token_limit_5h"`
+	TokenLimit1d      int64          `json:"token_limit_1d"`
+	TokenLimit7d      int64          `json:"token_limit_7d"`
 }
 
 type KeyUpdate struct {
-	Name              *string    `json:"name,omitempty"`
-	Enabled           *bool      `json:"enabled,omitempty"`
-	AllowAllGroups    *bool      `json:"allow_all_groups,omitempty"`
-	AllowUngrouped    *bool      `json:"allow_ungrouped,omitempty"`
-	GroupIDs          *[]int64   `json:"group_ids,omitempty"`
-	ExpiresAt         *time.Time `json:"expires_at,omitempty"`
-	ClearExpiresAt    bool       `json:"clear_expires_at,omitempty"`
-	RPMLimit          *int       `json:"rpm_limit,omitempty"`
-	ConcurrencyLimit  *int       `json:"concurrency_limit,omitempty"`
-	RequestLimitTotal *int64     `json:"request_limit_total,omitempty"`
-	RequestLimit5h    *int64     `json:"request_limit_5h,omitempty"`
-	RequestLimit1d    *int64     `json:"request_limit_1d,omitempty"`
-	RequestLimit7d    *int64     `json:"request_limit_7d,omitempty"`
-	TokenLimitTotal   *int64     `json:"token_limit_total,omitempty"`
-	TokenLimit5h      *int64     `json:"token_limit_5h,omitempty"`
-	TokenLimit1d      *int64     `json:"token_limit_1d,omitempty"`
-	TokenLimit7d      *int64     `json:"token_limit_7d,omitempty"`
-	ResetRequestUsage bool       `json:"reset_request_usage,omitempty"`
-	ResetTokenUsage   bool       `json:"reset_token_usage,omitempty"`
+	ModelAliases      *ModelAliasList `json:"model_aliases,omitempty"`
+	Name              *string         `json:"name,omitempty"`
+	Enabled           *bool           `json:"enabled,omitempty"`
+	AllowAllGroups    *bool           `json:"allow_all_groups,omitempty"`
+	AllowUngrouped    *bool           `json:"allow_ungrouped,omitempty"`
+	GroupIDs          *[]int64        `json:"group_ids,omitempty"`
+	ExpiresAt         *time.Time      `json:"expires_at,omitempty"`
+	ClearExpiresAt    bool            `json:"clear_expires_at,omitempty"`
+	RPMLimit          *int            `json:"rpm_limit,omitempty"`
+	ConcurrencyLimit  *int            `json:"concurrency_limit,omitempty"`
+	RequestLimitTotal *int64          `json:"request_limit_total,omitempty"`
+	RequestLimit5h    *int64          `json:"request_limit_5h,omitempty"`
+	RequestLimit1d    *int64          `json:"request_limit_1d,omitempty"`
+	RequestLimit7d    *int64          `json:"request_limit_7d,omitempty"`
+	TokenLimitTotal   *int64          `json:"token_limit_total,omitempty"`
+	TokenLimit5h      *int64          `json:"token_limit_5h,omitempty"`
+	TokenLimit1d      *int64          `json:"token_limit_1d,omitempty"`
+	TokenLimit7d      *int64          `json:"token_limit_7d,omitempty"`
+	ResetRequestUsage bool            `json:"reset_request_usage,omitempty"`
+	ResetTokenUsage   bool            `json:"reset_token_usage,omitempty"`
 }
 
 type ListOptions struct {

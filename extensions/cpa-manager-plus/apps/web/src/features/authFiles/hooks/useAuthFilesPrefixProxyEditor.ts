@@ -36,7 +36,9 @@ export type PrefixProxyEditorField =
   | 'websockets'
   | 'usingApi'
   | 'note'
-  | 'headersText';
+  | 'headersText'
+  | 'modelAliases'
+  | 'excludedModels';
 
 export type PrefixProxyEditorFieldValue = string | boolean | CredentialErrorPolicy | null;
 
@@ -71,6 +73,8 @@ export type PrefixProxyEditorState = {
   headersText: string;
   headersTouched: boolean;
   headersError: string | null;
+  modelAliasesText: string;
+  excludedModelsText: string;
 };
 
 export type UseAuthFilesPrefixProxyEditorOptions = {
@@ -239,6 +243,15 @@ const buildAuthFileFieldsPatch = (
 ): AuthFileFieldsPatch => {
   const original = editor.json ?? {};
   const patch: AuthFileFieldsPatch = {};
+  if (editor.modelAliasesText !== JSON.stringify(original.model_aliases ?? [], null, 2)) {
+    const aliases = JSON.parse(editor.modelAliasesText);
+    if (!Array.isArray(aliases)) throw new Error('Model aliases must be a JSON array');
+    patch.model_aliases = aliases;
+  }
+  const originalExcluded = Array.isArray(original.excluded_models) ? original.excluded_models.join('\n') : '';
+  if (editor.excludedModelsText !== originalExcluded) {
+    patch.excluded_models = editor.excludedModelsText.split(/[\n,]+/).map((value) => value.trim()).filter(Boolean);
+  }
 
   const originalPrefix = normalizeTextField(original.prefix);
   const nextPrefix = editor.prefix.trim();
@@ -325,6 +338,10 @@ const buildAuthFileFieldsPatch = (
   return patch;
 };
 
+const validModelAliases = (value: string): boolean => {
+  try { return Array.isArray(JSON.parse(value)); } catch { return false; }
+};
+
 const buildPrefixProxyUpdatedText = (
   editor: PrefixProxyEditorState | null,
   resolveHeadersError: (key: AuthFileHeadersErrorKey) => string
@@ -388,6 +405,8 @@ const buildPrefixProxyUpdatedText = (
     else next.codex_cloaking = patch.codex_cloaking;
   }
   if (patch.using_api !== undefined) next.using_api = patch.using_api;
+  if (patch.model_aliases !== undefined) next.model_aliases = patch.model_aliases;
+  if (patch.excluded_models !== undefined) next.excluded_models = patch.excluded_models;
 
   return JSON.stringify(next);
 };
@@ -403,6 +422,7 @@ export function useAuthFilesPrefixProxyEditor(
 
   const hasBlockingValidationError = Boolean(
     (prefixProxyEditor?.headersTouched && prefixProxyEditor.headersError) ||
+    (prefixProxyEditor && !validModelAliases(prefixProxyEditor.modelAliasesText)) ||
     (prefixProxyEditor && !validRequestLimits({ errorPolicy: prefixProxyEditor.errorPolicy, concurrencyLimit: Number(prefixProxyEditor.concurrencyLimit || 0), rpmLimit: Number(prefixProxyEditor.rpmLimit || 0) }))
   );
   const prefixProxyUpdatedText =
@@ -456,6 +476,8 @@ export function useAuthFilesPrefixProxyEditor(
       headersText: '',
       headersTouched: false,
       headersError: null,
+      modelAliasesText: '[]',
+      excludedModelsText: '',
     });
 
     try {
@@ -500,6 +522,8 @@ export function useAuthFilesPrefixProxyEditor(
         : false;
       const usingApi = supportsAuthFileUsingApi(providerKey) && json.using_api === true;
       const note = typeof json.note === 'string' ? json.note : '';
+      const modelAliasesText = JSON.stringify(json.model_aliases ?? [], null, 2);
+      const excludedModelsText = Array.isArray(json.excluded_models) ? json.excluded_models.join('\n') : '';
       const headers = json.headers;
       let headersText = '';
       let headersError: string | null = null;
@@ -536,6 +560,8 @@ export function useAuthFilesPrefixProxyEditor(
           usingApi,
           usingApiTouched: false,
           note,
+          modelAliasesText,
+          excludedModelsText,
           noteTouched: false,
           headersText,
           headersTouched: false,
@@ -575,6 +601,8 @@ export function useAuthFilesPrefixProxyEditor(
         return { ...prev, usingApi: Boolean(value), usingApiTouched: true };
       }
       if (field === 'note') return { ...prev, note: String(value), noteTouched: true };
+      if (field === 'modelAliases') return { ...prev, modelAliasesText: String(value) };
+      if (field === 'excludedModels') return { ...prev, excludedModelsText: String(value) };
       if (field === 'headersText') {
         const headersText = String(value);
         const { errorKey } = parseHeadersText(headersText);

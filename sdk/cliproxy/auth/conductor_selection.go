@@ -1006,18 +1006,72 @@ func (m *Manager) pickViaPluginScheduler(ctx context.Context, scheduler PluginSc
 }
 
 func (m *Manager) authSupportsRouteModel(registryRef *registry.ModelRegistry, auth *Auth, routeModel string) bool {
-	if registryRef == nil || auth == nil {
+	if auth == nil {
 		return true
 	}
 	routeKey := canonicalModelKey(routeModel)
 	if routeKey == "" {
 		return true
 	}
+	selectionKey := m.selectionModelKeyForAuth(auth, routeModel)
+	if authExcludesModel(auth, routeKey, selectionKey) {
+		return false
+	}
+	if registryRef == nil {
+		return true
+	}
 	if registryRef.ClientSupportsModel(auth.ID, routeKey) {
 		return true
 	}
-	selectionKey := m.selectionModelKeyForAuth(auth, routeModel)
 	return selectionKey != "" && selectionKey != routeKey && registryRef.ClientSupportsModel(auth.ID, selectionKey)
+}
+
+func authExcludesModel(auth *Auth, modelKeys ...string) bool {
+	if auth == nil || auth.Attributes == nil {
+		return false
+	}
+	for _, rawPattern := range strings.Split(auth.Attributes["excluded_models"], ",") {
+		pattern := strings.ToLower(strings.TrimSpace(rawPattern))
+		if pattern == "" {
+			continue
+		}
+		for _, modelKey := range modelKeys {
+			if modelKey = strings.ToLower(strings.TrimSpace(modelKey)); modelKey != "" && authModelMatchesPattern(pattern, modelKey) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func authModelMatchesPattern(pattern, model string) bool {
+	if !strings.Contains(pattern, "*") {
+		return pattern == model
+	}
+	parts := strings.Split(pattern, "*")
+	if prefix := parts[0]; prefix != "" {
+		if !strings.HasPrefix(model, prefix) {
+			return false
+		}
+		model = model[len(prefix):]
+	}
+	if suffix := parts[len(parts)-1]; suffix != "" {
+		if !strings.HasSuffix(model, suffix) {
+			return false
+		}
+		model = model[:len(model)-len(suffix)]
+	}
+	for _, part := range parts[1 : len(parts)-1] {
+		if part == "" {
+			continue
+		}
+		index := strings.Index(model, part)
+		if index < 0 {
+			return false
+		}
+		model = model[index+len(part):]
+	}
+	return true
 }
 
 func (m *Manager) normalizeProviders(providers []string) []string {

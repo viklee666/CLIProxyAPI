@@ -143,6 +143,11 @@ func (s *Store) migrate(ctx context.Context) error {
 	if errColumn := s.ensureColumn(ctx, "client_access_keys", "key_secret", "TEXT NOT NULL DEFAULT ''"); errColumn != nil {
 		return errColumn
 	}
+	for _, table := range []string{"client_access_groups", "client_access_keys"} {
+		if errColumn := s.ensureColumn(ctx, table, "model_aliases", "TEXT NOT NULL DEFAULT '[]'"); errColumn != nil {
+			return errColumn
+		}
+	}
 	for _, column := range []string{"force_fast", "force_ultrafast"} {
 		if errColumn := s.ensureColumn(ctx, "client_access_groups", column, "INTEGER NOT NULL DEFAULT 0"); errColumn != nil {
 			return errColumn
@@ -281,7 +286,7 @@ func (s *Store) CreateGroup(ctx context.Context, input GroupCreate) (Group, erro
 		enabled = *input.Enabled
 	}
 	now := time.Now().UTC()
-	result, errExec := s.db.ExecContext(ctx, `INSERT INTO client_access_groups(tenant_id, name, description, enabled, force_fast, force_ultrafast, created_at_ms, updated_at_ms) VALUES(?, ?, ?, ?, ?, ?, ?, ?)`, nullableTenantID(input.TenantID), name, strings.TrimSpace(input.Description), boolInt(enabled), boolInt(input.ForceFast), boolInt(input.ForceUltrafast), now.UnixMilli(), now.UnixMilli())
+	result, errExec := s.db.ExecContext(ctx, `INSERT INTO client_access_groups(tenant_id, name, description, enabled, force_fast, force_ultrafast, model_aliases, created_at_ms, updated_at_ms) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?)`, nullableTenantID(input.TenantID), name, strings.TrimSpace(input.Description), boolInt(enabled), boolInt(input.ForceFast), boolInt(input.ForceUltrafast), input.ModelAliases, now.UnixMilli(), now.UnixMilli())
 	if errExec != nil {
 		return Group{}, fmt.Errorf("create client group: %w", errExec)
 	}
@@ -308,10 +313,10 @@ func (s *Store) getGroup(ctx context.Context, id int64, tenantID *int64) (Group,
 	where := " WHERE g.id = ?"
 	args := []any{id}
 	appendTenantScope(&where, &args, "g.tenant_id", tenantID)
-	errScan := s.db.QueryRowContext(ctx, `SELECT g.id, g.tenant_id, g.name, g.description, g.enabled, g.force_fast, g.force_ultrafast, g.created_at_ms, g.updated_at_ms,
+	errScan := s.db.QueryRowContext(ctx, `SELECT g.id, g.tenant_id, g.name, g.description, g.enabled, g.force_fast, g.force_ultrafast, g.model_aliases, g.created_at_ms, g.updated_at_ms,
 		(SELECT COUNT(*) FROM client_access_key_groups kg WHERE kg.group_id = g.id),
 		(SELECT COUNT(*) FROM client_access_credential_groups cg WHERE cg.group_id = g.id)
-		FROM client_access_groups g`+where, args...).Scan(&item.ID, &storedTenantID, &item.Name, &item.Description, &enabled, &item.ForceFast, &item.ForceUltrafast, &createdMS, &updatedMS, &item.KeyCount, &item.CredentialCount)
+		FROM client_access_groups g`+where, args...).Scan(&item.ID, &storedTenantID, &item.Name, &item.Description, &enabled, &item.ForceFast, &item.ForceUltrafast, &item.ModelAliases, &createdMS, &updatedMS, &item.KeyCount, &item.CredentialCount)
 	if errScan != nil {
 		return Group{}, errScan
 	}
@@ -344,7 +349,7 @@ func (s *Store) ListGroups(ctx context.Context, opts ListOptions) (Page[Group], 
 	}
 	queryArgs := append(append([]any(nil), args...), opts.PageSize, (opts.Page-1)*opts.PageSize)
 	rows, errQuery := s.db.QueryContext(ctx, `WITH page AS (
-		SELECT id, tenant_id, name, description, enabled, force_fast, force_ultrafast, created_at_ms, updated_at_ms
+		SELECT id, tenant_id, name, description, enabled, force_fast, force_ultrafast, model_aliases, created_at_ms, updated_at_ms
 		FROM client_access_groups`+where+`
 		ORDER BY name COLLATE NOCASE ASC, id ASC
 		LIMIT ? OFFSET ?
@@ -359,7 +364,7 @@ func (s *Store) ListGroups(ctx context.Context, opts ListOptions) (Page[Group], 
 		WHERE group_id IN (SELECT id FROM page)
 		GROUP BY group_id
 	)
-	SELECT p.id, p.tenant_id, p.name, p.description, p.enabled, p.force_fast, p.force_ultrafast, p.created_at_ms, p.updated_at_ms,
+	SELECT p.id, p.tenant_id, p.name, p.description, p.enabled, p.force_fast, p.force_ultrafast, p.model_aliases, p.created_at_ms, p.updated_at_ms,
 		COALESCE(k.key_count, 0), COALESCE(c.credential_count, 0)
 	FROM page p
 	LEFT JOIN key_counts k ON k.group_id = p.id
@@ -375,7 +380,7 @@ func (s *Store) ListGroups(ctx context.Context, opts ListOptions) (Page[Group], 
 		var enabled int
 		var tenantID sql.NullInt64
 		var createdMS, updatedMS int64
-		if errScan := rows.Scan(&item.ID, &tenantID, &item.Name, &item.Description, &enabled, &item.ForceFast, &item.ForceUltrafast, &createdMS, &updatedMS, &item.KeyCount, &item.CredentialCount); errScan != nil {
+		if errScan := rows.Scan(&item.ID, &tenantID, &item.Name, &item.Description, &enabled, &item.ForceFast, &item.ForceUltrafast, &item.ModelAliases, &createdMS, &updatedMS, &item.KeyCount, &item.CredentialCount); errScan != nil {
 			return Page[Group]{}, fmt.Errorf("scan client group: %w", errScan)
 		}
 		item.Enabled = enabled != 0
@@ -423,10 +428,13 @@ func (s *Store) updateGroup(ctx context.Context, id int64, tenantID *int64, inpu
 	if input.ForceUltrafast != nil {
 		current.ForceUltrafast = *input.ForceUltrafast
 	}
+	if input.ModelAliases != nil {
+		current.ModelAliases = *input.ModelAliases
+	}
 	where := " WHERE id = ?"
-	args := []any{current.Name, current.Description, boolInt(current.Enabled), boolInt(current.ForceFast), boolInt(current.ForceUltrafast), time.Now().UTC().UnixMilli(), id}
+	args := []any{current.Name, current.Description, boolInt(current.Enabled), boolInt(current.ForceFast), boolInt(current.ForceUltrafast), current.ModelAliases, time.Now().UTC().UnixMilli(), id}
 	appendTenantScope(&where, &args, "tenant_id", tenantID)
-	_, errExec := s.db.ExecContext(ctx, `UPDATE client_access_groups SET name = ?, description = ?, enabled = ?, force_fast = ?, force_ultrafast = ?, updated_at_ms = ?`+where, args...)
+	_, errExec := s.db.ExecContext(ctx, `UPDATE client_access_groups SET name = ?, description = ?, enabled = ?, force_fast = ?, force_ultrafast = ?, model_aliases = ?, updated_at_ms = ?`+where, args...)
 	if errExec != nil {
 		return Group{}, fmt.Errorf("update client group: %w", errExec)
 	}
@@ -465,7 +473,7 @@ const keyColumns = `id, tenant_id, name, key_secret, key_prefix, key_hash, enabl
 	request_limit_1d, request_used_1d, request_window_1d_ms, request_limit_7d, request_used_7d, request_window_7d_ms,
 	token_limit_total, token_used_total, token_limit_5h, token_used_5h, token_window_5h_ms,
 	token_limit_1d, token_used_1d, token_window_1d_ms, token_limit_7d, token_used_7d, token_window_7d_ms,
-	last_used_at_ms, created_at_ms, updated_at_ms`
+	last_used_at_ms, created_at_ms, updated_at_ms, model_aliases`
 
 func scanKey(scanner keyRowScanner) (Key, string, error) {
 	var item Key
@@ -481,7 +489,7 @@ func scanKey(scanner keyRowScanner) (Key, string, error) {
 		&item.RequestLimit1d, &item.RequestUsed1d, &requestWindow1dMS, &item.RequestLimit7d, &item.RequestUsed7d, &requestWindow7dMS,
 		&item.TokenLimitTotal, &item.TokenUsedTotal, &item.TokenLimit5h, &item.TokenUsed5h, &tokenWindow5hMS,
 		&item.TokenLimit1d, &item.TokenUsed1d, &tokenWindow1dMS, &item.TokenLimit7d, &item.TokenUsed7d, &tokenWindow7dMS,
-		&lastUsedMS, &createdMS, &updatedMS,
+		&lastUsedMS, &createdMS, &updatedMS, &item.ModelAliases,
 	)
 	if errScan != nil {
 		return Key{}, "", errScan
@@ -612,8 +620,8 @@ func (s *Store) CreateKey(ctx context.Context, input KeyCreate, secret, prefix, 
 	result, errExec := tx.ExecContext(ctx, `INSERT INTO client_access_keys(
 		tenant_id, name, key_secret, key_prefix, key_hash, enabled, allow_all_groups, allow_ungrouped, expires_at_ms, rpm_limit, concurrency_limit,
 		request_limit_total, request_limit_5h, request_limit_1d, request_limit_7d,
-		token_limit_total, token_limit_5h, token_limit_1d, token_limit_7d, created_at_ms, updated_at_ms
-	) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, nullableTenantID(input.TenantID), name, secret, prefix, hash, boolInt(enabled), boolInt(allowAll), boolInt(input.AllowUngrouped), nullableMillis(input.ExpiresAt), input.RPMLimit, input.ConcurrencyLimit, input.RequestLimitTotal, input.RequestLimit5h, input.RequestLimit1d, input.RequestLimit7d, input.TokenLimitTotal, input.TokenLimit5h, input.TokenLimit1d, input.TokenLimit7d, now.UnixMilli(), now.UnixMilli())
+		token_limit_total, token_limit_5h, token_limit_1d, token_limit_7d, created_at_ms, updated_at_ms, model_aliases
+	) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, nullableTenantID(input.TenantID), name, secret, prefix, hash, boolInt(enabled), boolInt(allowAll), boolInt(input.AllowUngrouped), nullableMillis(input.ExpiresAt), input.RPMLimit, input.ConcurrencyLimit, input.RequestLimitTotal, input.RequestLimit5h, input.RequestLimit1d, input.RequestLimit7d, input.TokenLimitTotal, input.TokenLimit5h, input.TokenLimit1d, input.TokenLimit7d, now.UnixMilli(), now.UnixMilli(), input.ModelAliases)
 	if errExec != nil {
 		return Key{}, fmt.Errorf("create client key: %w", errExec)
 	}
@@ -863,6 +871,9 @@ func (s *Store) updateKey(ctx context.Context, id int64, tenantID *int64, input 
 			return Key{}, errors.New("key name is required")
 		}
 	}
+	if input.ModelAliases != nil {
+		current.ModelAliases = *input.ModelAliases
+	}
 	if input.Enabled != nil {
 		current.Enabled = *input.Enabled
 	}
@@ -924,12 +935,12 @@ func (s *Store) updateKey(ctx context.Context, id int64, tenantID *int64, input 
 	args := []any{
 		current.Name, boolInt(current.Enabled), boolInt(current.AllowAllGroups), boolInt(current.AllowUngrouped), nullableMillis(current.ExpiresAt), current.RPMLimit, current.ConcurrencyLimit,
 		current.RequestLimitTotal, current.RequestLimit5h, current.RequestLimit1d, current.RequestLimit7d,
-		current.TokenLimitTotal, current.TokenLimit5h, current.TokenLimit1d, current.TokenLimit7d, time.Now().UTC().UnixMilli(), id,
+		current.TokenLimitTotal, current.TokenLimit5h, current.TokenLimit1d, current.TokenLimit7d, time.Now().UTC().UnixMilli(), current.ModelAliases, id,
 	}
 	appendTenantScope(&where, &args, "tenant_id", tenantID)
 	_, errExec := tx.ExecContext(ctx, `UPDATE client_access_keys SET name = ?, enabled = ?, allow_all_groups = ?, allow_ungrouped = ?, expires_at_ms = ?, rpm_limit = ?, concurrency_limit = ?,
 		request_limit_total = ?, request_limit_5h = ?, request_limit_1d = ?, request_limit_7d = ?,
-		token_limit_total = ?, token_limit_5h = ?, token_limit_1d = ?, token_limit_7d = ?, updated_at_ms = ?`+requestReset+tokenReset+where, args...)
+		token_limit_total = ?, token_limit_5h = ?, token_limit_1d = ?, token_limit_7d = ?, updated_at_ms = ?, model_aliases = ?`+requestReset+tokenReset+where, args...)
 	if errExec != nil {
 		return Key{}, fmt.Errorf("update client key: %w", errExec)
 	}
@@ -1050,6 +1061,26 @@ func (s *Store) ListAllCredentialBindings(ctx context.Context) ([]storedCredenti
 		items = append(items, item)
 	}
 	return items, rows.Err()
+}
+
+func (s *Store) ListAllGroupModelAliases(ctx context.Context) (map[int64]ModelAliasList, error) {
+	rows, errQuery := s.db.QueryContext(ctx, `SELECT id, model_aliases FROM client_access_groups WHERE enabled = 1 ORDER BY id`)
+	if errQuery != nil {
+		return nil, errQuery
+	}
+	defer rows.Close()
+	result := make(map[int64]ModelAliasList)
+	for rows.Next() {
+		var id int64
+		var aliases ModelAliasList
+		if errScan := rows.Scan(&id, &aliases); errScan != nil {
+			return nil, errScan
+		}
+		if len(aliases) > 0 {
+			result[id] = aliases
+		}
+	}
+	return result, rows.Err()
 }
 
 func (s *Store) ListCredentialBindings(ctx context.Context, opts ListOptions) (Page[CredentialBinding], error) {

@@ -64,6 +64,7 @@ func ClientAccessMetadata(c *gin.Context) map[string]any {
 	}
 	for _, metadataKey := range []string{
 		coreexecutor.ClientKeyIDMetadataKey,
+		coreexecutor.ClientModelAliasesMetadataKey,
 		coreexecutor.ClientTenantIDMetadataKey,
 		coreexecutor.ClientGroupIDsMetadataKey,
 		coreexecutor.ClientAllowAllGroupsMetadataKey,

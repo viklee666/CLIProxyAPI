@@ -659,6 +659,8 @@
     "excluded_models_label": "Excluded models (optional):",
     "excluded_models_placeholder": "Comma or newline separated, e.g. gemini-1.5-pro, gemini-1.5-flash",
     "excluded_models_hint": "Leave empty to allow all models; values are trimmed and deduplicated automatically.",
+    "model_aliases_label": "Model aliases",
+    "model_aliases_hint": "JSON array in the form [{\"name\":\"upstream model\",\"alias\":\"client model name\"}].",
     "excluded_models_count": "Excluding {{count}} models",
     "prefix_label": "Prefix (Optional):",
     "prefix_placeholder": "e.g.: team-a",
