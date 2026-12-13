@@ -157,6 +157,31 @@ func TestReaderFallsBackWhenDisabledOrPending(t *testing.T) {
 	}
 }
 
+func TestReaderUsesRollupWhenPendingEventsAreOutsideWindow(t *testing.T) {
+	db := newReaderTestStore(t)
+	ctx := context.Background()
+	fromMS := int64(1_800_000_000_000)
+	toMS := fromMS + 2*hourMS
+	if _, err := db.InsertEvents(ctx, []usage.Event{
+		readerEvent("covered", fromMS+1_000, "model-a", false, 1, 2, nil),
+	}); err != nil {
+		t.Fatalf("insert covered event: %v", err)
+	}
+	catchUpReaderRollup(t, ctx, db)
+	if _, err := db.InsertEvents(ctx, []usage.Event{
+		readerEvent("outside-pending", toMS+hourMS+1_000, "model-b", false, 3, 4, nil),
+	}); err != nil {
+		t.Fatalf("insert pending event outside window: %v", err)
+	}
+	snapshot, ok := New(db, true).Load(ctx, fromMS, toMS)
+	if !ok {
+		t.Fatal("pending event outside window disabled rollup")
+	}
+	if snapshot.Aggregate.TotalCalls != 1 {
+		t.Fatalf("rollup total calls = %d, want 1", snapshot.Aggregate.TotalCalls)
+	}
+}
+
 func TestReaderFallbackLogIsRateLimited(t *testing.T) {
 	reader := New(newReaderTestStore(t), true)
 	reader.logFallback("first")

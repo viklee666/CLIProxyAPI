@@ -17,6 +17,7 @@ type Repository interface {
 	CatchUpDashboardHourly(ctx context.Context, limit int, nowMS int64) (CatchUpResult, error)
 	Checkpoint(ctx context.Context, name string) (Checkpoint, error)
 	LatestEventID(ctx context.Context) (int64, error)
+	HasPendingEventsInRange(ctx context.Context, lastEventID, fromMS, toMS int64) (bool, error)
 	AccountHistoryRows(ctx context.Context, accountKeys []string) ([]AccountHistoryRow, error)
 	DashboardHourlyRows(ctx context.Context, fromMS, toMS int64) ([]DashboardHourlyRow, error)
 	DashboardHourlyModelRows(ctx context.Context, fromMS, toMS int64) ([]DashboardHourlyRow, error)
@@ -189,6 +190,16 @@ func (r *repository) LatestEventID(ctx context.Context) (int64, error) {
 		return 0, err
 	}
 	return id, nil
+}
+
+func (r *repository) HasPendingEventsInRange(ctx context.Context, lastEventID, fromMS, toMS int64) (bool, error) {
+	var pending bool
+	err := r.db.QueryRowContext(ctx, `select exists(
+		select 1
+		from usage_events
+		where id > ? and timestamp_ms >= ? and timestamp_ms < ?
+	)`, lastEventID, fromMS, toMS).Scan(&pending)
+	return pending, err
 }
 
 func (r *repository) AccountHistoryRows(ctx context.Context, accountKeys []string) ([]AccountHistoryRow, error) {

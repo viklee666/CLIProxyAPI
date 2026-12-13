@@ -327,6 +327,10 @@ func (s *Store) LatestUsageEventID(ctx context.Context) (int64, error) {
 	return s.UsageRollups.LatestEventID(ctx)
 }
 
+func (s *Store) HasPendingUsageEventsInRange(ctx context.Context, lastEventID, fromMS, toMS int64) (bool, error) {
+	return s.UsageRollups.HasPendingEventsInRange(ctx, lastEventID, fromMS, toMS)
+}
+
 func (s *Store) AccountHistoryRollupRows(ctx context.Context, accountKeys []string) ([]AccountHistoryRollupRow, error) {
 	return s.UsageRollups.AccountHistoryRows(ctx, accountKeys)
 }
