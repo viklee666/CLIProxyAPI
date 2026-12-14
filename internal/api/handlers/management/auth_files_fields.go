@@ -461,19 +461,7 @@ func applyAuthFileFieldsPatch(targetAuth *coreauth.Auth, req map[string]json.Raw
 		changed = true
 	}
 	if changed {
-		syncAuthFileMetadataFields(targetAuth, touchedRoots)
-		if _, touched := touchedRoots["excluded_models"]; touched {
-			excluded, errExcluded := synthesizer.ExtractExcludedModelsFromMetadata(targetAuth.Metadata)
-			if errExcluded != nil {
-				return &authFileFieldPatchError{message: errExcluded.Error()}
-			}
-			// ApplyAuthExcludedModelsMeta never clears attributes, so drop stale values first.
-			delete(targetAuth.Attributes, "excluded_models")
-			delete(targetAuth.Attributes, "excluded_models_hash")
-			// Store only the credential's own rules; global rules are resolved at model registration.
-			// An empty authKind keeps the existing auth_kind attribute unchanged.
-			synthesizer.ApplyAuthExcludedModelsMeta(targetAuth, excluded, "")
-		}
+		h.syncAuthFileMetadataFields(targetAuth, touchedRoots)
 	}
 
 	if !changed {
@@ -704,9 +692,14 @@ func authFileHeadersStringMap(value any) (map[string]string, bool) {
 	}
 }
 
-func syncAuthFileMetadataFields(auth *coreauth.Auth, touchedRoots map[string]struct{}) {
+func (h *Handler) syncAuthFileMetadataFields(auth *coreauth.Auth, touchedRoots map[string]struct{}) {
 	if auth == nil || len(touchedRoots) == 0 {
 		return
+	}
+	if authFileModelFieldsChanged(touchedRoots) {
+		h.mu.Lock()
+		synthesizer.SyncAuthFileModelFields(auth, h.cfg, touchedRoots)
+		h.mu.Unlock()
 	}
 	if _, ok := touchedRoots["prefix"]; ok {
 		if prefix, okString := auth.Metadata["prefix"].(string); okString {
@@ -741,6 +734,12 @@ func syncAuthFileMetadataFields(auth *coreauth.Auth, touchedRoots map[string]str
 	} else if _, ok := touchedRoots["id_token"]; ok {
 		syncAuthFilePlanTypeAttribute(auth)
 	}
+}
+
+func authFileModelFieldsChanged(roots map[string]struct{}) bool {
+	_, aliases := roots["model_aliases"]
+	_, exclusions := roots["excluded_models"]
+	return aliases || exclusions
 }
 
 func syncAuthFilePlanTypeAttribute(auth *coreauth.Auth) {

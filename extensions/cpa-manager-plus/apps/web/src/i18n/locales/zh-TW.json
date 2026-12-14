@@ -1200,7 +1200,7 @@
     "using_api_label": "使用 API 模式（using_api）",
     "using_api_hint": "為此 xAI 驗證檔案使用 API 流程，而不是 Web 流程。",
     "model_aliases_label": "模型對應",
-    "model_aliases_hint": "左側填寫上游模型名稱，右側填寫用戶端使用的別名。",
+    "model_aliases_hint": "左側填上游模型 A，右側填別名 B。請求 B 時使用 A，仍可直接請求 A 和其他模型。",
     "excluded_models_label": "排除模型（excluded_models）",
     "excluded_models_placeholder": "用逗號或換行分隔，例如: model-a, gpt-5-*, *-preview",
     "excluded_models_hint": "儲存為陣列；會自動 trim、小寫、去重並排序。",

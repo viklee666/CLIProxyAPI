@@ -1206,7 +1206,7 @@
     "using_api_label": "使用 API 模式（using_api）",
     "using_api_hint": "为该 xAI 认证文件使用 API 流程，而不是 Web 流程。",
     "model_aliases_label": "模型映射",
-    "model_aliases_hint": "左侧填写上游模型名，右侧填写客户端使用的别名。",
+    "model_aliases_hint": "左侧填上游模型 A，右侧填别名 B。请求 B 时使用 A，仍可直接请求 A 和其他模型。",
     "excluded_models_label": "排除模型（excluded_models）",
     "excluded_models_placeholder": "用逗号或换行分隔，例如: model-a, gpt-5-*, *-preview",
     "excluded_models_hint": "保存为数组；会自动 trim、小写、去重并排序。",

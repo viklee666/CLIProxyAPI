@@ -1228,24 +1228,22 @@ func applyOAuthModelAliasForAuth(cfg *config.Config, provider, authKind string, 
 	if channel == "" {
 		return models
 	}
-	aliases := oauthModelAliasesForAuth(cfg, channel, attributes)
+	aliases, perAuthCount := oauthModelAliasesForAuth(cfg, channel, attributes)
 	if len(aliases) == 0 {
 		return models
 	}
-	return applyOAuthModelAliasEntries(aliases, models)
+	return applyOAuthModelAliasEntries(aliases, perAuthCount, models)
 }
 
-func oauthModelAliasesForAuth(cfg *config.Config, channel string, attributes map[string]string) []config.OAuthModelAlias {
+// Credential aliases come first and override global aliases with the same public name.
+func oauthModelAliasesForAuth(cfg *config.Config, channel string, attributes map[string]string) ([]config.OAuthModelAlias, int) {
 	perAuthAliases := coreauth.OAuthModelAliasesFromAttributes(attributes)
-	if cfg == nil || len(cfg.OAuthModelAlias) == 0 {
-		return perAuthAliases
+	if cfg == nil || len(cfg.OAuthModelAlias[channel]) == 0 {
+		return perAuthAliases, len(perAuthAliases)
 	}
 	globalAliases := cfg.OAuthModelAlias[channel]
 	if len(perAuthAliases) == 0 {
-		return globalAliases
-	}
-	if len(globalAliases) == 0 {
-		return perAuthAliases
+		return globalAliases, 0
 	}
 	out := make([]config.OAuthModelAlias, 0, len(perAuthAliases)+len(globalAliases))
 	seenAlias := make(map[string]struct{}, len(perAuthAliases)+len(globalAliases))
@@ -1265,14 +1263,15 @@ func oauthModelAliasesForAuth(cfg *config.Config, channel string, attributes map
 	}
 	add(perAuthAliases)
 	add(globalAliases)
-	return out
+	return out, len(perAuthAliases)
 }
 
-func applyOAuthModelAliasEntries(aliases []config.OAuthModelAlias, models []*ModelInfo) []*ModelInfo {
+func applyOAuthModelAliasEntries(aliases []config.OAuthModelAlias, perAuthCount int, models []*ModelInfo) []*ModelInfo {
 	type aliasEntry struct {
 		alias       string
 		displayName string
 		fork        bool
+		perAuth     bool
 	}
 
 	forward := make(map[string][]aliasEntry, len(aliases))
@@ -1290,6 +1289,7 @@ func applyOAuthModelAliasEntries(aliases []config.OAuthModelAlias, models []*Mod
 			alias:       alias,
 			displayName: strings.TrimSpace(aliases[i].DisplayName),
 			fork:        aliases[i].Fork,
+			perAuth:     i < perAuthCount,
 		})
 	}
 	if len(forward) == 0 {
@@ -1297,7 +1297,7 @@ func applyOAuthModelAliasEntries(aliases []config.OAuthModelAlias, models []*Mod
 	}
 
 	out := make([]*ModelInfo, 0, len(models))
-	seen := make(map[string]struct{}, len(models))
+	seen := make(map[string]int, len(models))
 	for _, model := range models {
 		if model == nil {
 			continue
@@ -1312,21 +1312,21 @@ func applyOAuthModelAliasEntries(aliases []config.OAuthModelAlias, models []*Mod
 			if _, exists := seen[id]; exists {
 				continue
 			}
-			seen[id] = struct{}{}
+			seen[key] = len(out)
 			out = append(out, model)
 			continue
 		}
 
 		keepOriginal := false
 		for _, entry := range entries {
-			if entry.fork {
+			if entry.perAuth || entry.fork {
 				keepOriginal = true
 				break
 			}
 		}
 		if keepOriginal {
-			if _, exists := seen[id]; !exists {
-				seen[id] = struct{}{}
+			if _, exists := seen[key]; !exists {
+				seen[key] = len(out)
 				out = append(out, model)
 			}
 		}
@@ -1340,10 +1340,11 @@ func applyOAuthModelAliasEntries(aliases []config.OAuthModelAlias, models []*Mod
 			if mappedID == id {
 				continue
 			}
-			if _, exists := seen[mappedID]; exists {
+			aliasKey := strings.ToLower(mappedID)
+			index, exists := seen[aliasKey]
+			if exists && !entry.perAuth {
 				continue
 			}
-			seen[mappedID] = struct{}{}
 			clone := cloneModelInfoForCatalogRoute(model)
 			clone.ID = mappedID
 			clone.OAuthAlias = mappedID
@@ -1357,7 +1358,13 @@ func applyOAuthModelAliasEntries(aliases []config.OAuthModelAlias, models []*Mod
 			if clone.Name != "" {
 				clone.Name = rewriteModelInfoName(clone.Name, id, mappedID)
 			}
-			out = append(out, &clone)
+			// A credential alias takes precedence even if the native ID appeared first.
+			if exists {
+				out[index] = &clone
+			} else {
+				seen[aliasKey] = len(out)
+				out = append(out, &clone)
+			}
 			addedAlias = true
 		}
 
@@ -1365,55 +1372,7 @@ func applyOAuthModelAliasEntries(aliases []config.OAuthModelAlias, models []*Mod
 			if _, exists := seen[id]; exists {
 				continue
 			}
-			seen[id] = struct{}{}
-			out = append(out, model)
-		}
-	}
-	return out
-}
-
-func applyOAuthSettings(cfg *config.Config, provider, authKind string, models []*ModelInfo) []*ModelInfo {
-	return applyOAuthSettingsForAuth(cfg, provider, authKind, models)
-}
-
-func applyOAuthSettingsForAuth(cfg *config.Config, provider, authKind string, models []*ModelInfo) []*ModelInfo {
-	if len(models) == 0 {
-		return models
-	}
-	channel := coreauth.OAuthModelAliasChannel(provider, authKind)
-	if channel == "" {
-		return models
-	}
-	settings := oauthSettingsForAuth(cfg, channel)
-	if len(settings) == 0 {
-		return models
-	}
-	return applyOAuthSettingEntries(settings, models)
-}
-
-func oauthSettingsForAuth(cfg *config.Config, channel string) []config.OAuthModelSetting {
-	if cfg == nil || len(cfg.OAuthSettings) == 0 {
-		return nil
-	}
-	return cfg.OAuthSettings[channel]
-}
-
-func applyOAuthSettingEntries(settings []config.OAuthModelSetting, models []*ModelInfo) []*ModelInfo {
-	if len(settings) == 0 || len(models) == 0 {
-		return models
-	}
-	out := make([]*ModelInfo, 0, len(models))
-	for _, model := range models {
-		if model == nil {
-			continue
-		}
-		setting := config.ResolveOAuthModelSetting(settings, model.ID, model.MetadataModelID, model.Name, model.SourceModelID)
-		if setting != nil && setting.MaxContextLength > 0 {
-			clone := *model
-			clone.ContextLength = setting.MaxContextLength
-			clone.MaxContextLength = setting.MaxContextLength
-			out = append(out, &clone)
-		} else {
+			seen[key] = len(out)
 			out = append(out, model)
 		}
 	}

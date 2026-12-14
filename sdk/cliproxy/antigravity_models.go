@@ -1029,7 +1029,7 @@ func buildAntigravityReverseAliasMapWithConfig(auth *coreauth.Auth, cfg *config.
 		return nil
 	}
 	channel := coreauth.OAuthModelAliasChannel(auth.Provider, auth.AuthKind())
-	aliases := oauthModelAliasesForAuth(cfg, channel, auth.Attributes)
+	aliases, _ := oauthModelAliasesForAuth(cfg, channel, auth.Attributes)
 	if len(aliases) == 0 {
 		return nil
 	}
