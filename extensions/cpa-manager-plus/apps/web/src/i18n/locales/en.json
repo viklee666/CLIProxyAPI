@@ -1206,7 +1206,7 @@
     "using_api_label": "Use API mode (using_api)",
     "using_api_hint": "Use the xAI API flow instead of the web flow for this login file.",
     "model_aliases_label": "Model aliases",
-    "model_aliases_hint": "Enter the upstream model name on the left and the alias clients use on the right.",
+    "model_aliases_hint": "Enter upstream model A on the left and alias B on the right. Requests for B use A. You can still request A and other models directly.",
     "excluded_models_label": "Excluded models (excluded_models)",
     "excluded_models_placeholder": "Comma or newline separated, e.g. model-a, gpt-5-*, *-preview",
     "excluded_models_hint": "Saved as an array and normalized by trim/lowercase/dedup/sort.",

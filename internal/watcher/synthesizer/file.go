@@ -313,6 +313,25 @@ func compactPluginAuths(auths []*coreauth.Auth) []*coreauth.Auth {
 	return out
 }
 
+// SyncAuthFileModelFields refreshes only the model attributes edited by a management patch.
+func SyncAuthFileModelFields(auth *coreauth.Auth, cfg *config.Config, touchedRoots map[string]struct{}) {
+	if auth == nil {
+		return
+	}
+	if _, ok := touchedRoots["model_aliases"]; ok {
+		delete(auth.Attributes, "model_aliases")
+		coreauth.SetOAuthModelAliasesAttribute(auth, extractOAuthModelAliasesFromMetadata(auth.Metadata))
+	}
+	if _, ok := touchedRoots["excluded_models"]; ok {
+		delete(auth.Attributes, "excluded_models")
+		delete(auth.Attributes, "excluded_models_hash")
+		if cfg == nil {
+			cfg = &config.Config{}
+		}
+		ApplyAuthExcludedModelsMeta(auth, cfg, extractExcludedModelsFromMetadata(auth.Metadata), auth.AuthKind())
+	}
+}
+
 // extractOAuthModelAliasesFromMetadata reads per-account model aliases from OAuth JSON metadata.
 // "model_aliases" is canonical; "model-aliases" remains a legacy alias.
 func extractOAuthModelAliasesFromMetadata(metadata map[string]any) []config.OAuthModelAlias {

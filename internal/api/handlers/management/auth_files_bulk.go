@@ -274,10 +274,19 @@ func (h *Handler) patchAuthFileFieldsTarget(ctx context.Context, name, authIndex
 			touchedRoots[root] = struct{}{}
 		}
 	}
-	syncAuthFileMetadataFields(targetAuth, touchedRoots)
+	h.syncAuthFileMetadataFields(targetAuth, touchedRoots)
 	targetAuth.UpdatedAt = time.Now()
-	if _, errUpdate := h.authManager.Update(ctx, targetAuth); errUpdate != nil {
+	updated, errUpdate := h.authManager.Update(ctx, targetAuth)
+	if errUpdate != nil {
 		return nil, http.StatusInternalServerError, fmt.Errorf("failed to update auth: %w", errUpdate)
+	}
+	if authFileModelFieldsChanged(touchedRoots) && h.postAuthPersistHook != nil {
+		if updated == nil {
+			updated = targetAuth
+		}
+		if errHook := h.postAuthPersistHook(ctx, updated); errHook != nil {
+			return nil, http.StatusInternalServerError, fmt.Errorf("post-auth persist hook failed: %w", errHook)
+		}
 	}
 	h.invalidateAuthFileCandidateCatalog()
 	return gin.H{

@@ -405,7 +405,7 @@ func (h *Handler) PatchAuthFileFields(c *gin.Context) {
 		changed = true
 	}
 	if changed {
-		syncAuthFileMetadataFields(targetAuth, touchedRoots)
+		h.syncAuthFileMetadataFields(targetAuth, touchedRoots)
 	}
 
 	if !changed {
@@ -655,9 +655,14 @@ func authFileHeadersStringMap(value any) (map[string]string, bool) {
 	}
 }
 
-func syncAuthFileMetadataFields(auth *coreauth.Auth, touchedRoots map[string]struct{}) {
+func (h *Handler) syncAuthFileMetadataFields(auth *coreauth.Auth, touchedRoots map[string]struct{}) {
 	if auth == nil || len(touchedRoots) == 0 {
 		return
+	}
+	if authFileModelFieldsChanged(touchedRoots) {
+		h.mu.Lock()
+		synthesizer.SyncAuthFileModelFields(auth, h.cfg, touchedRoots)
+		h.mu.Unlock()
 	}
 	if _, ok := touchedRoots["prefix"]; ok {
 		if prefix, okString := auth.Metadata["prefix"].(string); okString {
@@ -692,6 +697,12 @@ func syncAuthFileMetadataFields(auth *coreauth.Auth, touchedRoots map[string]str
 	} else if _, ok := touchedRoots["id_token"]; ok {
 		syncAuthFilePlanTypeAttribute(auth)
 	}
+}
+
+func authFileModelFieldsChanged(roots map[string]struct{}) bool {
+	_, aliases := roots["model_aliases"]
+	_, exclusions := roots["excluded_models"]
+	return aliases || exclusions
 }
 
 func syncAuthFilePlanTypeAttribute(auth *coreauth.Auth) {

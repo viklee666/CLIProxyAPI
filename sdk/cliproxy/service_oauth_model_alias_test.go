@@ -1,9 +1,18 @@
 package cliproxy
 
 import (
+	"context"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"strings"
 	"testing"
 
+	"github.com/gin-gonic/gin"
+	"github.com/router-for-me/CLIProxyAPI/v7/internal/api/handlers/management"
 	"github.com/router-for-me/CLIProxyAPI/v7/internal/registry"
+	coreauth "github.com/router-for-me/CLIProxyAPI/v7/sdk/cliproxy/auth"
+	"github.com/router-for-me/CLIProxyAPI/v7/sdk/cliproxy/executor"
 	"github.com/router-for-me/CLIProxyAPI/v7/sdk/config"
 )
 
@@ -205,21 +214,106 @@ func TestApplyOAuthModelAlias_PerAuthAlias(t *testing.T) {
 	}
 
 	out := applyOAuthModelAliasForAuth(nil, "codex", "oauth", attributes, models)
-	if len(out) != 1 {
-		t.Fatalf("expected 1 model, got %d", len(out))
+	if len(out) != 2 || out[0] != models[0] {
+		t.Fatalf("expected original model plus alias, got %#v", out)
 	}
-	if out[0].ID != "gpt-5.5" {
-		t.Fatalf("expected per-auth alias id %q, got %q", "gpt-5.5", out[0].ID)
+	alias := out[1]
+	if alias.ID != "gpt-5.5" || alias.Name != "models/gpt-5.5" || alias.DisplayName != "Configured GPT Five" || alias.MetadataModelID != models[0].ID {
+		t.Fatalf("unexpected alias metadata: %+v", alias)
 	}
-	if out[0].Name != "models/gpt-5.5" {
-		t.Fatalf("expected per-auth alias name %q, got %q", "models/gpt-5.5", out[0].Name)
+}
+
+func TestPerAuthAliasOverridesNativeModelInEitherOrder(t *testing.T) {
+	attrs := map[string]string{"model_aliases": `[{"name":"A","alias":"B"}]`}
+	a, b, c := &ModelInfo{ID: "A"}, &ModelInfo{ID: "B"}, &ModelInfo{ID: "C"}
+	for _, models := range [][]*ModelInfo{{a, b, c}, {b, c, a}} {
+		out := applyOAuthModelAliasForAuth(nil, "codex", "oauth", attrs, models)
+		byID := make(map[string]*ModelInfo)
+		for _, model := range out {
+			byID[model.ID] = model
+		}
+		if len(out) != 3 || byID["A"] != a || byID["C"] != c || byID["B"] == nil || byID["B"].MetadataModelID != "A" {
+			t.Errorf("first model %s: expected A, B mapped to A, and C, got %+v", models[0].ID, byID)
+		}
 	}
-	if out[0].DisplayName != "Configured GPT Five" {
-		t.Fatalf("expected per-auth display name %q, got %q", "Configured GPT Five", out[0].DisplayName)
+}
+
+type aliasTargetExecutor struct{ syncTestExecutor }
+
+func (*aliasTargetExecutor) Execute(_ context.Context, _ *coreauth.Auth, req executor.Request, _ executor.Options) (executor.Response, error) {
+	return executor.Response{Payload: []byte(req.Model)}, nil
+}
+
+func TestOAuthCredentialAliasRouting(t *testing.T) {
+	const id = "alias-routing.json"
+	const a, b, c = "gpt-5.3-codex-spark", "gpt-5.5", "gpt-6-astra"
+	ctx := context.Background()
+	reg := registry.GetGlobalRegistry()
+	t.Cleanup(func() { reg.UnregisterClient(id) })
+	manager := coreauth.NewManager(nil, nil, nil)
+	s := &Service{cfg: &config.Config{AuthDir: t.TempDir()}, coreManager: manager}
+	aliases := fmt.Sprintf(`[{"name":%q,"alias":%q}]`, a, b)
+	auth := &coreauth.Auth{
+		ID: id, FileName: id, Provider: "codex", Status: coreauth.StatusActive,
+		Attributes: map[string]string{"plan_type": "pro", "auth_kind": "oauth", "model_aliases": aliases},
+		Metadata:   map[string]any{"type": "codex"},
 	}
-	if out[0].MetadataModelID != "gpt-5.3-codex-spark" {
-		t.Fatalf("expected per-auth MetadataModelID %q, got %q", "gpt-5.3-codex-spark", out[0].MetadataModelID)
+	s.applyCoreAuthAddOrUpdate(ctx, auth)
+	manager.RegisterExecutor(&aliasTargetExecutor{})
+	h := management.NewHandlerWithoutConfigFilePath(s.cfg, manager)
+	h.SetPostAuthPersistHook(s.runtimeAuthSyncHook())
+	patch := func(fields string, batch bool) {
+		t.Helper()
+		body := fmt.Sprintf(`{"name":%q,%s}`, id, fields)
+		handle := h.PatchAuthFileFields
+		if batch {
+			body = fmt.Sprintf(`{"items":[{"name":%q}],"fields":{%s}}`, id, fields)
+			handle = h.PatchAuthFileFieldsBatch
+		}
+		rec := httptest.NewRecorder()
+		gc, _ := gin.CreateTestContext(rec)
+		gc.Request = httptest.NewRequest(http.MethodPatch, "/", strings.NewReader(body))
+		handle(gc)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("patch returned %d: %s", rec.Code, rec.Body.String())
+		}
+		manager.RegisterExecutor(&aliasTargetExecutor{})
 	}
+	check := func(requested, want string) {
+		t.Helper()
+		if !reg.ClientSupportsModel(id, requested) {
+			t.Errorf("missing registered model %s", requested)
+		}
+		resp, err := manager.Execute(ctx, []string{"codex"}, executor.Request{Model: requested}, executor.Options{})
+		if err != nil || string(resp.Payload) != want {
+			t.Errorf("request %s: got %q, %v; want %s", requested, resp.Payload, err, want)
+		}
+	}
+	check(a, a)
+	check(b, a)
+	check(c, c)
+	patch(`"model_aliases":[]`, false)
+	check(b, b)
+	patch(`"model_aliases":`+aliases, false)
+	check(a, a)
+	check(b, a)
+	check(c, c)
+	patch(fmt.Sprintf(`"excluded_models":[%q]`, c), true)
+	if reg.ClientSupportsModel(id, c) {
+		t.Error("explicit exclusion did not remove C")
+	}
+	check(b, a)
+	patch(`"model_aliases":[]`, false)
+	if reg.ClientSupportsModel(id, c) {
+		t.Error("clearing aliases removed the explicit exclusion")
+	}
+	check(b, b)
+	patch(`"model_aliases":`+aliases, true)
+	check(b, a)
+	patch(`"excluded_models":[],"model_aliases":[]`, true)
+	check(a, a)
+	check(b, b)
+	check(c, c)
 }
 
 func TestApplyOAuthModelAlias_PreservesMetadataModelID(t *testing.T) {
