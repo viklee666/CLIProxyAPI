@@ -471,6 +471,7 @@ type CloakConfig struct {
 type ClaudeKey struct {
 	ErrorPolicy   *CredentialErrorPolicy `yaml:"error-policy,omitempty" json:"error-policy,omitempty"`
 	RequestLimits `yaml:",inline"`
+	TurnGuard     *TurnGuardConfig `yaml:"turn-guard,omitempty" json:"turn-guard,omitempty"`
 	// Name is an optional user-defined remark used only for display.
 	Name string `yaml:"name,omitempty" json:"name,omitempty"`
 
@@ -595,6 +596,7 @@ type CodexKey struct {
 	ForceUltrafast bool                   `yaml:"force-ultrafast,omitempty" json:"force-ultrafast,omitempty"`
 	ErrorPolicy    *CredentialErrorPolicy `yaml:"error-policy,omitempty" json:"error-policy,omitempty"`
 	RequestLimits  `yaml:",inline"`
+	TurnGuard      *TurnGuardConfig `yaml:"turn-guard,omitempty" json:"turn-guard,omitempty"`
 	// Name is an optional user-defined remark used only for display.
 	Name string `yaml:"name,omitempty" json:"name,omitempty"`
 
@@ -716,6 +718,7 @@ type MetaModel = CodexModel
 type GeminiKey struct {
 	ErrorPolicy   *CredentialErrorPolicy `yaml:"error-policy,omitempty" json:"error-policy,omitempty"`
 	RequestLimits `yaml:",inline"`
+	TurnGuard     *TurnGuardConfig `yaml:"turn-guard,omitempty" json:"turn-guard,omitempty"`
 	// Name is an optional user-defined remark used only for display.
 	Name string `yaml:"name,omitempty" json:"name,omitempty"`
 
@@ -811,6 +814,7 @@ func (m GeminiModel) GetThinking() *registry.ThinkingSupport { return m.Thinking
 type OpenAICompatibility struct {
 	ErrorPolicy   *CredentialErrorPolicy `yaml:"error-policy,omitempty" json:"error-policy,omitempty"`
 	RequestLimits `yaml:",inline"`
+	TurnGuard     *TurnGuardConfig `yaml:"turn-guard,omitempty" json:"turn-guard,omitempty"`
 	// Name is the identifier for this OpenAI compatibility configuration.
 	Name string `yaml:"name" json:"name"`
 

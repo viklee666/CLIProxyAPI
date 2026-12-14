@@ -16,6 +16,7 @@ import (
 )
 
 type providerExtra struct {
+	TurnGuard               *config.TurnGuardConfig
 	ErrorPolicy             *config.CredentialErrorPolicy
 	ForceFast               bool
 	ForceUltrafast          bool
@@ -155,6 +156,9 @@ func addTenantProviderExtraAttributes(auth *coreauth.Auth, rawExtra string) erro
 	}
 	if auth.Metadata == nil {
 		auth.Metadata = make(map[string]any)
+	}
+	if extra.TurnGuard != nil && extra.TurnGuard.Enabled {
+		auth.Metadata["turn_guard"] = *extra.TurnGuard
 	}
 	if extra.ErrorPolicy != nil {
 		auth.Metadata["error_policy"] = extra.ErrorPolicy
@@ -305,6 +309,11 @@ func decodeProviderExtra(rawValue string) (providerExtra, error) {
 		return providerExtra{}, errors.New("invalid tenant provider extra")
 	}
 	extra := providerExtra{}
+	if value := firstJSONValue(values, "turn_guard", "turn-guard"); value != nil {
+		if err := json.Unmarshal(value, &extra.TurnGuard); err != nil {
+			return providerExtra{}, fmt.Errorf("invalid tenant provider turn guard: %w", err)
+		}
+	}
 	if value := firstJSONValue(values, "error_policy", "error-policy"); value != nil {
 		if errDecode := json.Unmarshal(value, &extra.ErrorPolicy); errDecode != nil {
 			return providerExtra{}, fmt.Errorf("invalid tenant provider error policy: %w", errDecode)

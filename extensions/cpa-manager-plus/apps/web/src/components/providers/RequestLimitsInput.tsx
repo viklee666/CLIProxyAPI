@@ -4,6 +4,7 @@ import { RequestScopedErrorsEditor } from '@/features/aiProviders/RequestScopedE
 import { formatRequestScopedErrors, parseRequestScopedErrors } from '@/features/aiProviders/requestScopedErrors';
 
 import type { RequestLimits } from '@/types';
+import { TurnGuardInput } from './TurnGuardInput';
 import { CredentialErrorPolicyInput } from './CredentialErrorPolicyInput';
 
 export function RequestLimitsInput({
@@ -11,11 +12,13 @@ export function RequestLimitsInput({
   onChange,
   disabled = false,
   showErrorRules = true,
+  showTurnGuard = true,
 }: {
   value: RequestLimits;
   onChange: (limits: RequestLimits) => void;
   disabled?: boolean;
   showErrorRules?: boolean;
+  showTurnGuard?: boolean;
 }) {
   const { t } = useTranslation();
   return (
@@ -42,6 +45,13 @@ export function RequestLimitsInput({
           }
         />
       ))}
+      {showTurnGuard && (
+        <TurnGuardInput
+          value={value.turnGuard}
+          onChange={(turnGuard) => onChange({ turnGuard })}
+          disabled={disabled}
+        />
+      )}
       {showErrorRules && <RequestScopedErrorsEditor
         value={formatRequestScopedErrors(value.requestScopedErrors)}
         onChange={(text) => {

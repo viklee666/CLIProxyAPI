@@ -1,6 +1,7 @@
 import { act, type ReactNode } from 'react';
 import { create, type ReactTestRenderer } from 'react-test-renderer';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { ToggleSwitch } from '@/components/ui/ToggleSwitch';
 import { Button } from '@/components/ui/Button';
 import { CodexServiceTierInput } from '@/components/providers/CodexServiceTierInput';
 import { CredentialErrorPolicyInput } from '@/components/providers/CredentialErrorPolicyInput';
@@ -52,6 +53,32 @@ vi.mock('@/stores', () => ({
 describe('CodexEditDrawer', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+  });
+
+  it('keeps turn guard off by default and saves only the edited provider settings', async () => {
+    const original = { apiKey: 'key', baseUrl: 'https://custom.example' };
+    mocks.getCodexConfigs.mockResolvedValue([original]);
+    mocks.updateCodexConfig.mockResolvedValue({});
+    let renderer!: ReactTestRenderer;
+    await act(async () => { renderer = create(<CodexEditDrawer open editIndex={0} disabled={false} onClose={vi.fn()} onSaved={vi.fn()} />); });
+    const toggle = () => renderer.root.findAllByType(ToggleSwitch).find((item) => item.props.label === 'turn_guard.enabled')!;
+    const save = () => renderer.root.findAllByType(Button).find((button) => button.props.children === 'common.save')!;
+    const edit = (field: string, value: string) => act(() => {
+      renderer.root.findAllByType(Input).find((item) => item.props.label === 'turn_guard.' + field)!.props.onChange({ target: { value } });
+    });
+    expect(toggle().props.checked).toBe(false);
+    act(() => toggle().props.onChange(true));
+    edit('max-turns', '8');
+    expect(save().props.disabled).toBe(true);
+    edit('keep-recent-turns', '2');
+    edit('token-budget', '32000');
+    expect(save().props.disabled).toBe(false);
+    act(() => toggle().props.onChange(false));
+    await act(async () => { await save().props.onClick(); });
+    expect(mocks.updateCodexConfig).toHaveBeenCalledWith(original, expect.objectContaining({
+      turnGuard: { enabled: false, 'max-turns': 8, 'keep-recent-turns': 2, 'token-budget': 32000 },
+    }));
+    act(() => renderer.unmount());
   });
 
   it('loads, edits, validates and clears custom retry rules', async () => {

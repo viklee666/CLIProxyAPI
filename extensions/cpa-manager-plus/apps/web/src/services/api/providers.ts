@@ -28,7 +28,8 @@ const AUTH_INDEX_FIELDS = ['auth-index', 'authIndex', 'auth_index'] as const;
 const DISABLE_COOLING_FIELDS = ['disable-cooling', 'disableCooling', 'disable_cooling'] as const;
 const NIM_COMPAT_FIELDS = ['nim-compat', 'nimCompat', 'nim_compat'] as const;
 
-const REQUEST_LIMIT_FIELDS = ['error-policy', 'errorPolicy', 'error_policy', 'force-fast', 'forceFast', 'force_fast', 'force-ultrafast', 'forceUltrafast', 'force_ultrafast', 'concurrency-limit', 'concurrencyLimit', 'concurrency_limit', 'rpm-limit', 'rpmLimit', 'rpm_limit'] as const;
+const TURN_GUARD_FIELDS = ['turn-guard', 'turnGuard', 'turn_guard'] as const;
+const REQUEST_LIMIT_FIELDS = [...TURN_GUARD_FIELDS, 'error-policy', 'errorPolicy', 'error_policy', 'force-fast', 'forceFast', 'force_fast', 'force-ultrafast', 'forceUltrafast', 'force_ultrafast', 'concurrency-limit', 'concurrencyLimit', 'concurrency_limit', 'rpm-limit', 'rpmLimit', 'rpm_limit'] as const;
 
 const REQUEST_SCOPED_ERROR_FIELDS = ['request-scoped-errors', 'requestScopedErrors', 'request_scoped_errors'] as const;
 
@@ -310,6 +311,7 @@ const mergeProviderKeyPayload = (
 ) => {
   const next = mergeKnownFields(raw, payload, knownFields);
   for (const fields of [['error-policy', 'errorPolicy', 'error_policy'], ['force-fast', 'forceFast', 'force_fast'], ['force-ultrafast', 'forceUltrafast', 'force_ultrafast']]) preserveOmittedRawField(raw, payload, next, fields);
+  preserveOmittedRawField(raw, payload, next, TURN_GUARD_FIELDS);
   preserveOmittedRawField(raw, payload, next, ['concurrency-limit', 'concurrencyLimit', 'concurrency_limit']);
   preserveOmittedRawField(raw, payload, next, ['rpm-limit', 'rpmLimit', 'rpm_limit']);
   preserveOmittedRawField(raw, payload, next, DISABLE_COOLING_FIELDS);
@@ -337,6 +339,7 @@ const mergeProviderKeyPayload = (
 const mergeOpenAIProviderPayload = (raw: unknown, payload: Record<string, unknown>) => {
   const next = mergeKnownFields(raw, payload, OPENAI_PROVIDER_FIELDS);
   preserveOmittedRawField(raw, payload, next, ['error-policy', 'errorPolicy', 'error_policy']);
+  preserveOmittedRawField(raw, payload, next, TURN_GUARD_FIELDS);
   preserveOmittedRawField(raw, payload, next, ['concurrency-limit', 'concurrencyLimit', 'concurrency_limit']);
   preserveOmittedRawField(raw, payload, next, ['rpm-limit', 'rpmLimit', 'rpm_limit']);
   preserveOmittedRawField(raw, payload, next, DISABLE_COOLING_FIELDS);
@@ -516,6 +519,7 @@ const serializeRequestLimits = (value: RequestLimits): Record<string, unknown> =
       ...(rule.retryIntervalSeconds === undefined ? {} : { 'retry-interval-seconds': rule.retryIntervalSeconds }),
     })),
   }),
+  ...(value.turnGuard === undefined ? {} : { 'turn-guard': value.turnGuard }),
   ...(value.errorPolicy === undefined ? {} : { 'error-policy': value.errorPolicy }),
   ...(value.forceFast === undefined ? {} : { 'force-fast': value.forceFast }),
   ...(value.forceUltrafast === undefined ? {} : { 'force-ultrafast': value.forceUltrafast }),

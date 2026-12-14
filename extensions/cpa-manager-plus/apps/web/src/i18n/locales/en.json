@@ -23,6 +23,20 @@
     "tier_hint": "Overrides the client service tier. Ultra Fast wins when both are enabled. Available tiers and charges depend on the upstream provider.",
     "group_hint": "Applies to all Codex OAuth and provider credentials assigned to this enabled group, including administrator requests. Ultra Fast wins across groups."
   },
+  "turn_guard": {
+    "title": "Conversation compaction",
+    "enabled": "Enable for this provider only",
+    "hint": "Extract a local summary when model turns reach the threshold or estimated tokens exceed the budget. Set either threshold to 0 to disable it.",
+    "max-turns": "Trigger after this many model turns",
+    "keep-recent-turns": "Minimum recent turns to keep",
+    "token-budget": "Estimated token budget",
+    "fold-step": "Minimum tokens to fold per pass (0 for automatic)",
+    "max-digest-chars": "Summary character limit",
+    "handoff": "Use a handoff summary",
+    "rotate-cache-key": "Rotate existing prompt cache key after compaction",
+    "log-compactions": "Log compaction statistics without message content",
+    "invalid": "Enable at least one trigger. Keep at least one turn and fewer than the active turn threshold. Allow at least 128 summary characters."
+  },
   "request_limits": {
     "unlimited": "Unlimited",
     "native_title": "xAI / Meta provider request limits",

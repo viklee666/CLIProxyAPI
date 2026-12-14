@@ -60,6 +60,7 @@ type openAICompatibilityAPIKeyWithAuthIndex struct {
 type openAICompatibilityWithAuthIndex struct {
 	CredentialStatus *configCredentialStatus       `json:"credential-status,omitempty"`
 	ErrorPolicy      *config.CredentialErrorPolicy `json:"error-policy,omitempty"`
+	TurnGuard        *config.TurnGuardConfig       `json:"turn-guard,omitempty"`
 	config.RequestLimits
 	Name                  string                                   `json:"name"`
 	Priority              int                                      `json:"priority,omitempty"`
@@ -533,6 +534,7 @@ func (h *Handler) openAICompatibilityWithAuthIndex() []openAICompatibilityWithAu
 
 		response := openAICompatibilityWithAuthIndex{
 			RequestLimits:         entry.RequestLimits,
+			TurnGuard:             entry.TurnGuard,
 			Name:                  entry.Name,
 			Priority:              entry.Priority,
 			Disabled:              entry.Disabled,

@@ -1,5 +1,7 @@
 import { CredentialUnfreezeButton } from '@/components/providers/CredentialUnfreezeButton';
-import type { CredentialErrorPolicy } from '@/types/provider';
+import { TurnGuardInput } from '@/components/providers/TurnGuardInput';
+import { validTurnGuard } from '@/components/providers/turnGuard';
+import type { CredentialErrorPolicy, TurnGuard } from '@/types/provider';
 import { CredentialErrorPolicyInput } from '@/components/providers/CredentialErrorPolicyInput';
 import { CodexServiceTierInput } from '@/components/providers/CodexServiceTierInput';
 import { validErrorPolicy } from '@/components/providers/credentialErrorPolicy';
@@ -31,6 +33,7 @@ import styles from './TenantPanel.module.scss';
 type ProviderExtra = Record<string, unknown>;
 
 type ProviderForm = {
+  turnGuard?: TurnGuard;
   errorPolicy?: CredentialErrorPolicy | null;
   forceFast?: boolean;
   forceUltrafast?: boolean;
@@ -186,6 +189,8 @@ const withoutKnownExtra = (extra: ProviderExtra) => {
     'cloak',
     'experimental_cch_signing',
     'experimental-cch-signing',
+    'turn_guard',
+    'turn-guard',
     'weight',
     'nim_compat',
     'nim-compat',
@@ -197,6 +202,7 @@ const withoutKnownExtra = (extra: ProviderExtra) => {
 
 const serializeExtra = (form: ProviderForm): ProviderExtra => {
   const extra = withoutKnownExtra(form.extra);
+  if (form.turnGuard) extra.turn_guard = form.turnGuard;
   if (form.errorPolicy != null) extra.error_policy = form.errorPolicy;
   if (form.channel === 'codex') { extra.force_fast = Boolean(form.forceFast); extra.force_ultrafast = Boolean(form.forceUltrafast); }
   const excludedModels = textList(form.excludedModels);
@@ -247,6 +253,7 @@ const formForProvider = (provider: TenantProvider): ProviderForm => {
   const extra = asRecord(provider.extra);
   const cloak = asRecord(readExtra(extra, 'cloak'));
   return {
+    turnGuard: readExtra(extra, 'turn_guard', 'turn-guard') as TurnGuard | undefined,
     errorPolicy: readExtra(extra, 'error_policy', 'error-policy') as CredentialErrorPolicy | undefined,
     forceFast: booleanExtra(extra, 'force_fast', 'force-fast'),
     forceUltrafast: booleanExtra(extra, 'force_ultrafast', 'force-ultrafast'),
@@ -344,6 +351,7 @@ export function TenantProvidersPage() {
   };
 
   const save = async () => {
+    if (!validTurnGuard(form.turnGuard)) { showNotification('请检查自动压缩的触发条件和保留轮数', 'error'); return; }
     if (!validErrorPolicy(form.errorPolicy)) { showNotification('请输入有效的错误码与冷却时长', 'error'); return; }
     if (!form.name.trim()) {
       showNotification('请填写提供商名称', 'error');
@@ -682,6 +690,7 @@ export function TenantProvidersPage() {
             </label>
           ) : null}
           <div className={styles.fullWidth}>
+            <TurnGuardInput value={form.turnGuard} onChange={(turnGuard) => setForm((current) => ({ ...current, turnGuard }))} disabled={saving} />
             <CredentialErrorPolicyInput value={form.errorPolicy} onChange={(errorPolicy) => setForm((current) => ({ ...current, errorPolicy }))} disabled={saving} />
             {form.channel === 'codex' && <CodexServiceTierInput fast={form.forceFast} ultrafast={form.forceUltrafast} onFastChange={(forceFast) => setForm((current) => ({ ...current, forceFast }))} onUltrafastChange={(forceUltrafast) => setForm((current) => ({ ...current, forceUltrafast }))} disabled={saving} />}
           </div>

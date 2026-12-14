@@ -13,6 +13,7 @@ type Config = internalconfig.Config
 type RequestLimits = internalconfig.RequestLimits
 
 type StreamingConfig = internalconfig.StreamingConfig
+type TurnGuardConfig = internalconfig.TurnGuardConfig
 type ClaudeCodeConfig = internalconfig.ClaudeCodeConfig
 type ClientAccessConfig = internalconfig.ClientAccessConfig
 type AdaptiveRoutingConfig = internalconfig.AdaptiveRoutingConfig

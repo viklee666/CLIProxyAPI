@@ -450,6 +450,18 @@ nonstream-keepalive-interval: 0
 # Gemini API keys
 # gemini-api-key:
 #   - api-key: "AIzaSy...01"
+#     # Optional for each Gemini, Interactions, Codex, Claude, xAI, Meta, Vertex or
+#     # OpenAI-compatible provider (above api-key-entries). Omission disables it.
+#     turn-guard:
+#       enabled: false
+#       mode: checkpoint # checkpoint or handoff
+#       max-turns: 85 # trigger at this many model turns, 0 disables this trigger
+#       keep-recent-turns: 30 # minimum retained turns, defaults to 1
+#       token-budget: 0 # estimated from request bytes, 0 disables this trigger
+#       fold-step: 0 # minimum token reduction target when over budget
+#       max-digest-chars: 18000 # local extractive summary, minimum 128
+#       rotate-cache-key: false # vary an existing prompt_cache_key by fold boundary
+#       log-compactions: false # counts only
 #     weight: 5 # optional: weighted-round-robin share; omitted defaults to 1; maximum 1,000,000
 #     prefix: "test" # optional: require calls like "test/gemini-3-pro-preview" to target this credential
 #     disable-cooling: false # optional override: true disables cooling, false enables it; omit to inherit global
