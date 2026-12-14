@@ -399,7 +399,15 @@ export function ClientGroupsPage() {
           onChange={(event) => setForm((value) => ({ ...value, description: event.target.value }))}
         />
         <CodexServiceTierInput fast={form.force_fast} ultrafast={form.force_ultrafast} onFastChange={(force_fast) => setForm((value) => ({ ...value, force_fast }))} onUltrafastChange={(force_ultrafast) => setForm((value) => ({ ...value, force_ultrafast }))} disabled={saving} />
-        <ModelInputList entries={form.modelAliases} onChange={(modelAliases) => setForm((value) => ({ ...value, modelAliases }))} addLabel={t('common.add')} namePlaceholder={t('providers.model_name')} aliasPlaceholder={t('providers.model_alias')} />
+        <ModelInputList
+          entries={form.modelAliases}
+          onChange={(modelAliases) => setForm((value) => ({ ...value, modelAliases }))}
+          addLabel={t('common.add')}
+          namePlaceholder={t('common.model_name_placeholder')}
+          aliasPlaceholder={t('common.model_alias_placeholder')}
+          removeButtonTitle={t('common.delete')}
+          removeButtonAriaLabel={t('common.delete')}
+        />
         <div className="hint">{t('credential_policy.group_hint')}</div>
         <ToggleSwitch
           checked={form.enabled}

@@ -343,7 +343,15 @@ export function ClientKeysPage() {
                 </div>
               </>
             ) : null}
-            <ModelInputList entries={form.modelAliases} onChange={(modelAliases) => setForm((value) => ({ ...value, modelAliases }))} addLabel={t('common.add')} namePlaceholder={t('providers.model_name')} aliasPlaceholder={t('providers.model_alias')} />
+            <ModelInputList
+              entries={form.modelAliases}
+              onChange={(modelAliases) => setForm((value) => ({ ...value, modelAliases }))}
+              addLabel={t('common.add')}
+              namePlaceholder={t('common.model_name_placeholder')}
+              aliasPlaceholder={t('common.model_alias_placeholder')}
+              removeButtonTitle={t('common.delete')}
+              removeButtonAriaLabel={t('common.delete')}
+            />
           </div>
 
           <div className={styles.modalSection}>

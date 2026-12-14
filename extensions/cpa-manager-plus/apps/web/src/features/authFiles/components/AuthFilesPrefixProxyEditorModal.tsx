@@ -138,7 +138,15 @@ export function AuthFilesPrefixProxyEditorModal(props: AuthFilesPrefixProxyEdito
                 <div className={styles.prefixProxyFields}>
                   <div className={styles.prefixProxyJsonWrapper}>
                     <label className={styles.prefixProxyLabel}>{t('auth_files.model_aliases_label')}</label>
-                    <ModelInputList entries={modelAliasEntries} onChange={(entries) => onChange('modelAliases', JSON.stringify(entriesToModels(entries), null, 2))} disabled={disableControls || editor.saving} namePlaceholder={t('providers.model_name')} aliasPlaceholder={t('providers.model_alias')} />
+                    <ModelInputList
+                      entries={modelAliasEntries}
+                      onChange={(entries) => onChange('modelAliases', JSON.stringify(entriesToModels(entries), null, 2))}
+                      disabled={disableControls || editor.saving}
+                      namePlaceholder={t('common.model_name_placeholder')}
+                      aliasPlaceholder={t('common.model_alias_placeholder')}
+                      removeButtonTitle={t('common.delete')}
+                      removeButtonAriaLabel={t('common.delete')}
+                    />
                     <span className={styles.prefixProxyLabel}>{t('auth_files.model_aliases_hint')}</span>
                   </div>
                   <div className={styles.prefixProxyJsonWrapper}>
