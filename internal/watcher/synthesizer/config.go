@@ -165,6 +165,7 @@ func (s *ConfigSynthesizer) synthesizeGeminiKeyEntries(ctx *SynthesisContext, en
 		}
 		addWeightToAttrs(entry.Weight, attrs)
 		addRequestLimitsToMetadata(entry.RequestLimits, metadata)
+		addTurnGuardToMetadata(entry.TurnGuard, metadata)
 		addErrorPolicyToMetadata(entry.ErrorPolicy, metadata)
 		if base != "" {
 			attrs["base_url"] = base
@@ -232,6 +233,7 @@ func (s *ConfigSynthesizer) synthesizeClaudeKeys(ctx *SynthesisContext) []*corea
 		addRequestRetryToMetadata(ck.RequestRetry, metadata)
 		addRequestScopedErrorsToMetadata(ck.RequestScopedErrors, metadata)
 		addRequestLimitsToMetadata(ck.RequestLimits, metadata)
+		addTurnGuardToMetadata(ck.TurnGuard, metadata)
 		if ck.Priority != 0 {
 			attrs["priority"] = strconv.Itoa(ck.Priority)
 		}
@@ -327,6 +329,7 @@ func (s *ConfigSynthesizer) synthesizeCodexStyleKeys(ctx *SynthesisContext, entr
 		}
 		addWeightToAttrs(entry.Weight, attrs)
 		addRequestLimitsToMetadata(entry.RequestLimits, metadata)
+		addTurnGuardToMetadata(entry.TurnGuard, metadata)
 		addErrorPolicyToMetadata(entry.ErrorPolicy, metadata)
 		if provider == "codex" {
 			metadata["force_fast"] = entry.ForceFast
@@ -429,6 +432,7 @@ func (s *ConfigSynthesizer) synthesizeOpenAICompat(ctx *SynthesisContext) []*cor
 			}
 			addWeightToAttrs(entry.Weight, attrs)
 			addRequestLimitsToMetadata(compat.RequestLimits, metadata)
+			addTurnGuardToMetadata(compat.TurnGuard, metadata)
 			attrs[coreauth.AttributeRequestLimitGroup] = internalProviderKey + "\x00" + base
 			if key != "" {
 				attrs["api_key"] = key
@@ -480,6 +484,7 @@ func (s *ConfigSynthesizer) synthesizeOpenAICompat(ctx *SynthesisContext) []*cor
 			addRequestRetryToMetadata(compat.RequestRetry, metadata)
 			addRequestScopedErrorsToMetadata(compat.RequestScopedErrors, metadata)
 			addRequestLimitsToMetadata(compat.RequestLimits, metadata)
+			addTurnGuardToMetadata(compat.TurnGuard, metadata)
 			attrs[coreauth.AttributeRequestLimitGroup] = internalProviderKey + "\x00" + base
 			if compat.Priority != 0 {
 				attrs["priority"] = strconv.Itoa(compat.Priority)
@@ -563,6 +568,7 @@ func (s *ConfigSynthesizer) synthesizeVertexCompat(ctx *SynthesisContext) []*cor
 		addErrorPolicyToMetadata(compat.ErrorPolicy, metadata)
 		addRequestRetryToMetadata(compat.RequestRetry, metadata)
 		addRequestLimitsToMetadata(compat.RequestLimits, metadata)
+		addTurnGuardToMetadata(compat.TurnGuard, metadata)
 		addRequestScopedErrorsToMetadata(compat.RequestScopedErrors, metadata)
 		a := &coreauth.Auth{
 			ID:         id,
@@ -585,4 +591,10 @@ func (s *ConfigSynthesizer) synthesizeVertexCompat(ctx *SynthesisContext) []*cor
 		out = append(out, a)
 	}
 	return out
+}
+
+func addTurnGuardToMetadata(guard *config.TurnGuardConfig, metadata map[string]any) {
+	if guard != nil && guard.Enabled {
+		metadata["turn_guard"] = *guard
+	}
 }

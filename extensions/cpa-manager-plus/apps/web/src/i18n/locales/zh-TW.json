@@ -23,6 +23,20 @@
     "tier_hint": "覆寫用戶端的服務等級。同時啟用時，Ultra Fast 優先。實際可用等級與費用由上游提供商決定。",
     "group_hint": "適用於分配至此已啟用群組的所有 Codex OAuth 和提供商憑證，包含管理員請求。跨群組時，Ultra Fast 優先。"
   },
+  "turn_guard": {
+    "title": "對話自動壓縮",
+    "enabled": "僅為此供應商啟用",
+    "hint": "依請求中的模型回覆計算輪數。達到輪數或超出預估 token 預算時，在本機擷取早期對話摘要。兩個門檻可分別設為 0 關閉。",
+    "max-turns": "觸發輪數",
+    "keep-recent-turns": "至少保留的近期輪數",
+    "token-budget": "預估 token 預算",
+    "fold-step": "每次至少折疊的 token 數（0 為按需）",
+    "max-digest-chars": "摘要字元上限",
+    "handoff": "使用交接摘要",
+    "rotate-cache-key": "壓縮後輪替現有的提示快取鍵",
+    "log-compactions": "記錄壓縮統計（不含內文）",
+    "invalid": "請設定至少一個觸發條件。保留輪數至少為 1，且小於啟用的觸發輪數。摘要上限至少為 128 個字元。"
+  },
   "request_limits": {
     "unlimited": "無限制",
     "native_title": "xAI / Meta 提供商請求限制",

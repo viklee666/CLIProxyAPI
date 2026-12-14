@@ -23,6 +23,20 @@
     "tier_hint": "覆盖客户端的服务档位；同时开启时 Ultra Fast 优先。实际可用档位和费用由上游决定。",
     "group_hint": "适用于分配到此启用分组的全部 Codex OAuth 和提供商凭证，包括管理员请求。多个分组中 Ultra Fast 优先。"
   },
+  "turn_guard": {
+    "title": "会话自动压缩",
+    "enabled": "仅对此供应商启用",
+    "hint": "按请求中的模型回复计轮。达到轮数或超出估算 token 预算时，在本地提取早期对话摘要。两个阈值可单独设为 0 关闭。",
+    "max-turns": "触发轮数",
+    "keep-recent-turns": "至少保留的近期轮数",
+    "token-budget": "估算 token 预算",
+    "fold-step": "每次至少折叠的 token 数（0 为按需）",
+    "max-digest-chars": "摘要字符上限",
+    "handoff": "使用交接摘要",
+    "rotate-cache-key": "压缩后轮换已有的提示缓存键",
+    "log-compactions": "记录压缩统计（不含正文）",
+    "invalid": "请设置至少一个触发条件。保留轮数至少为 1，且小于启用的触发轮数。摘要上限至少为 128 个字符。"
+  },
   "request_limits": {
     "unlimited": "无限制",
     "native_title": "xAI / Meta 提供商请求限制",

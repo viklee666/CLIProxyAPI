@@ -22,6 +22,7 @@ import (
 
 	"github.com/router-for-me/CLIProxyAPI/v7/internal/clienterror"
 	"github.com/router-for-me/CLIProxyAPI/v7/internal/logging"
+	"github.com/router-for-me/CLIProxyAPI/v7/internal/turnguard"
 	"github.com/router-for-me/CLIProxyAPI/v7/internal/util"
 	cliproxyexecutor "github.com/router-for-me/CLIProxyAPI/v7/sdk/cliproxy/executor"
 	cliproxysession "github.com/router-for-me/CLIProxyAPI/v7/sdk/cliproxy/session"
@@ -877,73 +878,18 @@ func isRequestTerminatedError(err error) bool {
 	return requestCancellation(nil, err) != nil || errors.As(err, &terminated) && terminated != nil
 }
 
-func (e *credentialTerminatedError) Error() string {
-	if e == nil || e.terminal == nil {
-		return "credential terminated by plugin"
+func compactProviderRequest(auth *Auth, req cliproxyexecutor.Request, opts cliproxyexecutor.Options) (cliproxyexecutor.Request, cliproxyexecutor.Options) {
+	if raw, ok := auth.ReadMetadata("turn_guard"); ok && opts.Alt != "responses/compact" {
+		if payload := turnguard.Compact(req.Payload, opts.SourceFormat, raw); payload != nil {
+			req.Payload = payload
+			opts.OriginalRequest = payload
+		}
 	}
-	return e.terminal.Error()
+	return req, opts
 }
 
-func isCredentialTerminatedError(err error) bool {
-	var credErr *credentialTerminatedError
-	return errors.As(err, &credErr) && credErr != nil
-}
-
-type requestRefusedAuthsContextKey struct{}
-
-func withRequestRefusedAuths(ctx context.Context) context.Context {
-	if ctx == nil {
-		ctx = context.Background()
-	}
-	if _, ok := ctx.Value(requestRefusedAuthsContextKey{}).(map[string]struct{}); ok {
-		return ctx
-	}
-	return context.WithValue(ctx, requestRefusedAuthsContextKey{}, make(map[string]struct{}))
-}
-
-func requestRefusedAuthsFromContext(ctx context.Context) map[string]struct{} {
-	if ctx == nil {
-		return nil
-	}
-	refused, _ := ctx.Value(requestRefusedAuthsContextKey{}).(map[string]struct{})
-	return refused
-}
-
-func recordRequestRefusedAuth(ctx context.Context, authID string) {
-	if authID == "" {
-		return
-	}
-	if refused := requestRefusedAuthsFromContext(ctx); refused != nil {
-		refused[authID] = struct{}{}
-	}
-}
-
-func isCredentialTerminateScope(scope string) bool {
-	return scope == "credential"
-}
-
-func keepPreferredCandidateError(current, next error) error {
-	if next == nil {
-		return current
-	}
-	if isCredentialTerminatedError(current) && !isCredentialTerminatedError(next) && !hasUpstreamExecutionAttempt(next) {
-		return current
-	}
-	return next
-}
-
-func isRequestTerminatedError(err error) bool {
-	var terminated *cliproxyexecutor.RequestTerminatedError
-	return (errors.As(err, &terminated) && terminated != nil) || cliproxyexecutor.IsUpstreamWebsocketTurnError(err)
-}
-
-// prepareRequestAfterAuth plans the upstream route before passing its format to the optional interceptor.
-func prepareRequestAfterAuth(ctx context.Context, executor ProviderExecutor, auth *Auth, provider string, req cliproxyexecutor.Request, opts cliproxyexecutor.Options, requestedModel string) (cliproxyexecutor.Request, cliproxyexecutor.Options, error) {
-	if planner, ok := executor.(interface {
-		PlanRequestRoute(*Auth, cliproxyexecutor.Request, cliproxyexecutor.Options) cliproxyexecutor.Options
-	}); ok {
-		opts = planner.PlanRequestRoute(auth, req, opts)
-	}
+func applyRequestAfterAuthInterceptor(ctx context.Context, executor ProviderExecutor, provider string, auth *Auth, req cliproxyexecutor.Request, opts cliproxyexecutor.Options, requestedModel string) (cliproxyexecutor.Request, cliproxyexecutor.Options, error) {
+	req, opts = compactProviderRequest(auth, req, opts)
 	if opts.RequestAfterAuthInterceptor == nil {
 		return req, opts, nil
 	}
@@ -1407,7 +1353,7 @@ func (m *Manager) executeMixedOnce(ctx context.Context, providers []string, req 
 			}
 			execOpts.Metadata = ensureCanonicalSessionMetadata(execOpts.Metadata, execOpts.Headers, payload)
 			var errIntercept error
-			execReq, execOpts, errIntercept = prepareRequestAfterAuth(execCtx, executor, auth, provider, execReq, execOpts, requestedModelAliasFromOptions(execOpts, routeModel))
+			execReq, execOpts, errIntercept = applyRequestAfterAuthInterceptor(execCtx, executor, provider, auth, execReq, execOpts, requestedModelAliasFromOptions(execOpts, routeModel))
 			if errIntercept != nil {
 				if isCredentialTerminatedError(errIntercept) {
 					recordRequestRefusedAuth(ctx, auth.ID)
@@ -1754,7 +1700,7 @@ func (m *Manager) executeCountMixedOnce(ctx context.Context, providers []string,
 			}
 			execOpts.Metadata = ensureCanonicalSessionMetadata(execOpts.Metadata, execOpts.Headers, payload)
 			var errIntercept error
-			execReq, execOpts, errIntercept = prepareRequestAfterAuth(execCtx, executor, auth, provider, execReq, execOpts, requestedModelAliasFromOptions(execOpts, routeModel))
+			execReq, execOpts, errIntercept = applyRequestAfterAuthInterceptor(execCtx, executor, provider, auth, execReq, execOpts, requestedModelAliasFromOptions(execOpts, routeModel))
 			if errIntercept != nil {
 				if isCredentialTerminatedError(errIntercept) {
 					recordRequestRefusedAuth(ctx, auth.ID)

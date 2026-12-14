@@ -286,7 +286,7 @@ func mergeNodePreserve(dst, src *yaml.Node, path ...[]string) {
 		if dst.Kind != yaml.MappingNode {
 			copyNodeShallow(dst, src)
 		}
-		if len(currentPath) > 0 && currentPath[len(currentPath)-1] == "error-policy" {
+		if len(currentPath) > 0 && (currentPath[len(currentPath)-1] == "error-policy" || currentPath[len(currentPath)-1] == "turn-guard") {
 			pruneMissingMapKeys(dst, src)
 		}
 		mergeMappingPreserve(dst, src, currentPath)
@@ -295,7 +295,7 @@ func mergeNodePreserve(dst, src *yaml.Node, path ...[]string) {
 		}
 	case yaml.SequenceNode:
 		// Preserve explicit null style if dst was null and src is empty sequence
-		if dst.Kind == yaml.ScalarNode && dst.Tag == "!!null" && len(src.Content) == 0 && !isCredentialErrorPolicyPath(currentPath) {
+		if dst.Kind == yaml.ScalarNode && dst.Tag == "!!null" && len(src.Content) == 0 && !isProviderPolicyPath(currentPath) {
 			// Keep as null to preserve original style
 			return
 		}
@@ -368,21 +368,21 @@ func appendPath(path []string, key string) []string {
 	return newPath
 }
 
-// isKnownDefaultValue returns true if the given node at the specified path
-// represents a known default value that should not be written to the config file.
-// This prevents non-zero defaults from polluting the config.
-func isCredentialErrorPolicyPath(path []string) bool {
+func isProviderPolicyPath(path []string) bool {
 	for _, key := range path {
-		if key == "error-policy" {
+		if key == "error-policy" || key == "turn-guard" {
 			return true
 		}
 	}
 	return false
 }
 
+// isKnownDefaultValue returns true if the given node at the specified path
+// represents a known default value that should not be written to the config file.
+// This prevents non-zero defaults from polluting the config.
 func isKnownDefaultValue(path []string, node *yaml.Node) bool {
 	// Empty policies enable defaults; empty code lists explicitly disable actions.
-	if isCredentialErrorPolicyPath(path) {
+	if isProviderPolicyPath(path) {
 		return false
 	}
 	// Weight is pointer-backed, so an explicit zero is meaningful and must be preserved.
@@ -513,7 +513,7 @@ func isKnownDefaultValue(path []string, node *yaml.Node) bool {
 // pruneKnownDefaultsInNewNode removes default-valued descendants from a new node
 // before it is appended into the destination YAML tree.
 func pruneKnownDefaultsInNewNode(path []string, node *yaml.Node) {
-	if isCredentialErrorPolicyPath(path) {
+	if isProviderPolicyPath(path) {
 		return
 	}
 	if node == nil {
@@ -537,7 +537,7 @@ func pruneKnownDefaultsInNewNode(path []string, node *yaml.Node) {
 
 			pruneKnownDefaultsInNewNode(childPath, valueNode)
 			if (valueNode.Kind == yaml.MappingNode || valueNode.Kind == yaml.SequenceNode) &&
-				len(valueNode.Content) == 0 && !isCredentialErrorPolicyPath(childPath) {
+				len(valueNode.Content) == 0 && !isProviderPolicyPath(childPath) {
 				continue
 			}
 

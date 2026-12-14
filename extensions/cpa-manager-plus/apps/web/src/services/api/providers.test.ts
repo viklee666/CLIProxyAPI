@@ -41,6 +41,28 @@ describe('provider custom error retries', () => {
       save: (original: ProviderKeyConfig, value: ProviderKeyConfig) => providersApi.updateNativeProviderLimits(kind, original, value),
     })),
   ];
+  it.each(cases)('isolates turn guard settings for $section', async ({ section, load, save }) => {
+    const guard = { enabled: true, 'max-turns': 47, 'keep-recent-turns': 5, 'token-budget': 91000 };
+    mocks.get.mockResolvedValue({ [section]: [{ 'api-key': 'a', 'turn-guard': guard }, { 'api-key': 'b' }] });
+    const [first, other] = await load();
+    expect(first.turnGuard).toEqual(guard);
+    expect(other.turnGuard).toBeUndefined();
+    await save(first, { ...first, turnGuard: { ...guard, enabled: false } });
+    expect(mocks.patch.mock.calls[0][1].value['turn-guard']).toEqual({ ...guard, enabled: false });
+  });
+
+  it('preserves an omitted OpenAI turn guard on PUT and clears it explicitly on PATCH', async () => {
+    const guard = { enabled: true, 'token-budget': 48000, 'fold-step': 5400 };
+    const raw = { name: 'custom', 'base-url': 'https://custom.example', 'api-key-entries': [], 'turn-guard': guard };
+    mocks.get.mockResolvedValue({ 'openai-compatibility': [raw] });
+    const [first] = await providersApi.getOpenAIProviders();
+    expect(first.turnGuard).toEqual(guard);
+    await providersApi.saveOpenAIProviders([{ ...first, turnGuard: undefined }]);
+    expect(mocks.put.mock.calls[0][1][0]['turn-guard']).toEqual(guard);
+    await providersApi.updateOpenAIProvider('custom', 0, { ...first, turnGuard: null });
+    expect(mocks.patch.mock.calls[0][1].value['turn-guard']).toBeNull();
+  });
+
   it.each(cases)('preserves status-only rules for $section', async ({ section, load, save }) => {
     const rule = { status: 401, action: 'stop', 'retry-count': 5, 'retry-interval-seconds': 1 };
     mocks.get.mockResolvedValue({ [section]: [{ 'api-key': 'key', 'request-scoped-errors': [rule] }] });

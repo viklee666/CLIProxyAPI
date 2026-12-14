@@ -45,7 +45,20 @@ export interface CredentialErrorPolicy {
   'disable-status-codes'?: number[] | null;
 }
 
+export interface TurnGuard {
+  enabled: boolean;
+  mode?: 'checkpoint' | 'handoff';
+  'max-turns'?: number;
+  'keep-recent-turns'?: number;
+  'token-budget'?: number;
+  'fold-step'?: number;
+  'max-digest-chars'?: number;
+  'rotate-cache-key'?: boolean;
+  'log-compactions'?: boolean;
+}
+
 export interface RequestLimits {
+  turnGuard?: TurnGuard | null;
   requestScopedErrors?: RequestScopedErrorRule[];
   credentialStatus?: CredentialStatus;
   errorPolicy?: CredentialErrorPolicy | null;

@@ -333,7 +333,7 @@ func (h *Handler) PatchGeminiKey(c *gin.Context) {
 	}
 
 	entry := h.cfg.GeminiKey[targetIndex]
-	if !body.Value.credentialPolicyPatch.apply(c, &entry.ErrorPolicy) {
+	if !body.Value.credentialPolicyPatch.apply(c, &entry.ErrorPolicy, &entry.TurnGuard) {
 		return
 	}
 	body.Value.requestLimitsPatch.apply(&entry.RequestLimits)
@@ -569,7 +569,7 @@ func (h *Handler) PatchInteractionsKey(c *gin.Context) {
 	}
 
 	entry := h.cfg.InteractionsKey[targetIndex]
-	if !body.Value.credentialPolicyPatch.apply(c, &entry.ErrorPolicy) {
+	if !body.Value.credentialPolicyPatch.apply(c, &entry.ErrorPolicy, &entry.TurnGuard) {
 		return
 	}
 	body.Value.requestLimitsPatch.apply(&entry.RequestLimits)
@@ -829,7 +829,7 @@ func (h *Handler) PatchClaudeKey(c *gin.Context) {
 	}
 
 	entry := h.cfg.ClaudeKey[targetIndex]
-	if !body.Value.credentialPolicyPatch.apply(c, &entry.ErrorPolicy) {
+	if !body.Value.credentialPolicyPatch.apply(c, &entry.ErrorPolicy, &entry.TurnGuard) {
 		return
 	}
 	body.Value.requestLimitsPatch.apply(&entry.RequestLimits)
@@ -1102,7 +1102,7 @@ func (h *Handler) PatchOpenAICompat(c *gin.Context) {
 	}
 
 	entry := h.cfg.OpenAICompatibility[targetIndex]
-	if !body.Value.credentialPolicyPatch.apply(c, &entry.ErrorPolicy) {
+	if !body.Value.credentialPolicyPatch.apply(c, &entry.ErrorPolicy, &entry.TurnGuard) {
 		return
 	}
 	body.Value.requestLimitsPatch.apply(&entry.RequestLimits)
@@ -1300,7 +1300,7 @@ func (h *Handler) PatchVertexCompatKey(c *gin.Context) {
 	}
 
 	entry := h.cfg.VertexCompatAPIKey[targetIndex]
-	if !body.Value.credentialPolicyPatch.apply(c, &entry.ErrorPolicy) {
+	if !body.Value.credentialPolicyPatch.apply(c, &entry.ErrorPolicy, &entry.TurnGuard) {
 		return
 	}
 	body.Value.requestLimitsPatch.apply(&entry.RequestLimits)
@@ -1932,7 +1932,7 @@ func (h *Handler) PatchCodexKey(c *gin.Context) {
 	}
 
 	entry := h.cfg.CodexKey[targetIndex]
-	if !body.Value.credentialPolicyPatch.apply(c, &entry.ErrorPolicy) {
+	if !body.Value.credentialPolicyPatch.apply(c, &entry.ErrorPolicy, &entry.TurnGuard) {
 		return
 	}
 	if body.Value.ForceFast != nil {
@@ -2177,7 +2177,7 @@ func (h *Handler) PatchXAIKey(c *gin.Context) {
 	}
 
 	entry := h.cfg.XAIKey[targetIndex]
-	if !body.Value.credentialPolicyPatch.apply(c, &entry.ErrorPolicy) {
+	if !body.Value.credentialPolicyPatch.apply(c, &entry.ErrorPolicy, &entry.TurnGuard) {
 		return
 	}
 	body.Value.requestLimitsPatch.apply(&entry.RequestLimits)
@@ -2396,7 +2396,7 @@ func (h *Handler) PatchMetaKey(c *gin.Context) {
 	}
 
 	entry := h.cfg.MetaKey[targetIndex]
-	if !body.Value.credentialPolicyPatch.apply(c, &entry.ErrorPolicy) {
+	if !body.Value.credentialPolicyPatch.apply(c, &entry.ErrorPolicy, &entry.TurnGuard) {
 		return
 	}
 	body.Value.requestLimitsPatch.apply(&entry.RequestLimits)

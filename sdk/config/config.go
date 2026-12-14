@@ -19,6 +19,7 @@ type ClaudeClientConfig = internalconfig.ClaudeClientConfig
 type CodexClientConfig = internalconfig.CodexClientConfig
 type CodexWebSearchResultCacheConfig = internalconfig.CodexWebSearchResultCacheConfig
 type StreamingConfig = internalconfig.StreamingConfig
+type TurnGuardConfig = internalconfig.TurnGuardConfig
 type ClaudeCodeConfig = internalconfig.ClaudeCodeConfig
 type ClientAccessConfig = internalconfig.ClientAccessConfig
 type AdaptiveRoutingConfig = internalconfig.AdaptiveRoutingConfig

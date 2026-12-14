@@ -549,16 +549,57 @@ requests:
   # api-keys section below. OAuth credentials are never pooled by this setting;
   # Antigravity keeps its own antigravity.connection-pool switch.
 
-  # Maximum time, in seconds, for upstream TLS handshakes made by the shared built-in
-  # uTLS client. It applies to both the Claude Code Anthropic transport and the Chrome
-  # ChatGPT/Codex transport; the standard fallback transport is unaffected. The timer
-  # starts after TCP or proxy connection establishment returns; it does not bound dialing
-  # or proxy CONNECT. When the upstream path accepts the connection but never answers the
-  # TLS ClientHello, the request would otherwise wait indefinitely and request-retry could
-  # never engage. The bound applies only during the TLS handshake and is lifted once it
-  # succeeds, so inference and long-running streams are never time-limited.
-  # Set to 0 to disable (default).
-  tls-handshake-timeout-seconds: 0
+# Gemini API keys
+# gemini-api-key:
+#   - api-key: "AIzaSy...01"
+#     # Optional for each Gemini, Interactions, Codex, Claude, xAI, Meta, Vertex or
+#     # OpenAI-compatible provider (above api-key-entries). Omission disables it.
+#     turn-guard:
+#       enabled: false
+#       mode: checkpoint # checkpoint or handoff
+#       max-turns: 85 # trigger at this many model turns, 0 disables this trigger
+#       keep-recent-turns: 30 # minimum retained turns, defaults to 1
+#       token-budget: 0 # estimated from request bytes, 0 disables this trigger
+#       fold-step: 0 # minimum token reduction target when over budget
+#       max-digest-chars: 18000 # local extractive summary, minimum 128
+#       rotate-cache-key: false # vary an existing prompt_cache_key by fold boundary
+#       log-compactions: false # counts only
+#     weight: 5 # optional: weighted-round-robin share; omitted defaults to 1; maximum 1,000,000
+#     prefix: "test" # optional: require calls like "test/gemini-3-pro-preview" to target this credential
+#     disable-cooling: false # optional override: true disables cooling, false enables it; omit to inherit global
+#     request-retry: 3 # optional per-auth override; 0 disables additional rounds; omit or set < 0 to inherit global
+#     request-scoped-errors: # optional: custom rules to classify upstream errors by status and body patterns
+#       - status: 400        # HTTP status code to match
+#         match:             # optional: string contains matching
+#           - "maximum_context_length"
+#           - "context_length_exceeded"
+#         match-regexr:      # optional: regular expression matching
+#           - "maximum_context_length$"
+#           - "^context_length_exceeded"
+#         action: "stop"     # "stop" (return error, no cooling), "stop-and-cooldown" (return error and cool down),
+#                            # "continue" (try next credential, no cooling), "continue-and-cooldown" (try next credential and cool down)
+#     base-url: "https://generativelanguage.googleapis.com"
+#     headers:
+#       X-Custom-Header: "custom-value"
+#       # Values starting with "$" dynamically copy the header value from downstream client requests.
+#       # If the client did not send the specified header, the header is omitted.
+#       # X-Claude-Code-Session-Id: "$ABC" # copies client's "ABC" header
+#     proxy-url: "socks5://proxy.example.com:1080"
+#     # proxy-url: "direct" # optional: explicit direct connect for this credential
+#     models:
+#       - name: "gemini-2.5-flash" # upstream model name
+#         alias: "gemini-flash"    # client alias mapped to the upstream model
+#         display-name: "Gemini Flash" # optional catalog display name
+#         max-context-length: 1048576 # optional: override Codex client context window metadata
+#         is-compat: false             # optional: preserve thinking blocks with empty signatures for compatible upstreams
+#         thinking:                    # optional: exact thinking capability for this configured model
+#           levels: ["high", "medium", "low", "none", "auto"]
+#     excluded-models:
+#       - "gemini-2.5-pro"     # exclude specific models from this provider (exact match)
+#       - "gemini-2.5-*"       # wildcard matching prefix (e.g. gemini-2.5-flash, gemini-2.5-pro)
+#       - "*-preview"          # wildcard matching suffix (e.g. gemini-3-pro-preview)
+#       - "*flash*"            # wildcard matching substring (e.g. gemini-2.5-flash-lite)
+#   - api-key: "AIzaSy...02"
 
   # When true, forward filtered upstream response headers to downstream clients.
   # Default is false (disabled).

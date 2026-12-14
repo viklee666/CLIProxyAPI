@@ -127,10 +127,19 @@ func (h *Handler) ReenableAutomaticallyDisabledCredential(c *gin.Context) {
 }
 
 type credentialPolicyPatch struct {
+	TurnGuard   json.RawMessage `json:"turn-guard"`
 	ErrorPolicy json.RawMessage `json:"error-policy"`
 }
 
-func (patch credentialPolicyPatch) apply(c *gin.Context, target **config.CredentialErrorPolicy) bool {
+func (patch credentialPolicyPatch) apply(c *gin.Context, target **config.CredentialErrorPolicy, guard **config.TurnGuardConfig) bool {
+	if len(patch.TurnGuard) != 0 {
+		var value *config.TurnGuardConfig
+		if err := json.Unmarshal(patch.TurnGuard, &value); err != nil {
+			c.JSON(400, gin.H{"error": err.Error()})
+			return false
+		}
+		*guard = value
+	}
 	if len(patch.ErrorPolicy) == 0 {
 		return true
 	}

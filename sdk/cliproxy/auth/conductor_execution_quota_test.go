@@ -230,7 +230,7 @@ func TestPrepareRequestAfterAuthSessionClearing(t *testing.T) {
 		},
 	}
 
-	finalReq, finalOpts, err := prepareRequestAfterAuth(context.Background(), nil, nil, "openai", req, opts, "gpt-5.6-luna")
+	finalReq, finalOpts, err := applyRequestAfterAuthInterceptor(context.Background(), nil, "openai", nil, req, opts, "gpt-5.6-luna")
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -303,7 +303,7 @@ func TestPrepareRequestAfterAuthPreservesOriginalRequestSessionOnUnrelatedHeader
 		},
 	}
 
-	_, finalOpts, err := prepareRequestAfterAuth(context.Background(), nil, nil, "openai", req, opts, "gpt-5.6-luna")
+	_, finalOpts, err := applyRequestAfterAuthInterceptor(context.Background(), nil, "openai", nil, req, opts, "gpt-5.6-luna")
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -334,7 +334,7 @@ func TestPrepareRequestAfterAuthPreservesLCPHierarchyOnUnrelatedHeaderChange(t *
 		},
 	}
 
-	_, finalOpts, err := prepareRequestAfterAuth(context.Background(), nil, nil, "openai", req, opts, "gpt-5.6-luna")
+	_, finalOpts, err := applyRequestAfterAuthInterceptor(context.Background(), nil, "openai", nil, req, opts, "gpt-5.6-luna")
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}

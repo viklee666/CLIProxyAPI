@@ -17,6 +17,7 @@ type VertexCompatKey struct {
 	RequestScopedErrors []RequestScopedErrorRule `yaml:"request-scoped-errors,omitempty" json:"request-scoped-errors,omitempty"`
 	ErrorPolicy         *CredentialErrorPolicy   `yaml:"error-policy,omitempty" json:"error-policy,omitempty"`
 	RequestLimits       `yaml:",inline"`
+	TurnGuard           *TurnGuardConfig `yaml:"turn-guard,omitempty" json:"turn-guard,omitempty"`
 	// Name is an optional user-defined remark used only for display.
 	Name string `yaml:"name,omitempty" json:"name,omitempty"`
 

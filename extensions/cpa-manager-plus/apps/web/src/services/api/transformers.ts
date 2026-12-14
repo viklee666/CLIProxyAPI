@@ -7,7 +7,7 @@ import type {
   ProviderKeyConfig,
   RequestScopedErrorRule,
 } from '@/types';
-import type { CredentialErrorPolicy, CredentialStatus } from '@/types/provider';
+import type { CredentialErrorPolicy, CredentialStatus, TurnGuard } from '@/types/provider';
 import type { Config } from '@/types/config';
 import { buildHeaderObject } from '@/utils/headers';
 
@@ -187,6 +187,7 @@ const normalizeApiKeyEntry = (entry: unknown): ApiKeyEntry | null => {
 };
 
 const normalizeRequestLimits = (record: Record<string, unknown> | null) => ({
+  turnGuard: (record?.['turn-guard'] ?? record?.turnGuard ?? record?.turn_guard) as TurnGuard | undefined,
   ...(record?.['request-scoped-errors'] === undefined && record?.requestScopedErrors === undefined && record?.request_scoped_errors === undefined
     ? {} : { requestScopedErrors: normalizeRequestScopedErrors(record?.['request-scoped-errors'] ?? record?.requestScopedErrors ?? record?.request_scoped_errors) }),
   credentialStatus: normalizeCredentialStatus(record),
