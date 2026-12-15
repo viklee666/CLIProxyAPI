@@ -308,12 +308,16 @@ func (m *Manager) wrapStreamResultWithCancel(ctx context.Context, auth *Auth, pr
 				entry := logEntryWithRequestID(ctx)
 				warnLogUpstreamFailure(ctx, entry, provider, resultModel, auth, time.Since(streamStart), chunk.Err)
 				rerr := resultErrorFromError(chunk.Err)
-				action, okAction := matchRequestScopedErrorAction(auth, chunk.Err, m.runtimeConfigSnapshot())
+				rule, okAction := matchRequestScopedErrorRule(auth, chunk.Err, m.runtimeConfigSnapshot())
 				result := Result{AuthID: auth.ID, Provider: provider, Model: resultModel, RouteModel: routeModel, Success: false, Error: rerr, Options: opts}
 				result.RetryAfter = retryAfterFromError(chunk.Err)
 				result.CredentialScope = isCredentialScopedError(chunk.Err)
-				applyRequestScopedActionToResult(action, okAction, &result)
+				applyRequestScopedActionToResult(rule.Action, okAction, &result)
 				m.recordExecutionResult(ctx, result, auth, ephemeralResult)
+				if okAction && rule.RetryCount > 0 {
+					logScopedRetry(ctx, auth, chunk.Err, "stream_started", 0, rule.RetryCount)
+					chunk.Err = scopedGatewayError(auth, chunk.Err, true)
+				}
 			}
 			if !forward {
 				return false
@@ -869,18 +873,9 @@ func (m *Manager) executeStreamWithModelPool(ctx context.Context, executor Provi
 				result.CredentialScope = true
 			}
 			applyRequestScopedActionToResult(action, okAction, &result)
-			m.recordExecutionResult(execCtx, result, auth, ephemeralResult)
-			errStream = annotateTrustedRetryAfterByHint(errStream)
-			if okAction && !isRequestStopError(errStream) && !isTOSViolationError(errStream) && !isRequestScopedStop(action, okAction) {
-				errStream = wrapRequestScopedContinueError(errStream)
-			}
-			if hasUpstreamExecutionAttempt(errStream) {
-				syncPreferredUpstreamError(&upstreamErr, errStream)
-			} else if preRefreshStreamErr != nil {
-				syncPreferredUpstreamError(&upstreamErr, preRefreshStreamErr)
-			}
-			if isRequestStopError(errStream) {
-				return nil, errStream
+			m.recordExecutionResult(ctx, result, auth, ephemeralResult)
+			if cliproxyexecutor.RequestRetriesDisabled(ctx) {
+				return nil, scopedGatewayError(auth, errStream, okAction && ruleRetryBudget.used > 0)
 			}
 			if isTOSViolationError(errStream) {
 				if isRequestScopedStop(action, okAction) {
@@ -1046,23 +1041,10 @@ func (m *Manager) executeStreamWithModelPool(ctx context.Context, executor Provi
 					result.CredentialScope = true
 				}
 				applyRequestScopedActionToResult(action, okAction, &result)
-				m.recordExecutionResult(execCtx, result, auth, ephemeralResult)
-				bootstrapErr = annotateTrustedRetryAfterByHint(bootstrapErr)
-				if isRequestStopError(bootstrapErr) {
-					headerErr := newStreamHeaderError(bootstrapErr, streamResult.Headers)
-					syncPreferredUpstreamError(&upstreamErr, headerErr)
-					return nil, headerErr
-				}
-				if isTOSViolationError(bootstrapErr) {
-					headerErr := newStreamHeaderError(bootstrapErr, streamResult.Headers)
-					syncPreferredUpstreamError(&upstreamErr, headerErr)
-					if isRequestScopedStop(action, okAction) {
-						return nil, wrapRequestStopError(headerErr)
-					}
-					return nil, headerErr
-				}
-				if cliproxyexecutor.RequestRetriesDisabled(execCtx) {
-					return nil, wrapRequestStopError(newStreamHeaderError(bootstrapErr, streamResult.Headers))
+				m.recordExecutionResult(ctx, result, auth, ephemeralResult)
+				discardStreamChunks(streamResult.Chunks)
+				if cliproxyexecutor.RequestRetriesDisabled(ctx) {
+					return nil, newStreamBootstrapError(scopedGatewayError(auth, bootstrapErr, okAction && ruleRetryBudget.used > 0), streamResult.Headers)
 				}
 				if isRequestScopedStop(action, okAction) {
 					headerErr := newStreamHeaderError(bootstrapErr, streamResult.Headers)

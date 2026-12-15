@@ -380,11 +380,10 @@ func (e *CodexWebsocketsExecutor) ExecuteStream(ctx context.Context, auth *clipr
 		sess.setMultiAgentV2Optimized(conn, optimizeMultiAgentV2 && !multiAgentV2Conflict)
 	}
 
-	if input := cliproxyexecutor.WebsocketInputFromContext(ctx); input != nil && e.cfg != nil && (e.cfg.Codex.ResponseSteering || e.cfg.CodexResponseSteering) {
-		return e.streamCodexDuplex(ctx, auth, req, opts, sess, conn, readCh, input, prepared, reporter, upstreamHeaders, unlockStreamSession), nil
-	}
-
-	buffering, credentialFile := e.streamBootstrapPolicy(auth)
+	probeOverload, credentialFile := e.streamBootstrapPolicy(auth)
+	retryMatches := e.streamRetryMatcher(ctx, auth)
+	buffering := probeOverload || retryMatches != nil
+	protectCommit := credentialFile || retryMatches != nil
 	var bootstrapTimeout time.Duration
 	var bootstrapStart time.Time
 	var exhaustionLogged bool
@@ -408,10 +407,7 @@ func (e *CodexWebsocketsExecutor) ExecuteStream(ctx context.Context, auth *clipr
 	var initialChunks [][]byte
 	initialCommitted := false
 	immediateTerminal := false
-	immediateIncomplete := false
-	// bootstrapTerminalErr holds a non-overload terminal failure seen while buffering. It is
-	// delivered as an in-stream chunk after the buffered handshake so downstream behaviour stays
-	// identical to the unbuffered path instead of silently turning into a credential failover.
+	// Unmatched terminal failures retain their original in-stream delivery.
 	var bootstrapTerminalErr error
 	sawOutputDelta := false
 
@@ -502,13 +498,15 @@ func (e *CodexWebsocketsExecutor) ExecuteStream(ctx context.Context, auth *clipr
 			helps.EmitWebSocketResponseEvent(ctx, opts, auth, e.Identifier(), req.Model, payload)
 			payload = helps.RestoreCodexMultiAgentV2Response(payload, restoreMultiAgentV2)
 
-			if wsErr, ok := parseCodexWebsocketErrorWithCooling(payload, e.modelLevelCooling()); ok {
+			var wsErr error
+			var isWebsocketError bool
+			if !credentialFile {
+				wsErr, isWebsocketError = parseCodexWebsocketErrorWithCooling(payload, e.modelLevelCooling())
+			}
+			if isWebsocketError {
+				retryPending := windowOpen && retryMatches != nil && retryMatches(wsErr)
 				if sess != nil {
-					if timeoutReached && len(bufferedChunks) > 0 {
-						e.invalidateUpstreamConn(sess, conn, "upstream_error", wsErr)
-					} else {
-						e.invalidateUpstreamConnWithoutDisconnectNotify(sess, conn, "upstream_error", wsErr)
-					}
+					e.invalidateUpstreamConnWithNotify(sess, conn, "upstream_error", wsErr, !retryPending)
 					sess.clearActive(conn, readCh)
 					unlockStreamSession()
 				} else {
@@ -525,36 +523,32 @@ func (e *CodexWebsocketsExecutor) ExecuteStream(ctx context.Context, auth *clipr
 				}
 				helps.RecordAPIWebsocketError(ctx, e.cfg, "upstream_error", wsErr)
 				reporter.PublishFailure(ctx, wsErr)
-				if timeoutReached {
-					helps.LogWithRequestID(ctx).Debugf("codex websockets executor: bootstrap error after %d messages read / %v, time budget exhausted; delivering in-stream", bufferedFrames, timeSinceStart)
+				if timeoutReached || !probeOverload && !retryPending {
 					bootstrapTerminalErr = wsErr
 					break
 				}
-				if isEphemeralSession {
-					closeCodexWebsocketSession(sess, "upstream_error")
+				if retryPending && isEphemeralSession {
+					closeCodexWebsocketSession(sess, "bootstrap_retry")
 				}
 				return nil, wsErr
 			}
-			if streamErr, terminalBody, ok := codexTerminalFailureErrWithCooling(payload, e.modelLevelCooling()); ok {
-				// A transient capacity or usage-limit rejection during bootstrap is retried on
-				// another credential, so the downstream websocket session must survive this
-				// upstream teardown. Notifying the disconnect here (or when no buffered payload
-				// chunk precedes the error) would close the client connection before the retry
-				// can deliver anything.
-				overloadFailover := isCodexOverloadBootstrapFailure(terminalBody)
-				usageLimitFailover := isCodexUsageLimitError(terminalBody)
-				failoverPending := overloadFailover || usageLimitFailover || credentialFile && streamErr.StatusCode() == http.StatusTooManyRequests
+			if streamErr, terminalBody, ok := codexStreamTerminalFailureErrWithCooling(payload, e.modelLevelCooling(), credentialFile); ok {
+				// A same-credential retry also needs the downstream socket to stay open.
+				retryPending := windowOpen && retryMatches != nil && retryMatches(streamErr)
+				failoverPending := retryPending || probeOverload && isCodexOverloadBootstrapFailure(terminalBody) || credentialFile && streamErr.StatusCode() == http.StatusTooManyRequests
+				if credentialFile && gjson.GetBytes(payload, "type").String() == "error" &&
+					(gjson.GetBytes(payload, "status").Int() > 0 || gjson.GetBytes(payload, "status_code").Int() > 0) {
+					// Explicit websocket errors already failed the original bootstrap attempt.
+					failoverPending = true
+				}
 				if failoverPending && timeoutReached {
 					failoverPending = false
 					helps.LogWithRequestID(ctx).Debugf("codex websockets executor: bootstrap overload rejection after %d messages read / %v, time budget exhausted; delivering in-stream", bufferedFrames, timeSinceStart)
 				}
 				notifyDisconnect := !failoverPending && len(bufferedChunks) > 0
 				if sess != nil {
-					if notifyDisconnect {
-						e.invalidateUpstreamConn(sess, conn, "terminal_failure", streamErr)
-					} else {
-						e.invalidateUpstreamConnWithoutDisconnectNotify(sess, conn, "terminal_failure", streamErr)
-					}
+					unlockStreamSession()
+					e.invalidateUpstreamConnWithNotify(sess, conn, "terminal_failure", streamErr, !failoverPending)
 					sess.clearActive(conn, readCh)
 					unlockStreamSession()
 				} else {
@@ -579,7 +573,7 @@ func (e *CodexWebsocketsExecutor) ExecuteStream(ctx context.Context, auth *clipr
 					// conductor can transparently retry on another credential, and report the
 					// status the upstream refused to put on the wire.
 					helps.LogWithRequestID(ctx).Debugf("codex websockets executor: bootstrap overload rejection after %d messages read, failing over", bufferedFrames)
-					if credentialFile {
+					if retryPending || credentialFile {
 						return nil, streamErr
 					}
 					if overloadFailover {
@@ -604,12 +598,19 @@ func (e *CodexWebsocketsExecutor) ExecuteStream(ctx context.Context, auth *clipr
 				streamErr := newCodexEmptyIncompleteStreamError()
 				helps.RecordAPIWebsocketError(ctx, e.cfg, "upstream_error", streamErr)
 				reporter.PublishFailure(ctx, streamErr)
+				retryPending := windowOpen && retryMatches != nil && retryMatches(streamErr)
 				if sess != nil {
-					e.invalidateUpstreamConn(sess, conn, "terminal_empty_incomplete", streamErr)
+					e.invalidateUpstreamConnWithNotify(sess, conn, "terminal_empty_incomplete", streamErr, !retryPending)
 					sess.clearActive(conn, readCh)
 					unlockStreamSession()
 				} else if closer != nil {
 					_ = closer.Close()
+				}
+				if retryPending {
+					if isEphemeralSession {
+						closeCodexWebsocketSession(sess, "bootstrap_retry")
+					}
+					return nil, streamErr
 				}
 				bootstrapTerminalErr = streamErr
 				break
@@ -667,7 +668,7 @@ func (e *CodexWebsocketsExecutor) ExecuteStream(ctx context.Context, auth *clipr
 			}
 
 			initialChunks = currentChunks
-			initialCommitted = credentialFile && !isCodexBootstrapBufferableEvent(eventType, payload)
+			initialCommitted = protectCommit && !isCodexBootstrapBufferableEvent(eventType, payload)
 			if isTerminalEvent {
 				immediateTerminal = true
 				immediateIncomplete = eventType == "response.incomplete"
@@ -863,7 +864,7 @@ func (e *CodexWebsocketsExecutor) ExecuteStream(ctx context.Context, auth *clipr
 			prepared.sessionReceipt.Observe(payload)
 			eventType := ojson.GetBytesNoCopy(payload, "type").String()
 			isTerminalEvent := eventType == "response.completed" || eventType == "response.done" || eventType == "response.incomplete" || eventType == "response.failed" || eventType == "error"
-			committed := credentialFile && !isCodexBootstrapBufferableEvent(eventType, payload)
+			committed := protectCommit && !isCodexBootstrapBufferableEvent(eventType, payload)
 			if helps.HasMeaningfulCodexOutputDelta(payload) {
 				sawOutputDelta = true
 			}

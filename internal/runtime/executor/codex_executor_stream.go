@@ -215,36 +215,26 @@ func (e *CodexExecutor) ExecuteStream(ctx context.Context, auth *cliproxyauth.Au
 		return nil, err
 	}
 
-	bufferedFrames := 0
-	bufferedBytes := 0
-	budgetExhausted := false
-	exhaustedReason := ""
-
-	scanner := helps.NewCodexSSEScanner(ctx, httpResp.Body, 52_428_800) // 50MB
-	scanner.SetOnLine(func(rawLine []byte) {
-		helps.AppendAPIResponseChunk(ctx, e.cfg, rawLine)
-	})
+	probeOverload, credentialFile := e.streamBootstrapPolicy(auth)
+	retryMatches := e.streamRetryMatcher(ctx, auth)
+	buffering := probeOverload || retryMatches != nil
+	protectCommit := credentialFile || retryMatches != nil
+	var bootstrapTimeout time.Duration
+	var bootstrapStart time.Time
 	if buffering {
-		scanner.SetBudgetChecker(func(line []byte, heldLines, heldBytes int) bool {
-			timeSinceStart := nowCodexBootstrap().Sub(bootstrapStart)
-			if bootstrapTimeout > 0 && timeSinceStart >= bootstrapTimeout {
-				budgetExhausted = true
-				exhaustedReason = "time budget"
-				return true
-			}
-			if bufferedFrames+heldLines >= codexBootstrapMaxBufferedFrames {
-				budgetExhausted = true
-				exhaustedReason = "frame budget"
-				return true
-			}
-			if bufferedBytes+heldBytes >= codexBootstrapMaxBufferedBytes {
-				budgetExhausted = true
-				exhaustedReason = "byte budget"
-				return true
-			}
-			return false
-		})
+		if e.cfg != nil {
+			bootstrapTimeout = e.cfg.Codex.StreamBootstrapTimeoutDuration()
+		}
+		bootstrapStart = nowCodexBootstrap()
 	}
+
+	canRetryBootstrap := func(err error) bool {
+		return retryMatches != nil && retryMatches(err) &&
+			(bootstrapTimeout <= 0 || nowCodexBootstrap().Sub(bootstrapStart) < bootstrapTimeout)
+	}
+
+	scanner := bufio.NewScanner(httpResp.Body)
+	scanner.Buffer(nil, 52_428_800) // 50MB
 	claudeInputTokens := helps.NewClaudeInputTokenState(from, to, responseFormat, originalPayload)
 	var param any
 	outputItemsByIndex := make(map[int64][]byte)
@@ -255,10 +245,7 @@ func (e *CodexExecutor) ExecuteStream(ctx context.Context, auth *cliproxyauth.Au
 	initialCommitted := false
 	streamStarted := false
 	immediateTerminal := false
-	immediateIncomplete := false
-	// bootstrapTerminalErr holds a non-overload terminal failure seen while buffering. It is
-	// delivered as an in-stream chunk after the buffered handshake so downstream behaviour stays
-	// identical to the unbuffered path instead of silently turning into a credential failover.
+	// Only unmatched terminal failures are delivered after the held handshake.
 	var bootstrapTerminalErr error
 
 	closeBootstrapBody := func() {
@@ -299,7 +286,11 @@ func (e *CodexExecutor) ExecuteStream(ctx context.Context, auth *cliproxyauth.Au
 					}
 					helps.RecordAPIResponseError(ctx, e.cfg, streamErr)
 					reporter.PublishFailure(ctx, streamErr)
-					if isCodexOverloadBootstrapFailure(terminalBody) || credentialFile && streamErr.StatusCode() == http.StatusTooManyRequests {
+					if canRetryBootstrap(streamErr) {
+						// Drop only this attempt's handshake. The conductor owns the retry budget.
+						return nil, streamErr
+					}
+					if probeOverload && (isCodexOverloadBootstrapFailure(terminalBody) || credentialFile && streamErr.StatusCode() == http.StatusTooManyRequests) {
 						timeSinceStart := nowCodexBootstrap().Sub(bootstrapStart)
 						timeoutReached := bootstrapTimeout > 0 && timeSinceStart >= bootstrapTimeout
 						if !timeoutReached {
@@ -329,11 +320,9 @@ func (e *CodexExecutor) ExecuteStream(ctx context.Context, auth *cliproxyauth.Au
 					streamErr := newCodexEmptyIncompleteStreamError()
 					helps.RecordAPIResponseError(ctx, e.cfg, streamErr)
 					reporter.PublishFailure(ctx, streamErr)
-					// Not an overload rejection, so it keeps its in-stream delivery: flush what is
-					// held and hand the error downstream, matching the websocket executor and the
-					// contract that only overload and rate-limit rejections fail the attempt over.
-					// The conductor commits a stream once it has seen a payload, so this only takes
-					// effect for downstream formats that render the held frames into a chunk.
+					if canRetryBootstrap(streamErr) {
+						return nil, streamErr
+					}
 					bootstrapTerminalErr = streamErr
 					break
 				}
@@ -399,7 +388,7 @@ func (e *CodexExecutor) ExecuteStream(ctx context.Context, auth *cliproxyauth.Au
 			}
 
 			initialChunks = chunks
-			initialCommitted = credentialFile && !isHandshake
+			initialCommitted = protectCommit && !isHandshake
 			streamStarted = true
 			if terminalSuccess {
 				immediateTerminal = true
@@ -500,9 +489,9 @@ func (e *CodexExecutor) ExecuteStream(ctx context.Context, auth *cliproxyauth.Au
 				data = helps.RestoreCodexMultiAgentV2Response(data, optimizeMultiAgentV2)
 				observeCodexTokenEvent(reporter, data)
 				translatedLine = append([]byte("data: "), data...)
-				eventType := ojson.GetBytesNoCopy(data, "type").String()
-				committed = credentialFile && !isCodexBootstrapBufferableEvent(eventType, data)
-				if streamErr, terminalBody, ok := codexTerminalFailureErrWithCooling(data, e.modelLevelCooling()); ok {
+				eventType := gjson.GetBytes(data, "type").String()
+				committed = protectCommit && !isCodexBootstrapBufferableEvent(eventType, data)
+				if streamErr, terminalBody, ok := codexStreamTerminalFailureErrWithCooling(data, e.modelLevelCooling(), credentialFile); ok {
 					if errClearReplay := clearCodexReasoningReplayOnInvalidSignature(ctx, replayScope, streamErr.StatusCode(), terminalBody); errClearReplay != nil {
 						helps.RecordAPIResponseError(ctx, e.cfg, errClearReplay)
 						reporter.PublishFailure(ctx, errClearReplay)
