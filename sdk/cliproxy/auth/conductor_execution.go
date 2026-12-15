@@ -701,7 +701,7 @@ func (m *Manager) executeMixedOnce(ctx context.Context, providers []string, req 
 					m.MarkResult(execCtx, result)
 				}
 				if cliproxyexecutor.RequestRetriesDisabled(execCtx) {
-					return cliproxyexecutor.Response{}, wrapRequestStopError(errExec)
+					return cliproxyexecutor.Response{}, wrapRequestStopError(scopedGatewayError(auth, errExec, okAction && ruleRetryBudget.used > 0))
 				}
 				if okAction {
 					if isRequestScopedStop(action, okAction) {

@@ -946,6 +946,10 @@ nonstream-keepalive-interval: 0
 # credential before applying action, without exposing intermediate errors downstream.
 # This includes configured API-key/keyless providers; request-retry remains disabled
 # for them. Setting only retry-interval-seconds does not enable retries.
+# Codex streams with explicit retries also buffer safe handshake events such as
+# response.created, even with stream-bootstrap-buffering off. Matching failures
+# discard those events and share the HTTP retry budget. The same frame, byte
+# and optional time limits apply. This can delay downstream response headers.
 # Streaming retries stop once response content or a committed operation is emitted.
 # OAuth provider request-scoped error rules (custom error classification for OAuth credentials)
 # oauth-request-scoped-errors:

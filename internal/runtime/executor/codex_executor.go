@@ -1,8 +1,11 @@
 package executor
 
 import (
+	"context"
+
 	"github.com/router-for-me/CLIProxyAPI/v7/internal/config"
 	cliproxyauth "github.com/router-for-me/CLIProxyAPI/v7/sdk/cliproxy/auth"
+	cliproxyexecutor "github.com/router-for-me/CLIProxyAPI/v7/sdk/cliproxy/executor"
 )
 
 // CodexExecutor is a stateless executor for Codex (OpenAI Responses API entrypoint).
@@ -19,7 +22,16 @@ func (e *CodexExecutor) modelLevelCooling() bool {
 	return e != nil && e.cfg != nil && e.cfg.Codex.ModelLevelCooling
 }
 
-// streamBootstrapPolicy protects credential-pool failover without changing config-provider streams.
+// streamRetryMatcher enables bounded handshake buffering for explicit retries
+// without enabling credential failover or replaying connection-bound turns.
+func (e *CodexExecutor) streamRetryMatcher(ctx context.Context, auth *cliproxyauth.Auth) func(error) bool {
+	if e == nil || auth == nil || cliproxyexecutor.RequestScopedRetriesDisabled(ctx) || cliproxyexecutor.RequiredUpstreamWebsocket(ctx) {
+		return nil
+	}
+	return auth.StreamRetryMatcher(e.cfg)
+}
+
+// streamBootstrapPolicy controls credential-pool and global overload probing.
 func (e *CodexExecutor) streamBootstrapPolicy(auth *cliproxyauth.Auth) (enabled, credentialFile bool) {
 	switch auth.AuthSourceKind() {
 	case cliproxyauth.AuthSourceFile, cliproxyauth.AuthSourceGit, cliproxyauth.AuthSourceObjectStore, cliproxyauth.AuthSourcePostgres:

@@ -58,6 +58,26 @@ type customStatusError struct {
 	retryAfter *time.Duration
 }
 
+func TestCodexScopedRetryReload(t *testing.T) {
+	stale := []internalconfig.RequestScopedErrorRule{{Status: 502, RetryCount: 1, Action: "stop"}}
+	current := []internalconfig.RequestScopedErrorRule{{Status: 502, RetryCount: 5, Action: "continue"}}
+	a := &Auth{Provider: "codex", Attributes: map[string]string{
+		AttributeSource: "config:codex[10]", AttributeConfigIndex: "0", AttributeAPIKey: "test", "base_url": "https://example.invalid",
+	}, Metadata: map[string]any{"request_scoped_errors": stale}}
+	cfg := &internalconfig.Config{CodexKey: []internalconfig.CodexKey{
+		{APIKey: "other", BaseURL: "https://example.invalid"},
+		{APIKey: "test", BaseURL: "https://example.invalid", RequestScopedErrors: current},
+	}}
+	err := customStatusError{code: 502, msg: "bad gateway"}
+	if rule, ok := matchRequestScopedErrorRule(a, err, cfg); !ok || rule.RetryCount != 5 {
+		t.Fatalf("stale rule after reorder: %+v", rule)
+	}
+	cfg.CodexKey[1].RequestScopedErrors = nil
+	if a.StreamRetryMatcher(cfg) != nil {
+		t.Fatal("removed rule still active")
+	}
+}
+
 func TestRequestScopedErrors_StatusOnlyAndOptionalBodyFilters(t *testing.T) {
 	for _, tc := range []struct {
 		name        string

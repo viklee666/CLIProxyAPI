@@ -67,6 +67,15 @@ func (m *Manager) runtimeConfigSnapshot() *internalconfig.Config {
 // extractRequestScopedErrorRules retrieves the configured RequestScopedErrorRule list for an auth.
 func extractRequestScopedErrorRules(auth *Auth, cfg *internalconfig.Config) []internalconfig.RequestScopedErrorRule {
 	if auth != nil {
+		// A selected auth may predate a hot reload. Prefer the current Codex
+		// entry (including removal of a rule) only for the same endpoint and key.
+		if cfg != nil && !cfg.Home.Enabled && auth.AuthSourceKind() == AuthSourceConfig && strings.EqualFold(auth.Provider, "codex") {
+			if entry := resolveCodexAPIKeyConfig(cfg, auth); entry != nil &&
+				strings.TrimSpace(entry.APIKey) == strings.TrimSpace(auth.Attributes[AttributeAPIKey]) &&
+				strings.TrimSpace(entry.BaseURL) == strings.TrimSpace(auth.Attributes["base_url"]) {
+				return entry.RequestScopedErrors
+			}
+		}
 		meta := auth.SnapshotMetadata()
 		raw, ok := meta["request_scoped_errors"]
 		if !ok {
@@ -193,12 +202,27 @@ func matchRequestScopedErrorAction(auth *Auth, err error, cfg *internalconfig.Co
 	return rule.Action, ok
 }
 
-func matchRequestScopedErrorRule(auth *Auth, err error, cfg *internalconfig.Config) (internalconfig.RequestScopedErrorRule, bool) {
-	if err == nil {
-		return internalconfig.RequestScopedErrorRule{}, false
+// StreamRetryMatcher lets a provider hold a safe handshake only when the
+// credential has explicit retries. The manager owns the budget and replay.
+func (a *Auth) StreamRetryMatcher(cfg *internalconfig.Config) func(error) bool {
+	rules := extractRequestScopedErrorRules(a, cfg)
+	for _, rule := range rules {
+		if rule.RetryCount > 0 && rule.Status > 0 {
+			return func(err error) bool {
+				matched, ok := matchRequestScopedRule(rules, err)
+				return ok && matched.RetryCount > 0
+			}
+		}
 	}
-	rules := extractRequestScopedErrorRules(auth, cfg)
-	if len(rules) == 0 {
+	return nil
+}
+
+func matchRequestScopedErrorRule(auth *Auth, err error, cfg *internalconfig.Config) (internalconfig.RequestScopedErrorRule, bool) {
+	return matchRequestScopedRule(extractRequestScopedErrorRules(auth, cfg), err)
+}
+
+func matchRequestScopedRule(rules []internalconfig.RequestScopedErrorRule, err error) (internalconfig.RequestScopedErrorRule, bool) {
+	if err == nil || len(rules) == 0 {
 		return internalconfig.RequestScopedErrorRule{}, false
 	}
 
