@@ -9,7 +9,36 @@ import (
 	"testing"
 
 	"github.com/gin-gonic/gin"
+	"github.com/router-for-me/CLIProxyAPI/v7/sdk/api/handlers/openai"
 )
+
+func TestConfiguredCodexResponsesHeaderPrecedence(t *testing.T) {
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		for name, want := range map[string]string{"User-Agent": "provider/2.0", "Version": "provider-version"} {
+			if values := r.Header.Values(name); len(values) != 1 || values[0] != want {
+				t.Errorf("%s = %q, want only %q", name, values, want)
+			}
+		}
+		http.Error(w, "mock rejection", http.StatusBadRequest)
+	}))
+	defer upstream.Close()
+	cfg := "    codex-cloaking: false\n    headers:\n      uSeR-aGeNt: provider/2.0\n      VERSION: provider-version\n"
+	base := newSingleAttemptProviderHandler(t, "codex", upstream.URL, cfg)
+	handler := openai.NewOpenAIResponsesAPIHandler(base.BaseAPIHandler)
+	for _, stream := range []bool{true, false} {
+		out := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(out)
+		body := fmt.Sprintf(`{"model":%q,"stream":%t,"input":"hello"}`, singleAttemptModel, stream)
+		c.Request = httptest.NewRequest(http.MethodPost, "/v1/responses", strings.NewReader(body))
+		c.Request.Header.Set("User-Agent", "client/1.0")
+		c.Request.Header.Add("USER-AGENT", "client/1.1")
+		c.Request.Header.Set("version", "client-version")
+		handler.Responses(c)
+		if out.Code != http.StatusBadRequest || !strings.Contains(out.Body.String(), "mock rejection") || c.Request.UserAgent() != "client/1.0" {
+			t.Fatalf("stream=%v: status=%d original UA=%q", stream, out.Code, c.Request.UserAgent())
+		}
+	}
+}
 
 func TestConfiguredCodexProviderUserAgent(t *testing.T) {
 	for _, policy := range []string{"", "    codex-cloaking: false\n", "    codex-cloaking: true\n"} {

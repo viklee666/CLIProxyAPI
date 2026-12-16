@@ -9,6 +9,20 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
+func TestApplyCustomHeadersReplacesAllSpellings(t *testing.T) {
+	req := httptest.NewRequest(http.MethodPost, "https://example.invalid", nil)
+	req.Header = http.Header{
+		"User-Agent": {"first", "second"},
+		"user-agent": {"third"},
+		"X-TEST":     {"old"},
+		"X-Keep":     {"untouched"},
+	}
+	ApplyCustomHeadersFromAttrs(req, map[string]string{"header:uSeR-aGeNt": "provider", "header:x-test": "new"})
+	if len(req.Header) != 3 || len(req.Header.Values("User-Agent")) != 1 || req.UserAgent() != "provider" || req.Header.Get("X-Test") != "new" || req.Header.Get("X-Keep") != "untouched" {
+		t.Fatalf("unexpected outbound headers: %v", req.Header)
+	}
+}
+
 func TestApplyCustomHeadersFromAttrs_StaticHeaders(t *testing.T) {
 	req := httptest.NewRequest(http.MethodPost, "https://api.example.com", nil)
 	attrs := map[string]string{

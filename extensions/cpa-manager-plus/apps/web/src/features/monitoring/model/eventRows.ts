@@ -115,6 +115,7 @@ export const buildEventRows = (
       const serviceTier = readString(detail.service_tier ?? detail.serviceTier);
       const executorType = readString(detail.executor_type ?? detail.executorType);
       const userAgent = readString(detail.user_agent ?? detail.userAgent);
+      const upstreamUserAgent = readString(detail.upstream_user_agent ?? detail.upstreamUserAgent);
       const failStatusCodeRaw = detail.fail_status_code ?? detail.failStatusCode;
       const failStatusCode =
         failStatusCodeRaw === null || failStatusCodeRaw === undefined
@@ -177,6 +178,7 @@ export const buildEventRows = (
         authIndex,
         authIndexMasked: maskAuthIndex(authIndex),
         userAgent: userAgent || undefined,
+        upstreamUserAgent: upstreamUserAgent || undefined,
         authLabel: authMeta?.label || snapshotLabel || sourceMasked,
         projectId,
         apiKeyHash,
@@ -234,6 +236,7 @@ export const buildEventRows = (
           serviceTier,
           executorType,
           userAgent,
+          upstreamUserAgent,
           normalizedFailStatusCode,
           failSummary,
           headerErrorKind,

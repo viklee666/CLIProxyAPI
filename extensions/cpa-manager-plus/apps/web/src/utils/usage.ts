@@ -144,6 +144,8 @@ export interface UsageDetail {
   executorType?: string;
   user_agent?: string;
   userAgent?: string;
+  upstream_user_agent?: string;
+  upstreamUserAgent?: string;
   latency_ms?: number;
   ttft_ms?: number;
   tokens: UsageTokens;

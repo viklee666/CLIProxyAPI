@@ -32,23 +32,23 @@ func TestUsageQueuePluginPayloadIncludesStableFieldsAndSuccess(t *testing.T) {
 
 		plugin := &usageQueuePlugin{}
 		plugin.HandleUsage(ctx, coreusage.Record{
-			Provider:             "openai",
-			ExecutorType:         "KimiExecutor",
-			Model:                "gpt-5.4",
-			Alias:                "client-gpt",
-			APIKey:               "test-key",
-			AuthIndex:            "0",
-			AccessTokenSHA256:    "token-version-hash",
-			AuthType:             "apikey",
-			Source:               "user@example.com",
-			ReasoningEffort:      "medium",
-			ServiceTier:          "auto",
-			EffectiveServiceTier: "priority",
-			ResponseServiceTier:  "default",
-			ResponseModel:        "gpt-5.6-luna",
-			Generate:             coreusage.GenerateFlag(true),
-			RequestedAt:          time.Date(2026, 4, 25, 0, 0, 0, 0, time.UTC),
-			Latency:              1500 * time.Millisecond,
+			Provider:            "openai",
+			ExecutorType:        "KimiExecutor",
+			Model:               "gpt-5.4",
+			UpstreamUserAgent:   "provider/2.0",
+			ResponseModel:       "served-model-version",
+			Alias:               "client-gpt",
+			APIKey:              "test-key",
+			AuthIndex:           "0",
+			AccessTokenSHA256:   "token-version-hash",
+			AuthType:            "apikey",
+			Source:              "user@example.com",
+			ReasoningEffort:     "medium",
+			ServiceTier:         "auto",
+			ResponseServiceTier: "default",
+			Generate:            coreusage.GenerateFlag(true),
+			RequestedAt:         time.Date(2026, 4, 25, 0, 0, 0, 0, time.UTC),
+			Latency:             1500 * time.Millisecond,
 			Detail: coreusage.Detail{
 				InputTokens:  10,
 				OutputTokens: 20,
@@ -72,6 +72,7 @@ func TestUsageQueuePluginPayloadIncludesStableFieldsAndSuccess(t *testing.T) {
 		requireStringField(t, payload, "resolved_client_ip", "203.0.113.5")
 		requireStringField(t, payload, "x_forwarded_for", "203.0.113.5, 198.51.100.8")
 		requireStringField(t, payload, "user_agent", "test-client/1.0")
+		requireStringField(t, payload, "upstream_user_agent", "provider/2.0")
 		requireStringField(t, payload, "reasoning_effort", "medium")
 		requireStringField(t, payload, "service_tier", "auto")
 		requireStringField(t, payload, "effective_service_tier", "priority")

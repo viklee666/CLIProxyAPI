@@ -840,7 +840,12 @@ export function RealtimeEventsPanel({
                   <td>
                     <div
                       className={`${styles.primaryCell} ${styles.realtimeModelCell}`}
-                      title={[row.model, showResolvedModel ? row.resolvedModel : '', row.userAgent ? `${t('monitoring.client_user_agent')}: ${row.userAgent}` : '']
+                      title={[
+                        row.model,
+                        showResolvedModel ? row.resolvedModel : '',
+                        row.userAgent ? `${t('monitoring.client_user_agent')}: ${row.userAgent}` : '',
+                        row.upstreamUserAgent ? `${t('monitoring.upstream_user_agent')}: ${row.upstreamUserAgent}` : '',
+                      ]
                         .filter(Boolean)
                         .join('\n')}
                     >
@@ -855,6 +860,11 @@ export function RealtimeEventsPanel({
                       {row.userAgent ? (
                         <small className={styles.realtimeApiKeyLine} title={row.userAgent}>
                           {`${t('monitoring.client_user_agent')}: ${row.userAgent}`}
+                        </small>
+                      ) : null}
+                      {row.upstreamUserAgent ? (
+                        <small className={styles.realtimeApiKeyLine} title={row.upstreamUserAgent}>
+                          {`${t('monitoring.upstream_user_agent')}: ${row.upstreamUserAgent}`}
                         </small>
                       ) : null}
                     </div>

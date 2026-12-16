@@ -37,13 +37,13 @@ type Record struct {
 	BaseURL string
 	// ExecutorType stores the concrete executor type that handled the request.
 	ExecutorType string
-	Model        string
-	Alias        string
-	APIKey       string
-	// IsNativeKey reports whether the client API key was authenticated by CPA's native config provider.
-	IsNativeKey bool
-	// AccessProvider identifies the client request authentication provider (e.g. "config-inline" or plugin ID).
-	AccessProvider  string
+	// UpstreamUserAgent is the explicit User-Agent on the outbound request or WebSocket handshake.
+	UpstreamUserAgent string
+	Model             string
+	Alias             string
+	// ResponseModel stores the model reported by upstream, empty when unknown.
+	ResponseModel   string
+	APIKey          string
 	SessionID       string
 	ParentSessionID string
 	AuthID          string
