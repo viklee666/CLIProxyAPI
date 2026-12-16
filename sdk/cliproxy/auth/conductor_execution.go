@@ -701,7 +701,13 @@ func (m *Manager) executeMixedOnce(ctx context.Context, providers []string, req 
 					m.MarkResult(execCtx, result)
 				}
 				if cliproxyexecutor.RequestRetriesDisabled(execCtx) {
-					return cliproxyexecutor.Response{}, wrapRequestStopError(scopedGatewayError(auth, errExec, okAction && ruleRetryBudget.used > 0))
+					terminal := scopedGatewayError(auth, errExec, okAction && ruleRetryBudget.used > 0)
+					if !allowScopedFailover(execCtx, opts, errExec, action, okAction) {
+						return cliproxyexecutor.Response{}, wrapRequestStopError(terminal)
+					}
+					ctx = withRequestScopedFailover(ctx, auth, opts)
+					lastErr, upstreamErr = terminal, terminal
+					break
 				}
 				if okAction {
 					if isRequestScopedStop(action, okAction) {
@@ -971,7 +977,12 @@ func (m *Manager) executeCountMixedOnce(ctx context.Context, providers []string,
 					m.MarkResult(execCtx, result)
 				}
 				if cliproxyexecutor.RequestRetriesDisabled(execCtx) {
-					return cliproxyexecutor.Response{}, wrapRequestStopError(errExec)
+					if !allowScopedFailover(execCtx, opts, errExec, action, okAction) {
+						return cliproxyexecutor.Response{}, wrapRequestStopError(errExec)
+					}
+					ctx = withRequestScopedFailover(ctx, auth, opts)
+					lastErr, upstreamErr = errExec, errExec
+					break
 				}
 				if okAction {
 					if isRequestScopedStop(action, okAction) {
@@ -1344,6 +1355,18 @@ func (m *Manager) executeStreamMixedOnce(ctx context.Context, providers []string
 			if errCtx := execCtx.Err(); errCtx != nil && ctx != nil && ctx.Err() != nil {
 				return nil, errCtx
 			}
+			if failover, ok := errStream.(scopedStreamFailover); ok {
+				lastErr, upstreamErr = failover.error, failover.error
+				if homeMode {
+					homeExcludedAuthIDs[auth.ID] = struct{}{}
+					homeSameAuthRetryPending = false
+					roundTiming.Observe(lastErr)
+					homeAuthCount++
+				} else {
+					ctx = withRequestScopedFailover(ctx, auth, opts)
+				}
+				continue
+			}
 			if cliproxyexecutor.RequestRetriesDisabled(execCtx) {
 				return nil, errStream
 			}
@@ -1711,7 +1734,7 @@ func (m *Manager) persistPreparedHomeAuth(ctx context.Context, updated *Auth) (*
 func (m *Manager) prepareRequestAuth(ctx context.Context, executor ProviderExecutor, auth *Auth) (*Auth, error) {
 	// Configured AI providers, including keyless endpoints, disable ordinary
 	// retries and credential failover. Matching request-scoped rules may still
-	// request additional attempts on the same credential.
+	// explicitly retry the same credential and then select another one.
 	if auth.AuthSourceKind() == AuthSourceConfig {
 		cliproxyexecutor.DisableConfiguredProviderRetries(ctx)
 	}

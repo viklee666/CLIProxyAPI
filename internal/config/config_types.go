@@ -622,7 +622,7 @@ type CodexKey struct {
 	Websockets bool `yaml:"websockets,omitempty" json:"websockets,omitempty"`
 
 	// CodexCloaking overrides the global Codex identity-header policy for this credential.
-	// Nil inherits the global policy; true forces the official headers; false preserves custom headers.
+	// Nil inherits the global policy. Explicit provider User-Agent headers always take precedence.
 	CodexCloaking *bool `yaml:"codex-cloaking,omitempty" json:"codex-cloaking,omitempty"`
 
 	// AlphaSearch allows this Codex API key to serve the Alpha Search endpoint.

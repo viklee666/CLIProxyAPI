@@ -21,13 +21,15 @@ import (
 func TestConfigProviderRequestScopedRetryExecution(t *testing.T) {
 	for _, homeMode := range []bool{false, true} {
 		for _, mode := range []string{"execute", "count", "stream-http", "stream-bootstrap", "stream-mixed"} {
-			for _, outcome := range []string{"success", "stop", "stop-and-cooldown", "continue", "continue-and-cooldown", "disabled"} {
+			for _, outcome := range []string{"success", "stop", "stop-and-cooldown", "continue", "continue-and-cooldown", "disabled", "bound"} {
 				t.Run(fmt.Sprintf("home=%t/%s/%s", homeMode, mode, outcome), func(t *testing.T) {
 					synctest.Test(t, func(t *testing.T) {
 						const provider, model = "codex", "config-scoped-retry-model"
 						action := outcome
-						if outcome == "success" || outcome == "disabled" {
+						if outcome == "success" {
 							action = "stop-and-cooldown"
+						} else if outcome == "disabled" || outcome == "bound" {
+							action = "continue"
 						}
 						primary := &Auth{
 							ID: t.Name() + "-primary", Provider: provider, Status: StatusActive,
@@ -53,10 +55,21 @@ func TestConfigProviderRequestScopedRetryExecution(t *testing.T) {
 							if errMarshal != nil {
 								t.Fatal(errMarshal)
 							}
-							m.PublishHomeDispatch(&accessIsolationHomeDispatcher{response: response}, executionregistry.New(), 1)
+							backupResponse, errBackup := json.Marshal(homeAuthDispatchResponse{Auth: *backup})
+							if errBackup != nil {
+								t.Fatal(errBackup)
+							}
+							m.PublishHomeDispatch(&fixtureHomeDispatcher{payloads: [][]byte{response, backupResponse}}, executionregistry.New(), 1)
 						}
-						calls := 0
+						calls, backupCalls := 0, 0
 						call := func(ctx context.Context, a *Auth, _ cliproxyexecutor.Request, _ cliproxyexecutor.Options) (cliproxyexecutor.Response, error) {
+							if a.ID == backup.ID {
+								backupCalls++
+								if calls != 6 {
+									t.Fatalf("failover after %d primary calls, want 6", calls)
+								}
+								return cliproxyexecutor.Response{Payload: []byte(`{"ok":true}`)}, nil
+							}
 							calls++
 							if a.ID != primary.ID || !cliproxyexecutor.RequestRetriesDisabled(ctx) {
 								t.Fatal("custom retries changed credential or enabled ordinary retries")
@@ -88,6 +101,8 @@ func TestConfigProviderRequestScopedRetryExecution(t *testing.T) {
 						ctx := cliproxyexecutor.WithRequestRetryState(t.Context())
 						if outcome == "disabled" {
 							cliproxyexecutor.DisableRequestRetries(ctx)
+						} else if outcome == "bound" {
+							ctx = cliproxyexecutor.WithRequiredUpstreamWebsocket(ctx)
 						}
 						start := time.Now()
 						req := cliproxyexecutor.Request{Model: model}
@@ -111,13 +126,21 @@ func TestConfigProviderRequestScopedRetryExecution(t *testing.T) {
 						wantCalls := 6
 						if outcome == "success" {
 							wantCalls = 3
-						} else if outcome == "disabled" {
+						} else if outcome == "disabled" || outcome == "bound" {
 							wantCalls = 1
 						}
 						if calls != wantCalls || time.Since(start) != time.Duration(wantCalls-1)*time.Second {
 							t.Fatalf("calls=%d elapsed=%v, want %d calls one second apart", calls, time.Since(start), wantCalls)
 						}
-						if outcome == "success" && err != nil || outcome != "success" && statusCodeFromError(err) != http.StatusUnauthorized {
+						wantBackup := 0
+						if strings.HasPrefix(outcome, "continue") {
+							wantBackup = 1
+						}
+						if backupCalls != wantBackup {
+							t.Fatalf("backup calls=%d, want %d", backupCalls, wantBackup)
+						}
+						wantSuccess := outcome == "success" || wantBackup == 1
+						if wantSuccess && err != nil || !wantSuccess && statusCodeFromError(err) != http.StatusUnauthorized {
 							t.Fatalf("error=%v for %s", err, outcome)
 						}
 					})

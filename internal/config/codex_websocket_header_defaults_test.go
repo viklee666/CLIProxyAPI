@@ -6,6 +6,29 @@ import (
 	"testing"
 )
 
+func TestCodexCloakingOverrideFalsePersists(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.yaml")
+	if err := os.WriteFile(path, []byte("codex-api-key:\n  - api-key: key\n    base-url: https://example.com\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := LoadConfig(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	off := false
+	cfg.CodexKey[0].CodexCloaking = &off
+	if errSave := SaveConfigPreserveComments(path, cfg); errSave != nil {
+		t.Fatal(errSave)
+	}
+	loaded, errLoad := LoadConfig(path)
+	if errLoad != nil {
+		t.Fatal(errLoad)
+	}
+	if len(loaded.CodexKey) != 1 || loaded.CodexKey[0].CodexCloaking == nil || *loaded.CodexKey[0].CodexCloaking {
+		t.Fatal("expected explicit false after changing from inherited policy")
+	}
+}
+
 func TestLoadConfigOptional_CodexHeaderDefaults(t *testing.T) {
 	dir := t.TempDir()
 	configPath := filepath.Join(dir, "config.yaml")

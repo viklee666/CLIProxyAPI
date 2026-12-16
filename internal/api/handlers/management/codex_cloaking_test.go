@@ -22,7 +22,7 @@ func TestPatchCodexCloakingPersistsAndClearsOverride(t *testing.T) {
 	cfg := &config.Config{CodexKey: []config.CodexKey{{APIKey: "key", BaseURL: "https://example.com"}}}
 	path := writeTestConfigFile(t)
 	h := &Handler{cfg: cfg, configFilePath: path}
-	for _, raw := range []string{"true", "false", "null"} {
+	for _, raw := range []string{"false", "true", "null", "false"} {
 		rec := httptest.NewRecorder()
 		ctx, _ := gin.CreateTestContext(rec)
 		ctx.Request = httptest.NewRequest(http.MethodPatch, "/v0/management/codex-api-key", strings.NewReader(fmt.Sprintf(`{"index":0,"value":{"codex-cloaking":%s}}`, raw)))

@@ -40,10 +40,19 @@ func credentialFailoverExhausted(ctx context.Context) map[string]struct{} {
 	return exhausted
 }
 
+// A rule may switch credentials without enabling model fallback or retry rounds.
+// Never replay pinned, committed or connection-bound requests.
+func allowScopedFailover(ctx context.Context, opts cliproxyexecutor.Options, err error, action string, matched bool) bool {
+	return matched && (action == RequestScopedActionContinue || action == RequestScopedActionContinueAndCooldown) &&
+		!cliproxyexecutor.RequestScopedRetriesDisabled(ctx) && !cliproxyexecutor.RequiredUpstreamWebsocket(ctx) &&
+		pinnedAuthIDFromMetadata(opts.Metadata) == "" && ctx.Err() == nil &&
+		!isRequestStopError(err) && !isRequestTerminatedError(err)
+}
+
 // withRequestScopedFailover makes an explicit custom continue action eligible to
 // cross priority tiers for this request, including API-key credentials.
 func withRequestScopedFailover(ctx context.Context, auth *Auth, opts cliproxyexecutor.Options) context.Context {
-	if auth == nil || pinnedAuthIDFromMetadata(opts.Metadata) != "" || cliproxyexecutor.RequestRetriesDisabled(ctx) {
+	if auth == nil || pinnedAuthIDFromMetadata(opts.Metadata) != "" || cliproxyexecutor.RequestScopedRetriesDisabled(ctx) || cliproxyexecutor.RequiredUpstreamWebsocket(ctx) {
 		return ctx
 	}
 	if ctx == nil {

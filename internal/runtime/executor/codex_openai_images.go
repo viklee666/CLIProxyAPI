@@ -118,7 +118,7 @@ func (e *CodexExecutor) executeOpenAIImage(ctx context.Context, auth *cliproxyau
 	if errHeaders := applyCodexHeaders(httpReq, auth, apiKey, true, e.cfg, opts.Headers); errHeaders != nil {
 		return resp, errHeaders
 	}
-	applyModelHeaderOverrides(httpReq.Header, mainModel)
+	applyModelHeaderOverrides(httpReq.Header, mainModel, e.cfg, auth)
 	applyCodexIdentityConfuseHeaders(httpReq.Header, &identityState)
 	recordCodexOpenAIImageRequest(ctx, e.cfg, e.Identifier(), auth, url, httpReq.Header.Clone(), body)
 
@@ -218,7 +218,7 @@ func (e *CodexExecutor) executeOpenAIImageStream(ctx context.Context, auth *clip
 	if errHeaders := applyCodexHeaders(httpReq, auth, apiKey, true, e.cfg, opts.Headers); errHeaders != nil {
 		return nil, errHeaders
 	}
-	applyModelHeaderOverrides(httpReq.Header, mainModel)
+	applyModelHeaderOverrides(httpReq.Header, mainModel, e.cfg, auth)
 	applyCodexIdentityConfuseHeaders(httpReq.Header, &identityState)
 	recordCodexOpenAIImageRequest(ctx, e.cfg, e.Identifier(), auth, url, httpReq.Header.Clone(), body)
 
@@ -348,7 +348,7 @@ func (e *CodexExecutor) executeDirectOpenAIImage(ctx context.Context, auth *clip
 	if errHeaders := applyCodexDirectImageHeaders(httpReq, auth, apiKey, false, e.cfg); errHeaders != nil {
 		return resp, errHeaders
 	}
-	applyModelHeaderOverrides(httpReq.Header, model)
+	applyModelHeaderOverrides(httpReq.Header, model, e.cfg, auth)
 	if contentType != "" {
 		httpReq.Header.Set("Content-Type", contentType)
 	}
@@ -412,7 +412,7 @@ func (e *CodexExecutor) executeDirectOpenAIImageStream(ctx context.Context, auth
 	if errHeaders := applyCodexDirectImageHeaders(httpReq, auth, apiKey, true, e.cfg); errHeaders != nil {
 		return nil, errHeaders
 	}
-	applyModelHeaderOverrides(httpReq.Header, model)
+	applyModelHeaderOverrides(httpReq.Header, model, e.cfg, auth)
 	if contentType != "" {
 		httpReq.Header.Set("Content-Type", contentType)
 	}

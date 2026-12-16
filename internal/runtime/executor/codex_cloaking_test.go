@@ -48,8 +48,12 @@ func TestCodexCloakingPerCredential(t *testing.T) {
 						t.Helper()
 						wantUA, wantOrigin := "custom-ua", "custom-origin"
 						if wantCloaking {
-							wantUA, wantOrigin = codexUserAgent, codexOriginator
+							wantOrigin = codexOriginator
+							if kind == "oauth" {
+								wantUA = codexUserAgent
+							}
 						}
+						applyModelHeaderOverrides(headers, "gpt-5.6-luna", cfg, auth)
 						if headers.Get("User-Agent") != wantUA || headers.Get("Originator") != wantOrigin {
 							t.Fatalf("identity headers = %q / %q, want %q / %q", headers.Get("User-Agent"), headers.Get("Originator"), wantUA, wantOrigin)
 						}

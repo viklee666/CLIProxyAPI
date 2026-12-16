@@ -299,8 +299,8 @@ func applyCodexHeaders(r *http.Request, auth *cliproxyauth.Auth, token string, s
 	return applyCodexHeadersFromSources(r, auth, token, stream, cfg, ginHeaders)
 }
 
-// applyModelHeaderOverrides forces models.json config.override_header onto upstream headers.
-func applyModelHeaderOverrides(headers http.Header, modelName string) {
+// Model defaults must respect the credential's identity policy.
+func applyModelHeaderOverrides(headers http.Header, modelName string, cfg *config.Config, auth *cliproxyauth.Auth) {
 	if headers == nil {
 		return
 	}
@@ -308,7 +308,18 @@ func applyModelHeaderOverrides(headers http.Header, modelName string) {
 	if len(overrides) == 0 {
 		return
 	}
+	cloak := helps.CodexCloakingEnabled(cfg, auth)
 	for key, value := range overrides {
+		switch strings.ToLower(key) {
+		case "user-agent":
+			if !cloak || hasCodexProviderUA(auth) {
+				continue
+			}
+		case "originator":
+			if !cloak {
+				continue
+			}
+		}
 		headers.Set(key, value)
 	}
 	if strings.Contains(headers.Get("User-Agent"), "Mac OS") && codexSessionHeaderValue(headers) == "" {
@@ -392,21 +403,38 @@ func applyCodexHeadersFromSources(r *http.Request, auth *cliproxyauth.Auth, toke
 			r.Header.Set("Chatgpt-Account-Id", accountID)
 		}
 	}
+	applyCodexProviderHeaders(r, cfg, auth, ginHeaders)
+	return nil
+}
+
+func hasCodexProviderUA(auth *cliproxyauth.Auth) bool {
+	if codexAuthUsesAPIKey(auth) {
+		for key, value := range auth.Attributes {
+			if strings.EqualFold(key, "header:User-Agent") && strings.TrimSpace(value) != "" {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func applyCodexProviderHeaders(req *http.Request, cfg *config.Config, auth *cliproxyauth.Auth, clientHeaders http.Header) {
 	var attrs map[string]string
 	if auth != nil {
 		attrs = auth.Attributes
 	}
-	util.ApplyCustomHeadersFromAttrs(r, attrs, ginHeaders)
-	applyCodexCloakingHeaders(r.Header, cfg, auth)
-	return nil
-}
-
-func applyCodexCloakingHeaders(headers http.Header, cfg *config.Config, auth *cliproxyauth.Auth) {
-	if headers == nil || !helps.CodexCloakingEnabled(cfg, auth) {
-		return
+	cloak := helps.CodexCloakingEnabled(cfg, auth)
+	if cloak {
+		req.Header.Set("User-Agent", codexUserAgent)
 	}
-	headers.Set("User-Agent", codexUserAgent)
-	headers.Set("Originator", codexOriginator)
+	// An explicit provider UA overrides the default independently of Originator.
+	util.ApplyCustomHeadersFromAttrs(req, attrs, clientHeaders)
+	if cloak {
+		if !codexAuthUsesAPIKey(auth) {
+			req.Header.Set("User-Agent", codexUserAgent)
+		}
+		req.Header.Set("Originator", codexOriginator)
+	}
 }
 
 func normalizeCodexInstructions(body []byte, nativeRequest ...bool) []byte {

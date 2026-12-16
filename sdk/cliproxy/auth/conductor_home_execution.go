@@ -303,9 +303,14 @@ func (m *Manager) executeHomeOnce(ctx context.Context, providers []string, req c
 			m.reportHomeResult(execCtx, result, preparedAuth)
 			lastErr = errExecute
 			if cliproxyexecutor.RequestRetriesDisabled(execCtx) {
+				lastErr = scopedGatewayError(preparedAuth, errExecute, okAction && ruleRetryBudget.used > 0)
+				if allowScopedFailover(execCtx, opts, errExecute, action, okAction) {
+					upstreamErr = lastErr
+					break
+				}
 				releaseAttempt()
 				selection.End("execution_failed")
-				return cliproxyexecutor.Response{}, wrapRequestStopError(errExecute)
+				return cliproxyexecutor.Response{}, wrapRequestStopError(lastErr)
 			}
 			if okAction {
 				if isRequestScopedStop(action, okAction) {

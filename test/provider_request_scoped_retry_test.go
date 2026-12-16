@@ -11,6 +11,69 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
+func TestConfiguredCodexProviderUserAgent(t *testing.T) {
+	for _, policy := range []string{"", "    codex-cloaking: false\n", "    codex-cloaking: true\n"} {
+		for _, stream := range []bool{false, true} {
+			t.Run(fmt.Sprintf("policy=%q/stream=%t", strings.TrimSpace(policy), stream), func(t *testing.T) {
+				upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					if got := r.UserAgent(); got != "omp/19.4.0" {
+						t.Errorf("upstream UA = %q", got)
+					}
+					if strings.Contains(policy, "false") && r.Header.Get("Originator") != "" {
+						t.Error("unexpected forced Originator")
+					}
+					http.Error(w, "test rejection", http.StatusBadRequest)
+				}))
+				defer upstream.Close()
+				cfg := policy + "    headers:\n      user-agent: omp/19.4.0\n"
+				handler := newSingleAttemptProviderHandler(t, "codex", upstream.URL, cfg)
+				if response := singleAttemptChatRequest(t, handler, stream); response.Code != http.StatusBadRequest || !strings.Contains(response.Body.String(), "test rejection") {
+					t.Fatalf("unexpected response: %d %s", response.Code, response.Body.String())
+				}
+			})
+		}
+	}
+}
+
+func TestConfiguredCodexContinueAfter429(t *testing.T) {
+	for _, retries := range []int{0, 10} {
+		for _, stream := range []bool{false, true} {
+			t.Run(fmt.Sprintf("retries=%d/stream=%t", retries, stream), func(t *testing.T) {
+				var mu sync.Mutex
+				var attempts []string
+				upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					mu.Lock()
+					attempts = append(attempts, r.Header.Get("Authorization"))
+					mu.Unlock()
+					w.Header().Set("Content-Type", "application/json")
+					w.WriteHeader(http.StatusTooManyRequests)
+					_, _ = w.Write([]byte(`{"error":{"message":"rate limited"}}`))
+				}))
+				defer upstream.Close()
+				rules := fmt.Sprintf("    request-scoped-errors:\n      - status: 429\n        action: continue\n        retry-count: %d\n", retries)
+				handler := newSingleAttemptProviderHandler(t, "codex", upstream.URL, rules)
+				response := singleAttemptChatRequest(t, handler, stream)
+				mu.Lock()
+				defer mu.Unlock()
+				if response.Code != http.StatusTooManyRequests || len(attempts) != 3*(retries+1) {
+					t.Fatalf("status=%d attempts=%d, want 429 after %d attempts", response.Code, len(attempts), 3*(retries+1))
+				}
+				seen := make(map[string]bool)
+				for i, key := range attempts {
+					if i%(retries+1) == 0 {
+						if key == "" || seen[key] {
+							t.Fatalf("missing or repeated credential at attempt %d", i+1)
+						}
+						seen[key] = true
+					} else if key != attempts[i-1] {
+						t.Fatalf("switched credential early at attempt %d", i+1)
+					}
+				}
+			})
+		}
+	}
+}
+
 func TestConfigProviderRequestScopedRetriesReachUpstream(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	for _, provider := range []string{"openai-compatible", "openai-compatible-keyless", "claude", "codex", "xai", "meta", "gemini", "gemini-interactions", "vertex"} {
