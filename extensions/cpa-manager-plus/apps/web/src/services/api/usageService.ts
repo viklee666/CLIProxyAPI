@@ -1242,6 +1242,7 @@ export interface MonitoringAnalyticsEventRow {
   path: string;
   auth_index: string;
   user_agent?: string;
+  upstream_user_agent?: string;
   source: string;
   source_hash: string;
   api_key_hash: string;

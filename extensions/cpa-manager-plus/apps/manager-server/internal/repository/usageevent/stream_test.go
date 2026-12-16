@@ -30,6 +30,8 @@ func TestWriteCompatibleUsageMatchesBuildPayload(t *testing.T) {
 		streamTestEvent("a-failure", 400, "GET /v1/models", "gpt-a"),
 	}
 	events[1].ResolvedModel = "gpt-b-resolved"
+	events[1].UserAgent = "client/1.0"
+	events[1].UpstreamUserAgent = "provider/2.0"
 	events[2].LatencyMS = &latency
 	events[2].CachedTokens = 7
 	events[2].CacheTokens = 7
@@ -48,6 +50,9 @@ func TestWriteCompatibleUsageMatchesBuildPayload(t *testing.T) {
 	recent, err := repo.ListRecent(context.Background(), 3)
 	if err != nil {
 		t.Fatalf("list recent: %v", err)
+	}
+	if len(recent) != 3 || recent[2].UserAgent != "client/1.0" || recent[2].UpstreamUserAgent != "provider/2.0" {
+		t.Fatal("missing client or upstream user agent after database round trip")
 	}
 	expected := usage.BuildPayload(recent)
 	var output bytes.Buffer

@@ -210,6 +210,14 @@ func applyCustomHeaders(r *http.Request, headers map[string]string) {
 		if http.CanonicalHeaderKey(k) == "Host" {
 			r.Host = v
 		}
-		r.Header.Set(k, v)
+		// Header.Set only replaces the canonical map key. Some transports
+		// preserve the original spelling, so remove those entries as well.
+		canonical := http.CanonicalHeaderKey(k)
+		for existing := range r.Header {
+			if existing != canonical && strings.EqualFold(existing, canonical) {
+				delete(r.Header, existing)
+			}
+		}
+		r.Header.Set(canonical, v)
 	}
 }

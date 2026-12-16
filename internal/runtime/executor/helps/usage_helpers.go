@@ -35,6 +35,7 @@ type UsageReporter struct {
 	authID              string
 	authIndex           string
 	authMu              sync.RWMutex
+	upstreamUserAgent   string
 	accessTokenHash     string
 	authType            string
 	apiKey              string
@@ -171,13 +172,24 @@ func (r *UsageReporter) UpdateAccessTokenFingerprint(auth *cliproxyauth.Auth) {
 	r.authMu.Unlock()
 }
 
-func (r *UsageReporter) accessTokenFingerprint() string {
+// SetUpstreamUserAgent records only the explicit outbound UA. Never infer it from the client.
+func (r *UsageReporter) SetUpstreamUserAgent(value string) {
 	if r == nil {
-		return ""
+		return
 	}
+	value = strings.TrimSpace(value)
+	if len(value) > 1024 || strings.ContainsAny(value, "\r\n") || strings.HasPrefix(strings.ToLower(value), "bearer ") || strings.HasPrefix(value, "sk-") {
+		value = ""
+	}
+	r.authMu.Lock()
+	r.upstreamUserAgent = value
+	r.authMu.Unlock()
+}
+
+func (r *UsageReporter) upstreamMetadata() (string, string) {
 	r.authMu.RLock()
 	defer r.authMu.RUnlock()
-	return r.accessTokenHash
+	return r.accessTokenHash, r.upstreamUserAgent
 }
 
 func ExecutorTypeName(executor any) string {
@@ -453,8 +465,10 @@ func (r *UsageReporter) buildRecordForModel(model string, detail usage.Detail, f
 	if model == r.model {
 		responseModel = r.ResponseModel()
 	}
+	accessTokenHash, upstreamUserAgent := r.upstreamMetadata()
 	return usage.Record{
 		Provider:            r.provider,
+		UpstreamUserAgent:   upstreamUserAgent,
 		BaseURL:             r.baseURL,
 		ExecutorType:        r.executorType,
 		Model:               model,
@@ -466,7 +480,7 @@ func (r *UsageReporter) buildRecordForModel(model string, detail usage.Detail, f
 		ParentSessionID:     r.parentSessionID,
 		AuthID:              r.authID,
 		AuthIndex:           r.authIndex,
-		AccessTokenSHA256:   r.accessTokenFingerprint(),
+		AccessTokenSHA256:   accessTokenHash,
 		AuthType:            r.authType,
 		ClientReservationID: r.reservationID,
 		ReasoningEffort:     r.reasoning,
@@ -558,6 +572,7 @@ type usageTTFTRoundTripper struct {
 
 func (t usageTTFTRoundTripper) RoundTrip(req *http.Request) (*http.Response, error) {
 	cliproxyexecutor.MarkUpstreamAttempt(req.Context())
+	t.reporter.SetUpstreamUserAgent(req.UserAgent())
 	t.reporter.StartResponseTTFT()
 	resp, errRoundTrip := t.base.RoundTrip(req)
 	if errRoundTrip != nil {

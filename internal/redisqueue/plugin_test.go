@@ -34,6 +34,7 @@ func TestUsageQueuePluginPayloadIncludesStableFieldsAndSuccess(t *testing.T) {
 			Provider:            "openai",
 			ExecutorType:        "KimiExecutor",
 			Model:               "gpt-5.4",
+			UpstreamUserAgent:   "provider/2.0",
 			ResponseModel:       "served-model-version",
 			Alias:               "client-gpt",
 			APIKey:              "test-key",
@@ -70,6 +71,7 @@ func TestUsageQueuePluginPayloadIncludesStableFieldsAndSuccess(t *testing.T) {
 		requireStringField(t, payload, "client_ip", "192.0.2.10")
 		requireStringField(t, payload, "x_forwarded_for", "203.0.113.5, 198.51.100.8")
 		requireStringField(t, payload, "user_agent", "test-client/1.0")
+		requireStringField(t, payload, "upstream_user_agent", "provider/2.0")
 		requireStringField(t, payload, "reasoning_effort", "medium")
 		requireStringField(t, payload, "service_tier", "auto")
 		requireMissingField(t, payload, "request_service_tier")

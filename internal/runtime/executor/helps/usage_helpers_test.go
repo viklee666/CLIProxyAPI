@@ -562,6 +562,30 @@ func TestParseInteractionsStreamUsageOfficialMetadata(t *testing.T) {
 	}
 }
 
+func TestUsageReporterOutboundUserAgent(t *testing.T) {
+	reporter := NewUsageReporter(t.Context(), "codex", "test", nil)
+	client := reporter.TrackHTTPClientRoundTripOnly(&http.Client{Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
+		return &http.Response{StatusCode: http.StatusBadRequest, Body: http.NoBody, Request: req}, nil
+	})})
+	for _, tc := range []struct{ value, want string }{{"provider/2.0", "provider/2.0"}, {"", ""}, {"Bearer example", ""}, {strings.Repeat("x", 1025), ""}} {
+		req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, "https://example.invalid/v1/responses", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Header.Set("User-Agent", tc.value)
+		resp, errDo := client.Do(req)
+		if errDo != nil {
+			t.Fatal(errDo)
+		}
+		if errClose := resp.Body.Close(); errClose != nil {
+			t.Fatal(errClose)
+		}
+		if got := reporter.buildRecord(usage.Detail{}, true).UpstreamUserAgent; got != tc.want {
+			t.Fatalf("outbound UA = %q, want %q", got, tc.want)
+		}
+	}
+}
+
 func TestUsageReporterBuildRecordIncludesLatency(t *testing.T) {
 	reporter := &UsageReporter{
 		provider:    "openai",

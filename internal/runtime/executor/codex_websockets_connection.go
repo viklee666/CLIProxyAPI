@@ -55,12 +55,24 @@ func (e *CodexWebsocketsExecutor) dialCodexWebsocket(ctx context.Context, auth *
 		cliproxyexecutor.MarkUpstreamAttempt(ctx)
 	}
 	closer := newWebsocketConnectionCloser(conn)
+	if closer != nil {
+		closer.userAgent = dialHeaders.Get("User-Agent")
+	}
 	if conn != nil {
 		// Avoid gorilla/websocket flate tail validation issues on some upstreams/Go versions.
 		// Negotiating permessage-deflate is fine; we just don't compress outbound messages.
 		conn.EnableWriteCompression(false)
 	}
 	return conn, closer, resp, err
+}
+
+func recordWebsocketUserAgent(reporter *helps.UsageReporter, closer *websocketConnectionCloser, resp *http.Response, headers http.Header) {
+	if closer != nil {
+		reporter.SetUpstreamUserAgent(closer.userAgent)
+	} else if resp != nil {
+		// A rejected handshake has an HTTP response but no live connection.
+		reporter.SetUpstreamUserAgent(headers.Get("User-Agent"))
+	}
 }
 
 func writeWebsocketPayloadMessage(provider string, sess *codexWebsocketSession, conn *websocket.Conn, payload []byte) error {

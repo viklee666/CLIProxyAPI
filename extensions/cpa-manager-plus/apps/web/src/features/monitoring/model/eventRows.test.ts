@@ -36,6 +36,13 @@ const buildRows = (overrides: Partial<UsageDetailWithEndpoint> = {}) =>
   );
 
 describe('buildEventRows', () => {
+  it('keeps upstream UA separate and leaves it absent on historical events', () => {
+    const [row] = buildRows({ user_agent: 'client/1', upstream_user_agent: 'provider/2' });
+    expect(row.userAgent).toBe('client/1');
+    expect(row.upstreamUserAgent).toBe('provider/2');
+    expect(buildRows({ user_agent: 'client/1' })[0].upstreamUserAgent).toBeUndefined();
+  });
+
   it('calculates output tokens per second from total latency', () => {
     const [row] = buildRows();
 
