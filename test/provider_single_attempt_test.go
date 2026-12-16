@@ -24,7 +24,7 @@ const singleAttemptModel = "single-attempt-model"
 
 func newSingleAttemptProviderHandler(t *testing.T, provider, upstreamURL string, customRules ...string) *openai.OpenAIAPIHandler {
 	t.Helper()
-	rules := "    request-scoped-errors:\n      - status: 503\n        action: continue\n"
+	rules := "    request-scoped-errors:\n      - status: 503\n        action: stop\n"
 	if len(customRules) > 0 {
 		rules = customRules[0]
 	}
@@ -122,7 +122,7 @@ func TestConfigProvidersForwardEachDownstreamRequestOnce(t *testing.T) {
 						response := singleAttemptChatRequest(t, handler, stream)
 						wantStatus, wantAttempts := status, int32(request)
 						// One keyless target is isolated after six consecutive upstream failures.
-						// The status-only 503 continue rule keeps that error request-scoped.
+						// The status-only 503 stop rule keeps that error request-scoped.
 						if provider == "openai-compatible-keyless" && request > 6 && status != 400 && status != 409 && status != 422 && status != 503 {
 							wantStatus, wantAttempts = http.StatusServiceUnavailable, 6
 						}

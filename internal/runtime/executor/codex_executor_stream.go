@@ -156,9 +156,8 @@ func (e *CodexExecutor) ExecuteStream(ctx context.Context, auth *cliproxyauth.Au
 	if errHeaders := prepareHeaders(httpReq); errHeaders != nil {
 		return nil, errHeaders
 	}
-	if errValidate := helps.ValidateCodexHostedImageGenerationDoc(doc, httpReq.Header, e.cfg, !useSIWC && !codexAuthUsesAPIKey(auth)); errValidate != nil {
-		return nil, errValidate
-	}
+	applyModelHeaderOverrides(httpReq.Header, baseModel, e.cfg, auth)
+	applyCodexIdentityConfuseHeaders(httpReq.Header, &identityState)
 	var authID, authLabel, authType, authValue string
 	if auth != nil {
 		authID = auth.ID

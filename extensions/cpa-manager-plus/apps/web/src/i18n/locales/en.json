@@ -264,7 +264,7 @@
     "inherit": "Use global default",
     "enabled": "Enabled",
     "disabled": "Disabled",
-    "hint": "Applies only to this provider or credential on HTTP/SSE and WebSocket requests. Enabling overrides custom User-Agent and Originator headers; disabling removes that forced override.",
+    "hint": "Applies to HTTP/SSE and WebSocket. A custom API key provider User-Agent always takes precedence. Enabling forces the built-in Originator and, for OAuth, the built-in User-Agent. Disabling removes both forced overrides.",
     "defaults_hint": "For Codex OAuth credentials only. Enabling cloaking on a credential overrides this User-Agent with the built-in value."
   },
   "client_access": {

@@ -271,7 +271,8 @@ passthrough-headers: false
 # Configured AI providers (*-api-key and openai-compatibility, including keyless
 # endpoints) default to one attempt per downstream request. Explicit matching
 # request-scoped-errors rules with retry-count > 0 allow additional attempts on
-# the same credential before the configured action is applied. Ordinary
+# the same credential before applying the action. Explicit continue actions
+# select another eligible credential even with retry-count: 0. Ordinary
 # credential/model failover, retry rounds, stream bootstrap retries, first-event
 # timeout retries, and HTTP redirect following remain disabled. The retry settings
 # below apply to other credentials, such as OAuth/auth-file accounts.
@@ -389,6 +390,7 @@ codex:
   # as evidence for TOS enforcement bans; this option only satisfies those odd concerns.
   identity-confuse: false
   # Disable forcing the official Codex User-Agent and Originator headers on HTTP/SSE and WebSocket requests.
+  # An explicit User-Agent in a Codex API key's headers takes precedence over the built-in UA.
   # Global default; each Codex API key can override with codex-cloaking: true/false,
   # and each Codex OAuth auth file with codex_cloaking: true/false. Omit to inherit.
   disable-codex-cloaking: false

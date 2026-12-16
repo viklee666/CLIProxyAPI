@@ -264,7 +264,7 @@
     "inherit": "跟隨全域",
     "enabled": "開啟",
     "disabled": "關閉",
-    "hint": "僅影響此提供商或憑證的 HTTP/SSE 與 WebSocket 請求。開啟會覆寫自訂 User-Agent 與 Originator；關閉則不強制覆寫。",
+    "hint": "適用於 HTTP/SSE 與 WebSocket。API Key 提供商自訂的 User-Agent 一律優先。開啟偽裝會強制使用內建 Originator，OAuth 也會強制使用內建 User-Agent。關閉後不強制覆寫這兩個標頭。",
     "defaults_hint": "僅用於 Codex OAuth 憑證。該憑證開啟偽裝時，User-Agent 將被內建值覆寫。"
   },
   "client_access": {

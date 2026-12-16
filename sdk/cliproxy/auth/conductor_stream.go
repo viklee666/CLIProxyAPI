@@ -23,6 +23,12 @@ func discardStreamChunks(ch <-chan cliproxyexecutor.StreamChunk) {
 	}()
 }
 
+// Carry the decision across the model pool boundary. A sanitized 502 may
+// no longer contain the body that matched the rule.
+type scopedStreamFailover struct{ error }
+
+func (e scopedStreamFailover) Unwrap() error { return e.error }
+
 type streamBootstrapError struct {
 	cause   error
 	headers http.Header
@@ -875,7 +881,11 @@ func (m *Manager) executeStreamWithModelPool(ctx context.Context, executor Provi
 			applyRequestScopedActionToResult(action, okAction, &result)
 			m.recordExecutionResult(ctx, result, auth, ephemeralResult)
 			if cliproxyexecutor.RequestRetriesDisabled(ctx) {
-				return nil, scopedGatewayError(auth, errStream, okAction && ruleRetryBudget.used > 0)
+				terminal := scopedGatewayError(auth, errStream, okAction && ruleRetryBudget.used > 0)
+				if allowScopedFailover(ctx, opts, errStream, action, okAction) {
+					return nil, scopedStreamFailover{terminal}
+				}
+				return nil, terminal
 			}
 			if isTOSViolationError(errStream) {
 				if isRequestScopedStop(action, okAction) {
@@ -1044,7 +1054,11 @@ func (m *Manager) executeStreamWithModelPool(ctx context.Context, executor Provi
 				m.recordExecutionResult(ctx, result, auth, ephemeralResult)
 				discardStreamChunks(streamResult.Chunks)
 				if cliproxyexecutor.RequestRetriesDisabled(ctx) {
-					return nil, newStreamBootstrapError(scopedGatewayError(auth, bootstrapErr, okAction && ruleRetryBudget.used > 0), streamResult.Headers)
+					terminal := newStreamBootstrapError(scopedGatewayError(auth, bootstrapErr, okAction && ruleRetryBudget.used > 0), streamResult.Headers)
+					if allowScopedFailover(ctx, opts, bootstrapErr, action, okAction) {
+						return nil, scopedStreamFailover{terminal}
+					}
+					return nil, terminal
 				}
 				if isRequestScopedStop(action, okAction) {
 					headerErr := newStreamHeaderError(bootstrapErr, streamResult.Headers)

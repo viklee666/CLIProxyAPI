@@ -471,6 +471,11 @@ func isKnownDefaultValue(path []string, node *yaml.Node) bool {
 		}
 	}
 
+	// Codex per-credential cloaking is pointer-backed; explicit false must
+	// survive config regeneration so it can override the global setting.
+	if len(path) > 0 && path[len(path)-1] == "codex-cloaking" && node != nil && node.Kind == yaml.ScalarNode && node.Tag == "!!bool" {
+		return false
+	}
 	// First check if it's a zero value
 	if isZeroValueNode(node) {
 		return true
