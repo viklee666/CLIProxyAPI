@@ -230,6 +230,10 @@ func (e *CodexExecutor) Execute(ctx context.Context, auth *cliproxyauth.Auth, re
 	}
 	applyModelHeaderOverrides(httpReq.Header, baseModel, e.cfg, auth)
 	applyCodexIdentityConfuseHeaders(httpReq.Header, &identityState)
+	upstreamBody, err = helps.ApplyCodexFingerprintHTTPRequest(e.cfg, auth, httpReq, originalPayloadSource, upstreamBody, opts.Headers)
+	if err != nil {
+		return resp, err
+	}
 	var authID, authLabel, authType, authValue string
 	if auth != nil {
 		authID = auth.ID
@@ -518,6 +522,10 @@ func (e *CodexExecutor) executeCompact(ctx context.Context, auth *cliproxyauth.A
 	}
 	applyModelHeaderOverrides(httpReq.Header, baseModel, e.cfg, auth)
 	applyCodexIdentityConfuseHeaders(httpReq.Header, &identityState)
+	upstreamBody, err = helps.ApplyCodexFingerprintHTTPRequest(e.cfg, auth, httpReq, originalPayloadSource, upstreamBody, opts.Headers)
+	if err != nil {
+		return resp, err
+	}
 	var authID, authLabel, authType, authValue string
 	if auth != nil {
 		authID = auth.ID

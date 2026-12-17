@@ -384,6 +384,14 @@ routing:
 
 # Codex provider behavior.
 codex:
+  # Opt-in account-level identifier convergence for Codex OAuth Responses requests (HTTP/SSE/WebSocket).
+  # off: preserve existing behavior; device: share one installation ID per account.
+  # session: share installation/session IDs, keeping a stable thread per original client session.
+  # full: share installation/session/thread IDs. Concurrent conversations still remain isolated locally.
+  # Takes precedence over identity-confuse for OAuth, but does not change UA/Originator cloaking.
+  # This is not a guarantee about upstream quotas, risk controls, or model quality; evaluate before use.
+  # Existing WebSocket connections retain their handshake headers until they reconnect.
+  fingerprint-mode: off
   # When true, and routing.strategy is fill-first or routing.session-affinity is true,
   # remap Codex prompt_cache_key and installation identity per selected auth.
   # Some superstitious users believe request tracking identifiers can be used

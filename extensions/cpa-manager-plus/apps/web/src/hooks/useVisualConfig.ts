@@ -32,6 +32,11 @@ function asRecord(value: unknown): Record<string, unknown> | null {
   return value as Record<string, unknown>;
 }
 
+function parseCodexFingerprintMode(raw: unknown): VisualConfigValues['codexFingerprintMode'] {
+  const mode = typeof raw === 'string' ? raw.trim().toLowerCase() : '';
+  return mode === 'device' || mode === 'session' || mode === 'full' ? mode : 'off';
+}
+
 function extractApiKeyValue(raw: unknown): string | null {
   if (typeof raw === 'string') {
     const trimmed = raw.trim();
@@ -469,6 +474,7 @@ function getNextDirtyFields(
       'codexHeaderUserAgent',
       'codexHeaderBetaFeatures',
       'codexCloakingEnabled',
+      'codexFingerprintMode',
       'codexIdentityConfuse',
     ] as Array<keyof VisualConfigValues>
   ).forEach(updateScalarDirty);
@@ -869,6 +875,7 @@ export function useVisualConfig() {
             ? codexHeaderDefaults['beta-features']
             : '',
         codexCloakingEnabled: codex?.['disable-codex-cloaking'] !== true,
+        codexFingerprintMode: parseCodexFingerprintMode(codex?.['fingerprint-mode']),
         codexIdentityConfuse: Boolean(codex?.['identity-confuse'] ?? codex?.identityConfuse),
 
         quotaSwitchProject: Boolean(quotaExceeded?.['switch-project'] ?? false),
@@ -1221,6 +1228,11 @@ export function useVisualConfig() {
         if (isDirty('codexCloakingEnabled')) {
           ensureMapInDoc(doc, ['codex']);
           doc.setIn(['codex', 'disable-codex-cloaking'], !values.codexCloakingEnabled);
+        }
+
+        if (isDirty('codexFingerprintMode')) {
+          ensureMapInDoc(doc, ['codex']);
+          doc.setIn(['codex', 'fingerprint-mode'], values.codexFingerprintMode);
         }
 
         const codexIdentityConfusePath = ['codex', 'identity-confuse'];

@@ -187,6 +187,32 @@ Each Codex provider editor and Codex auth-file field editor offers **Use global 
 
 To cloak only selected upstreams, disable the global default and enable cloaking on the desired Codex providers or OAuth credentials. Cloaking forces the built-in Codex `User-Agent` and `Originator` after custom credential headers. Disabling it removes that forced override; normal header defaults still apply. `codex-header-defaults` remains restricted to OAuth credentials, and its User-Agent is overridden when cloaking is enabled. Existing established WebSocket connections keep their handshake headers until a new connection is made.
 
+## Codex fingerprint convergence
+
+The visual configuration editor exposes **Codex fingerprint convergence** and a strength selector under **Network Configuration → Header Defaults → Codex Header Defaults**. The switch is off by default. Enabling it selects `session`; disabling it writes `off`. The same setting is available in YAML and through the existing authenticated configuration YAML API:
+
+```yaml
+codex:
+  fingerprint-mode: session # off | device | session | full
+```
+
+This follows the opt-in device/session convergence behavior in [Sub2API](https://github.com/Wei-Shaw/sub2api/blob/3e3708377f131b084439f51fdeb435138b076a9d/backend/internal/service/openai_codex_fingerprint.go). It applies globally to Codex OAuth Responses requests, including HTTP/SSE, compact, WebSocket, and images routed through Responses. It does not change API-key providers, Agent Identity, OAuth login/refresh, direct image endpoints, or live media.
+
+| Mode | Outbound identity |
+| --- | --- |
+| `off` (default) | Keep existing behavior, including any separately enabled identity-confuse policy. Missing, empty, or unknown values also mean off. |
+| `device` | One stable installation ID per account; preserve session, thread and cache identities. |
+| `session` | One installation/session per account; derive a stable thread from the original client session (with body session/cache fallback). |
+| `full` | One installation/session/thread per account. |
+
+Headers and `client_metadata`, including embedded `x-codex-turn-metadata` JSON strings, are rewritten together. Session/full use one fresh turn UUID per request and consistent thread/window fields. An explicit `prompt_cache_key` remains unchanged unless it exactly matches the original `client_metadata.session_id`, which identifies the native session-derived default. Custom cache scopes are not collapsed. Empty metadata is populated only when convergence is enabled; unrelated prompts, tool schemas, and metadata fields are preserved.
+
+CPA derives stable IDs from the OAuth `account_id` (or `chatgpt_account_id`), falling back to the stable credential ID when no account identity exists. Unlike Sub2API's stored random seed, this does not require adding or persisting a new secret in auth files. Duplicate credentials for a known account converge identically and refreshing tokens does not rotate IDs. An existing credential `device_id` is used for installation identity if present. Derivation inputs are not sent upstream.
+
+Convergence takes precedence over identity-confuse for eligible OAuth requests, independently of routing strategy. It does **not** override the separate UA/Originator cloaking policy. It runs after custom provider/model headers so those cannot accidentally restore conflicting session IDs. All changes are request-local: downstream session IDs, authorization, credential routing, replay-cache scopes, and WebSocket ownership remain independent. Full convergence changes the identity visible upstream; it does not merge conversation contents inside CPA.
+
+Saving uses normal configuration hot reload. An established WebSocket retains its original handshake headers until it reconnects; reconnect active clients after changing modes. There is no guarantee about upstream risk decisions, quotas, or model quality. Sub2API also notes reports of reduced quotas on some accounts after enabling convergence; evaluate the effect for your accounts rather than enabling it silently for everyone.
+
 ## Pelican generation comparison
 
 `GET` and `POST /v8/management/requests/pelican` require management authentication. The manager extension forwards only this explicit v8 path using its saved CPA management key. `GET` resolves one exact runtime target and returns its `auth_id`, `auth_index`, `name`, and published `models`. For configured providers, supply `provider_kind` and the zero-based `config_index`; OpenAI-compatible key entries also use `key_index`. Supported kinds are `gemini`, `interactions`, `codex`, `claude`, `vertex`, `openai`, `xai`, and `meta`. Credential discovery accepts `auth_id` or the file `name` and `auth_index`.

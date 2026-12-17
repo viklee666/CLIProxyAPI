@@ -2795,6 +2795,13 @@
           "stabilize_device": "穩定設備指紋",
           "stabilize_device_desc": "固定 OS/Arch，並按憑證/API Key 穩定軟體指紋",
           "beta_features": "Beta Features",
+          "fingerprint_enabled": "Codex 指紋收斂",
+          "fingerprint_desc": "預設關閉。僅對 Codex OAuth 生效，將共用帳號的裝置／工作階段識別統一為帳號級穩定值，同步改寫請求標頭與內容。",
+          "fingerprint_mode": "收斂強度",
+          "fingerprint_device": "僅裝置（保留工作階段與執行緒）",
+          "fingerprint_session": "裝置＋工作階段（各用戶端保留獨立執行緒）",
+          "fingerprint_full": "完全收斂（統一裝置、工作階段與執行緒）",
+          "fingerprint_hint": "開啟時預設使用「裝置＋工作階段」，優先於身分混淆，不改變 UA/Originator 偽裝。不會合併 CPA 內部對話；既有 WebSocket 需重新連線。無法保證降低風控或改善模型品質，部分帳號可能出現配額變化，請實測後選擇。",
           "identity_confuse": "啟用 Codex 身份混淆",
           "identity_confuse_desc": "寫入 codex.identity-confuse，讓 CPA 混合 Codex 請求身份 Header 以提升相容性"
         },

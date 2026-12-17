@@ -273,6 +273,73 @@ describe('useVisualConfig', () => {
     harness.unmount();
   });
 
+  it('round-trips the Codex fingerprint convergence mode', () => {
+    const harness = mountUseVisualConfig();
+    const yaml = ['codex:', '  fingerprint-mode: full', ''].join('\n');
+
+    act(() => {
+      expect(harness.getCurrent().loadVisualValuesFromYaml(yaml).ok).toBe(true);
+    });
+    expect(harness.getCurrent().visualValues.codexFingerprintMode).toBe('full');
+
+    act(() => {
+      harness.getCurrent().setVisualValues({ codexFingerprintMode: 'session' });
+    });
+    const parsed = parseYaml(harness.getCurrent().applyVisualChangesToYaml(yaml)) as {
+      codex?: { 'fingerprint-mode'?: string };
+    };
+    expect(parsed.codex?.['fingerprint-mode']).toBe('session');
+    harness.unmount();
+  });
+
+  it.each(['off', 'device', 'session', 'full'] as const)('loads Codex fingerprint mode %s', (mode) => {
+    const harness = mountUseVisualConfig();
+    const yaml = `codex:\n  fingerprint-mode: ${mode}\n  identity-confuse: true\n`;
+    act(() => {
+      expect(harness.getCurrent().loadVisualValuesFromYaml(yaml).ok).toBe(true);
+    });
+    expect(harness.getCurrent().visualValues.codexFingerprintMode).toBe(mode);
+    expect(harness.getCurrent().visualValues.codexIdentityConfuse).toBe(true);
+    expect(harness.getCurrent().visualDirty).toBe(false);
+    expect(harness.getCurrent().applyVisualChangesToYaml(yaml)).toBe(yaml);
+    harness.unmount();
+  });
+
+  it('keeps fingerprint convergence opt-in and preserves unknown YAML until changed', () => {
+    const harness = mountUseVisualConfig();
+    for (const yaml of ['debug: false\n', 'codex:\n  fingerprint-mode: unknown\n']) {
+      act(() => {
+        expect(harness.getCurrent().loadVisualValuesFromYaml(yaml).ok).toBe(true);
+      });
+      expect(harness.getCurrent().visualValues.codexFingerprintMode).toBe('off');
+      expect(harness.getCurrent().applyVisualChangesToYaml(yaml)).toBe(yaml);
+    }
+    harness.unmount();
+  });
+
+  it('saves and disables convergence without losing other Codex configuration', () => {
+    const harness = mountUseVisualConfig();
+    const yaml = '# comment\ncodex:\n  identity-confuse: true\n  stream-bootstrap-buffering: true\n';
+    act(() => {
+      harness.getCurrent().loadVisualValuesFromYaml(yaml);
+      harness.getCurrent().setVisualValues({ codexFingerprintMode: 'session' });
+    });
+    const enabled = harness.getCurrent().applyVisualChangesToYaml(yaml);
+    expect(parseYaml(enabled).codex).toEqual({
+      'fingerprint-mode': 'session',
+      'identity-confuse': true,
+      'stream-bootstrap-buffering': true,
+    });
+    act(() => {
+      harness.getCurrent().loadVisualValuesFromYaml(enabled);
+      harness.getCurrent().setVisualValues({ codexFingerprintMode: 'off' });
+    });
+    const disabled = harness.getCurrent().applyVisualChangesToYaml(enabled);
+    expect(parseYaml(disabled).codex['fingerprint-mode']).toBe('off');
+    expect(disabled).toContain('# comment');
+    harness.unmount();
+  });
+
   it('round-trips the Codex cloaking default without changing per-credential overrides', () => {
     const harness = mountUseVisualConfig();
     const yaml = 'codex-api-key:\n  - api-key: test\n    codex-cloaking: true\n';

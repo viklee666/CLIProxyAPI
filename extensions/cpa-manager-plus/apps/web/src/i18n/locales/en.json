@@ -2801,6 +2801,13 @@
           "stabilize_device": "Stabilize Device Profile",
           "stabilize_device_desc": "Pin OS/Arch and stabilize the software fingerprint per credential/API key",
           "beta_features": "Beta Features",
+          "fingerprint_enabled": "Codex fingerprint convergence",
+          "fingerprint_desc": "Off by default. For Codex OAuth only, use stable account-level device/session identifiers when sharing an account, consistently across request headers and bodies.",
+          "fingerprint_mode": "Convergence strength",
+          "fingerprint_device": "Device only (keep sessions and threads)",
+          "fingerprint_session": "Device + Session (separate thread per client session)",
+          "fingerprint_full": "Full convergence (shared device, session and thread)",
+          "fingerprint_hint": "Enabling selects Device + Session. Takes precedence over identity confusion without changing UA/Originator cloaking. CPA conversations remain isolated; existing WebSockets must reconnect. This does not guarantee reduced risk controls or better model quality; quotas may change. Evaluate before use.",
           "identity_confuse": "Enable Codex Identity Confuse",
           "identity_confuse_desc": "Write codex.identity-confuse to let CPA mix Codex request identity headers for compatibility"
         },

@@ -215,7 +215,8 @@ func (e *CodexExecutor) cacheHelperDoc(ctx context.Context, from sdktranslator.F
 	rawJSON = helps.ApplyCodexForcedServiceTier(ctx, rawJSON, auth)
 	rawJSON = helps.SanitizeCodexInputItemIDs(rawJSON)
 	var identityState codexIdentityConfuseState
-	rawJSON, identityState = applyCodexIdentityConfuseBody(e.cfg, auth, userPayload, rawJSON)
+	fingerprintEligible := strings.HasSuffix(url, "/responses") || strings.HasSuffix(url, "/responses/compact")
+	rawJSON, identityState = applyCodexIdentityConfuseBody(e.cfg, auth, userPayload, rawJSON, fingerprintEligible)
 	if identityState.promptCacheKey != "" {
 		cache.ID = identityState.promptCacheKey
 	}
@@ -256,10 +257,11 @@ func (e *CodexExecutor) cacheHelperDoc(ctx context.Context, from sdktranslator.F
 	return httpReq, rawJSON, nil
 }
 
-// alignCodexContentEncoding inspects a replay copy without consuming the live request body.
-func alignCodexContentEncoding(req *http.Request) {
-	if req == nil || req.GetBody == nil {
-		return
+func applyCodexIdentityConfuseBody(cfg *config.Config, auth *cliproxyauth.Auth, userPayload []byte, rawJSON []byte, fingerprintEligible ...bool) ([]byte, codexIdentityConfuseState) {
+	// Direct image endpoints also use cacheHelper but keep their legacy policy.
+	converge := len(fingerprintEligible) == 0 || fingerprintEligible[0]
+	if (converge && helps.CodexFingerprintEnabled(cfg, auth)) || !codexIdentityConfuseEnabled(cfg) || auth == nil || strings.TrimSpace(auth.ID) == "" || len(rawJSON) == 0 {
+		return rawJSON, codexIdentityConfuseState{}
 	}
 	body, errGetBody := req.GetBody()
 	if errGetBody != nil || body == nil {

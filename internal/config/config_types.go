@@ -325,7 +325,10 @@ func (c ResponseCompressionConfig) EffectiveMinBytes() int {
 
 // CodexConfig configures provider-wide Codex request behavior.
 type CodexConfig struct {
-	IdentityConfuse bool `yaml:"identity-confuse" json:"identity-confuse"`
+	// FingerprintMode converges OAuth device/session identifiers at the account level.
+	// Empty or invalid values disable convergence; supported modes are off, device, session, and full.
+	FingerprintMode string `yaml:"fingerprint-mode,omitempty" json:"fingerprint-mode,omitempty"`
+	IdentityConfuse bool   `yaml:"identity-confuse" json:"identity-confuse"`
 	// DisableCodexCloaking disables forcing official identity headers by default.
 	// Explicit CodexCloaking credential overrides take precedence on HTTP/SSE and WebSocket.
 	DisableCodexCloaking bool `yaml:"disable-codex-cloaking" json:"disable-codex-cloaking"`

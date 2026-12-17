@@ -153,6 +153,7 @@ export type VisualConfigValues = {
   codexHeaderUserAgent: string;
   codexHeaderBetaFeatures: string;
   codexCloakingEnabled: boolean;
+  codexFingerprintMode: 'off' | 'device' | 'session' | 'full';
   codexIdentityConfuse: boolean;
   payloadDefaultRules: PayloadRule[];
   payloadDefaultRawRules: PayloadRule[];
@@ -228,6 +229,7 @@ export const DEFAULT_VISUAL_VALUES: VisualConfigValues = {
   codexHeaderUserAgent: '',
   codexHeaderBetaFeatures: '',
   codexCloakingEnabled: true,
+  codexFingerprintMode: 'off',
   codexIdentityConfuse: false,
   payloadDefaultRules: [],
   payloadDefaultRawRules: [],
