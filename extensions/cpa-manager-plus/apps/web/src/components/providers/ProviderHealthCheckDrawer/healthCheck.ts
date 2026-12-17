@@ -1,5 +1,6 @@
 import { modelsApi } from '@/services/api';
-import type { GeminiKeyConfig, OpenAIProviderConfig, ProviderKeyConfig } from '@/types';
+import { apiCallApi, getApiCallErrorMessage } from '@/services/api/apiCall';
+import type { DecisionsKeyConfig, GeminiKeyConfig, OpenAIProviderConfig, ProviderKeyConfig } from '@/types';
 import { normalizeAuthIndex } from '@/utils/authIndex';
 import { hasHeader } from '@/utils/headers';
 import { maskApiKey } from '@/utils/format';
@@ -43,6 +44,7 @@ export interface ProviderHealthCheckSummary {
 }
 
 type ProviderHealthCheckTarget =
+  | { kind: 'decisions'; config: DecisionsKeyConfig }
   | { kind: 'gemini' | 'interactions'; config: GeminiKeyConfig }
   | { kind: 'codex' | 'claude' | 'vertex'; config: ProviderKeyConfig }
   | { kind: 'openai'; config: OpenAIProviderConfig; keyIndex: number };
@@ -143,7 +145,7 @@ const joinProviderLabel = (kindLabel: string, identity: string): string => {
 const getKeyProviderDisplay = (
   row: Extract<
     ProviderRow,
-    { kind: 'gemini' | 'interactions' | 'codex' | 'claude' | 'vertex' }
+    { kind: 'gemini' | 'interactions' | 'decisions' | 'codex' | 'claude' | 'vertex' }
   >
 ): Pick<ProviderHealthCheckItem, 'providerLabel' | 'providerSubtitle'> => {
   const kindLabel = PROVIDER_KIND_LABELS[row.kind];
@@ -189,7 +191,7 @@ const requireCredential = (apiKey?: string, authIndex?: string, headers?: Record
 const buildKeyProviderItem = (
   row: Extract<
     ProviderRow,
-    { kind: 'gemini' | 'interactions' | 'codex' | 'claude' | 'vertex' }
+    { kind: 'gemini' | 'interactions' | 'decisions' | 'codex' | 'claude' | 'vertex' }
   >
 ): ProviderHealthCheckItem => {
   const providerDisplay = getKeyProviderDisplay(row);
@@ -324,6 +326,7 @@ const getTargetForItem = (
     const keyIndex = item.openAIKeyIndex ?? 0;
     return { kind: 'openai', config: row.raw, keyIndex };
   }
+  if (row.kind === 'decisions') return { kind: 'decisions', config: row.raw };
   return { kind: row.kind, config: row.raw };
 };
 
@@ -389,7 +392,31 @@ export const runProviderHealthCheckItem = async (
 
   try {
     let modelCount = 0;
-    if (target.kind === 'gemini' || target.kind === 'interactions') {
+    if (target.kind === 'decisions') {
+      const config = target.config;
+      requireCredential(config.apiKey, config.authIndex, config.headers);
+      const model = config.models?.[0]?.name;
+      if (!model) throw new Error('Configure a Decisions model before checking connectivity');
+      const base = config.baseUrl || (config.protocol === 'openai' ? 'https://api.openai.com/v1' : config.protocol === 'typesafe' ? 'https://api.typesafe.ai/v1' : 'https://generativelanguage.googleapis.com/v1beta');
+      const url = new URL(base);
+      const operation = config.protocol === 'typesafe' ? 'systemone' : 'decisions';
+      const path = url.pathname.replace(/\/+$/, '');
+      if (!path.endsWith(`/${operation}`)) url.pathname = `${path || (config.protocol === 'gemini' ? '/v1beta' : '/v1')}/${operation}`;
+      const token = config.apiKey?.trim() || '$TOKEN$';
+      const header = {
+        'Content-Type': 'application/json',
+        ...(config.protocol === 'gemini' && config.authType !== 'bearer' ? { 'x-goog-api-key': token } : { Authorization: `Bearer ${token}` }),
+        ...config.headers,
+      };
+      const question = config.protocol === 'openai'
+        ? { name: 'ready', type: 'predicate', instructions: 'Does the input contain the word ready?' }
+        : { type: 'noul', instructions: 'Does the input contain the word ready?' };
+      const data = { model, [config.protocol === 'typesafe' ? 'state' : 'input']: 'ready', questions: config.protocol === 'openai' ? [question] : { ready: question } };
+      const result = await apiCallApi.request({ method: 'POST', url: url.toString(), header, data: JSON.stringify(data), authIndex: normalizeAuthIndex(config.authIndex) ?? undefined });
+      if (result.statusCode < 200 || result.statusCode >= 300) throw new Error(getApiCallErrorMessage(result));
+      if (!result.body || typeof result.body !== 'object' || !('answers' in result.body)) throw new Error('Decisions response omitted answers');
+      modelCount = 1;
+    } else if (target.kind === 'gemini' || target.kind === 'interactions') {
       requireCredential(target.config.apiKey, target.config.authIndex, target.config.headers);
       const models = await modelsApi.fetchGeminiModelsViaApiCall(
         target.config.baseUrl ?? '',

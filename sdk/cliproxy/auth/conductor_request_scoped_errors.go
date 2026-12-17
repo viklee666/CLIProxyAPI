@@ -165,6 +165,10 @@ func extractRequestScopedErrorRules(auth *Auth, cfg *internalconfig.Config) []in
 		if index >= 0 && index < len(cfg.GeminiKey) {
 			return cfg.GeminiKey[index].RequestScopedErrors
 		}
+	case "decisions-openai", "decisions-typesafe", "decisions-gemini":
+		if entry := ResolveDecisionsAPIKeyConfig(cfg, auth); entry != nil {
+			return entry.RequestScopedErrors
+		}
 	case "interactions", "gemini-interactions":
 		if index >= 0 && index < len(cfg.InteractionsKey) {
 			return cfg.InteractionsKey[index].RequestScopedErrors

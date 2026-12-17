@@ -173,6 +173,9 @@ func LoadConfigOptional(configFile string, optional bool) (*Config, error) {
 
 	// Sanitize native Interactions API key configuration.
 	cfg.SanitizeInteractionsKeys()
+	if errDecisions := cfg.NormalizeDecisionsKeys(); errDecisions != nil {
+		return nil, errDecisions
+	}
 
 	// Sanitize Vertex-compatible API keys.
 	cfg.SanitizeVertexCompatKeys()

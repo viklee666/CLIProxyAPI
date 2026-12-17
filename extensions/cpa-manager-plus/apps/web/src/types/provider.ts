@@ -82,6 +82,13 @@ export interface GeminiKeyConfig extends RequestLimits {
   disableCooling?: boolean;
 }
 
+export type DecisionsProtocol = 'openai' | 'typesafe' | 'gemini';
+
+export interface DecisionsKeyConfig extends GeminiKeyConfig {
+  protocol: DecisionsProtocol;
+  authType?: 'bearer' | 'api-key';
+}
+
 export interface ProviderKeyConfig extends RequestLimits {
   name?: string;
   apiKey: string;

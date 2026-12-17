@@ -1,6 +1,7 @@
 import type {
   ApiKeyEntry,
   CloakConfig,
+  DecisionsKeyConfig,
   GeminiKeyConfig,
   ModelAlias,
   OpenAIProviderConfig,
@@ -341,6 +342,14 @@ const normalizeGeminiKeyConfig = (item: unknown): GeminiKeyConfig | null => {
   return config;
 };
 
+const normalizeDecisionsKeyConfig = (item: unknown): DecisionsKeyConfig | null => {
+  const config = normalizeGeminiKeyConfig(item);
+  const protocol = isRecord(item) ? item.protocol : undefined;
+  if (!config || (protocol !== 'openai' && protocol !== 'typesafe' && protocol !== 'gemini')) return null;
+  const authType = isRecord(item) ? (item['auth-type'] ?? item.authType) : undefined;
+  return { ...config, protocol, ...(authType === 'bearer' || authType === 'api-key' ? { authType } : {}) };
+};
+
 const normalizeRequestScopedErrors = (value: unknown): RequestScopedErrorRule[] => {
   if (!Array.isArray(value)) return [];
   return value.flatMap((item) => {
@@ -565,6 +574,11 @@ export const normalizeConfigResponse = (raw: unknown): Config => {
       .filter(Boolean) as GeminiKeyConfig[];
   }
 
+  const decisionsList = raw['decisions-api-key'] ?? raw.decisionsApiKeys;
+  if (Array.isArray(decisionsList)) {
+    config.decisionsApiKeys = decisionsList.map(normalizeDecisionsKeyConfig).filter(Boolean) as DecisionsKeyConfig[];
+  }
+
   const codexList = raw['codex-api-key'] ?? raw.codexApiKey ?? raw.codexApiKeys;
   if (Array.isArray(codexList)) {
     config.codexApiKeys = codexList
@@ -606,6 +620,7 @@ export const normalizeConfigResponse = (raw: unknown): Config => {
 
 export {
   normalizeApiKeyEntry,
+  normalizeDecisionsKeyConfig,
   normalizeGeminiKeyConfig,
   normalizeModelAliases,
   normalizeOpenAIProvider,

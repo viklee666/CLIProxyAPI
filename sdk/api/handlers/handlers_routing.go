@@ -11,6 +11,7 @@ import (
 
 	"github.com/router-for-me/CLIProxyAPI/v7/internal/config"
 	. "github.com/router-for-me/CLIProxyAPI/v7/internal/constant"
+	"github.com/router-for-me/CLIProxyAPI/v7/internal/decisions"
 	"github.com/router-for-me/CLIProxyAPI/v7/internal/interfaces"
 	"github.com/router-for-me/CLIProxyAPI/v7/internal/thinking"
 	"github.com/router-for-me/CLIProxyAPI/v7/internal/util"
@@ -77,6 +78,20 @@ func preferExecutionProvider(providers []string, preferred string) []string {
 }
 
 func adjustExecutionProvidersForEntryProtocol(entryProtocol string, providers []string) []string {
+	if decisions.IsProvider(entryProtocol) {
+		for _, provider := range providers {
+			if strings.EqualFold(strings.TrimSpace(provider), entryProtocol) {
+				return []string{provider}
+			}
+		}
+		return nil
+	}
+	for _, protocol := range []string{"openai", "typesafe", "gemini"} {
+		provider := "decisions-" + protocol
+		if entryProtocol != provider {
+			providers = excludeExecutionProvider(providers, provider)
+		}
+	}
 	if entryProtocol == Interactions {
 		return preferExecutionProvider(providers, GeminiInteractions)
 	}

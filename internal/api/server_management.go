@@ -129,6 +129,12 @@ func (s *Server) registerManagementRoutes() {
 		mgmt.PATCH("/interactions-api-key", s.mgmt.PatchInteractionsKey)
 		mgmt.DELETE("/interactions-api-key", s.mgmt.DeleteInteractionsKey)
 
+		mgmt.GET("/decisions-api-key", s.mgmt.GetDecisionsKeys)
+		mgmt.POST("/decisions-api-key", s.mgmt.PostDecisionsKey)
+		mgmt.PUT("/decisions-api-key", s.mgmt.PutDecisionsKeys)
+		mgmt.PATCH("/decisions-api-key", s.mgmt.PatchDecisionsKey)
+		mgmt.DELETE("/decisions-api-key", s.mgmt.DeleteDecisionsKey)
+
 		mgmt.GET("/logs", s.mgmt.GetLogs)
 		mgmt.DELETE("/logs", s.mgmt.DeleteLogs)
 		mgmt.GET("/request-error-logs", s.mgmt.GetRequestErrorLogs)

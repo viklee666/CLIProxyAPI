@@ -37,7 +37,12 @@ func (p *apiKeyClientProvider) Load(ctx context.Context, cfg *config.Config) (*A
 		default:
 		}
 	}
+	decisionsCount := 0
+	if cfg != nil {
+		decisionsCount = len(cfg.DecisionsKey)
+	}
 	return &APIKeyClientResult{
+		DecisionsKeyCount:    decisionsCount,
 		GeminiKeyCount:       geminiCount,
 		VertexCompatKeyCount: vertexCompatCount,
 		ClaudeKeyCount:       claudeCount,

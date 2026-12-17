@@ -533,6 +533,41 @@ nonstream-keepalive-interval: 0
 #     excluded-models:
 #       - "gemini-2.5-pro"
 
+# Native Decisions providers (separate from chat, Responses, and generateContent)
+# Each protocol accepts a custom service root, versioned Base URL, or full endpoint.
+# Configure at least one model; aliases are scoped to the native protocol.
+# decisions-api-key:
+#   - name: "OpenAI Decisions"
+#     protocol: openai
+#     api-key: "sk-..."
+#     base-url: "https://api.openai.com/v1" # forwards to /v1/decisions
+#     models:
+#       - name: "your-openai-decision-model"
+#         alias: "openai-decision"
+#   - name: "TypeSafe Jev"
+#     protocol: typesafe
+#     api-key: "your-typesafe-key"
+#     base-url: "https://api.typesafe.ai/v1" # forwards to /v1/systemone
+#     models:
+#       - name: "jev-latest"
+#         alias: "jev-decision"
+#     # headers:
+#     #   TypeSafe-Danger-Zone-Images: "true" # required by upstream for experimental images/box
+#   - name: "Gemini Decisions"
+#     protocol: gemini
+#     api-key: "your-gemini-key"
+#     auth-type: api-key # default for Gemini; uses x-goog-api-key
+#     base-url: "https://generativelanguage.googleapis.com/v1beta"
+#     models:
+#       - name: "gemini-decision-1"
+#         alias: "gemini-decision"
+#     # Google Cloud: set auth-type: bearer, api-key to a current IAM access token,
+#     # and base-url to https://aiplatform.googleapis.com/v1beta1/projects/PROJECT_ID/locations/global
+#     # Bearer tokens are supplied by the operator; the proxy does not refresh them.
+#     # All entries also support prefix, priority, proxy-url, headers, excluded-models,
+#     # weight, request-retry, request-scoped-errors, concurrency-limit, rpm-limit,
+#     # disable-cooling, and error-policy. See docs/decisions.md for request examples.
+
 # Codex API keys
 # codex-api-key:
 #   - api-key: "sk-atSM..."
@@ -865,7 +900,7 @@ nonstream-keepalive-interval: 0
 # Global OAuth model name aliases (per channel)
 # These aliases rename model IDs for both model listing and request routing.
 # Supported channels: vertex, aistudio, antigravity, claude, codex, kimi, xai, meta.
-# NOTE: Aliases do not apply to gemini-api-key, interactions-api-key, codex-api-key, xai-api-key, meta-api-key, claude-api-key, openai-compatibility, or vertex-api-key.
+# NOTE: Aliases do not apply to gemini-api-key, interactions-api-key, decisions-api-key, codex-api-key, xai-api-key, meta-api-key, claude-api-key, openai-compatibility, or vertex-api-key.
 # NOTE: Because aliases affect the merged /v1 model list and merged request routing, overlapping
 # client-visible names can become ambiguous across providers. For strict backend pinning, use
 # unique aliases/prefixes or avoid overlapping names.

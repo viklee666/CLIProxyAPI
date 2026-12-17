@@ -71,6 +71,7 @@ export const buildCredentialPelicanTestTargets = (files: AuthFileItem[]): Pelica
 
 export const buildPelicanTestTargets = (rows: ProviderRow[]): PelicanTestTarget[] =>
   rows.flatMap((row) => {
+    if (row.kind === 'decisions') return [];
     const base = { label: row.label || row.kind, subtitle: row.baseUrl };
     const selector = { provider_kind: row.kind, config_index: row.originalIndex };
     if (row.kind !== 'openai' || !row.raw.apiKeyEntries?.length) {

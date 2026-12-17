@@ -6,10 +6,11 @@ import iconOpenaiLight from '@/assets/icons/openai-light.svg';
 import iconOpenaiDark from '@/assets/icons/openai-dark.svg';
 import type { ProviderKind } from './rowData';
 
-/** 品牌名，无需 i18n */
+/** Brand names do not require translation. */
 export const PROVIDER_KIND_LABELS: Record<ProviderKind, string> = {
   gemini: 'Gemini',
   interactions: 'Interactions',
+  decisions: 'Decisions',
   codex: 'Codex',
   claude: 'Claude',
   vertex: 'Vertex',
@@ -19,13 +20,14 @@ export const PROVIDER_KIND_LABELS: Record<ProviderKind, string> = {
 const KIND_ICONS: Record<Exclude<ProviderKind, 'openai'>, string> = {
   gemini: iconGemini,
   interactions: iconGemini,
+  decisions: iconOpenaiLight,
   codex: iconCodex,
   claude: iconClaude,
   vertex: iconVertex,
 };
 
 export const getProviderKindIcon = (kind: ProviderKind, resolvedTheme: string): string => {
-  if (kind === 'openai') {
+  if (kind === 'openai' || kind === 'decisions') {
     return resolvedTheme === 'dark' ? iconOpenaiDark : iconOpenaiLight;
   }
   return KIND_ICONS[kind];

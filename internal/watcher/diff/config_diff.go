@@ -296,6 +296,12 @@ func BuildConfigChangeDetails(oldCfg, newCfg *config.Config) []string {
 		}
 	}
 
+	if len(oldCfg.DecisionsKey) != len(newCfg.DecisionsKey) {
+		changes = append(changes, fmt.Sprintf("decisions-api-key count: %d -> %d", len(oldCfg.DecisionsKey), len(newCfg.DecisionsKey)))
+	} else if !reflect.DeepEqual(oldCfg.DecisionsKey, newCfg.DecisionsKey) {
+		changes = append(changes, "decisions-api-key: configuration updated (credentials redacted)")
+	}
+
 	// Claude keys (do not print key material)
 	if len(oldCfg.ClaudeKey) != len(newCfg.ClaudeKey) {
 		changes = append(changes, fmt.Sprintf("claude-api-key count: %d -> %d", len(oldCfg.ClaudeKey), len(newCfg.ClaudeKey)))

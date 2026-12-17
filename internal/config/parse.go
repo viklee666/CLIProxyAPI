@@ -115,6 +115,9 @@ func ParseConfigBytes(data []byte) (*Config, error) {
 	// Apply the same sanitization pipeline.
 	cfg.SanitizeGeminiKeys()
 	cfg.SanitizeInteractionsKeys()
+	if errDecisions := cfg.NormalizeDecisionsKeys(); errDecisions != nil {
+		return nil, errDecisions
+	}
 	cfg.SanitizeVertexCompatKeys()
 	cfg.SanitizeCodexKeys()
 	cfg.SanitizeXAIKeys()

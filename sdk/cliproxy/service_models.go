@@ -97,6 +97,12 @@ func (s *Service) registerModelsForAuthWithCache(ctx context.Context, a *coreaut
 			}
 		}
 		models = applyExcludedModels(models, excluded)
+	case "decisions-openai", "decisions-typesafe", "decisions-gemini":
+		if entry := coreauth.ResolveDecisionsAPIKeyConfig(s.cfg, a); entry != nil {
+			models = buildConfigModels(entry.Models, entry.Protocol, "decisions", "decisions")
+			excluded = entry.ExcludedModels
+		}
+		models = applyExcludedModels(models, excluded)
 	case "vertex":
 		// Vertex AI Gemini supports the same model identifiers as Gemini.
 		models = registry.GetGeminiVertexModels()

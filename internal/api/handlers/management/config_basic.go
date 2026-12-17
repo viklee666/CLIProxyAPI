@@ -85,6 +85,7 @@ func (h *Handler) marshalUIConfigLocked() ([]byte, error) {
 	snapshot.APIKeys = nil
 	snapshot.GeminiKey = nil
 	snapshot.InteractionsKey = nil
+	snapshot.DecisionsKey = nil
 	snapshot.CodexKey = nil
 	snapshot.XAIKey = nil
 	snapshot.ClaudeKey = nil
@@ -117,6 +118,7 @@ func (h *Handler) marshalUIConfigLocked() ([]byte, error) {
 		"api-keys":             len(h.cfg.APIKeys),
 		"gemini-api-key":       len(h.cfg.GeminiKey),
 		"interactions-api-key": len(h.cfg.InteractionsKey),
+		"decisions-api-key":    len(h.cfg.DecisionsKey),
 		"codex-api-key":        len(h.cfg.CodexKey),
 		"xai-api-key":          len(h.cfg.XAIKey),
 		"claude-api-key":       len(h.cfg.ClaudeKey),
@@ -134,6 +136,13 @@ func (h *Handler) marshalUIConfigLocked() ([]byte, error) {
 	body["api-keys"] = append([]string(nil), h.cfg.APIKeys[:boundedConfigCollectionLength(len(h.cfg.APIKeys))]...)
 	body["gemini-api-key"] = projectGeminiConfigIdentities(h.cfg.GeminiKey)
 	body["interactions-api-key"] = projectGeminiConfigIdentities(h.cfg.InteractionsKey)
+	decisionIdentities := make([]gin.H, 0, boundedConfigCollectionLength(len(h.cfg.DecisionsKey)))
+	for _, entry := range h.cfg.DecisionsKey[:boundedConfigCollectionLength(len(h.cfg.DecisionsKey))] {
+		item := projectProviderConfigIdentity(entry.Name, entry.APIKey, entry.Prefix, entry.BaseURL, entry.ExcludedModels, entry.DisableCooling)
+		item["protocol"] = entry.Protocol
+		decisionIdentities = append(decisionIdentities, item)
+	}
+	body["decisions-api-key"] = decisionIdentities
 	body["codex-api-key"] = projectCodexConfigIdentities(h.cfg.CodexKey)
 	body["xai-api-key"] = projectCodexConfigIdentities(h.cfg.XAIKey)
 	body["claude-api-key"] = projectClaudeConfigIdentities(h.cfg.ClaudeKey)

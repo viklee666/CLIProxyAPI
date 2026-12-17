@@ -204,6 +204,9 @@ func baselineExecutorAuths() []*coreauth.Auth {
 		"claude",
 		constant.Gemini,
 		constant.GeminiInteractions,
+		"decisions-openai",
+		"decisions-typesafe",
+		"decisions-gemini",
 		"vertex",
 		"aistudio",
 		"antigravity",
@@ -281,6 +284,8 @@ func (s *Service) registerExecutorForAuth(a *coreauth.Auth, forceReplace bool) {
 		s.coreManager.RegisterExecutor(executor.NewGeminiExecutor(cfg))
 	case constant.GeminiInteractions:
 		s.coreManager.RegisterExecutor(executor.NewGeminiInteractionsExecutor(cfg))
+	case "decisions-openai", "decisions-typesafe", "decisions-gemini":
+		s.coreManager.RegisterExecutor(executor.NewDecisionsExecutor(cfg, strings.TrimPrefix(strings.ToLower(a.Provider), "decisions-")))
 	case "vertex":
 		s.coreManager.RegisterExecutor(executor.NewGeminiVertexExecutor(cfg))
 	case "aistudio":

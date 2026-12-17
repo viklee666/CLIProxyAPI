@@ -58,6 +58,26 @@ describe('buildProviderRows', () => {
     expect(rows[0].haystack).toContain('备用线路');
   });
 
+  it('groups Decisions protocols separately and reads their own usage', () => {
+    const composite = buildRecentRequestCompositeKey('http://localhost:9100', 'shared-key');
+    const usageByProvider: ProviderRecentUsageMap = new Map([
+      ['decisions-typesafe', new Map([[composite, { success: 4, failed: 1, recentRequests: [] }]])],
+    ]);
+    const rows = buildProviderRows({
+      ...emptyInput, usageByProvider,
+      decisions: [
+        { protocol: 'openai', apiKey: 'shared-key', baseUrl: 'http://localhost:9100', models: [{ name: 'native-openai' }] },
+        { protocol: 'typesafe', apiKey: 'shared-key', baseUrl: 'http://localhost:9100', models: [{ name: 'jev-latest' }], excludedModels: ['*'] },
+      ],
+    });
+    expect(rows.map((row) => row.kind)).toEqual(['decisions', 'decisions']);
+    expect(rows[0].key).not.toBe(rows[1].key);
+    expect(rows[0].stats.success).toBe(0);
+    expect(rows[1].stats).toEqual({ success: 4, failure: 1 });
+    expect(rows[1].enabled).toBe(false);
+    expect(rows[1].haystack).toContain('typesafe');
+  });
+
   it('maps openai providers with name label, key count and disabled flag', () => {
     const openai: OpenAIProviderConfig[] = [
       {

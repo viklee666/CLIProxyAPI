@@ -25,6 +25,7 @@ import (
 	"github.com/router-for-me/CLIProxyAPI/v7/internal/runtime/executor/helps"
 	"github.com/router-for-me/CLIProxyAPI/v7/sdk/api/handlers"
 	"github.com/router-for-me/CLIProxyAPI/v7/sdk/api/handlers/claude"
+	decisionhandlers "github.com/router-for-me/CLIProxyAPI/v7/sdk/api/handlers/decisions"
 	"github.com/router-for-me/CLIProxyAPI/v7/sdk/api/handlers/gemini"
 	"github.com/router-for-me/CLIProxyAPI/v7/sdk/api/handlers/openai"
 	"github.com/router-for-me/CLIProxyAPI/v7/sdk/cliproxy/auth"
@@ -64,6 +65,8 @@ func (s *Server) setupRoutes() {
 	v1.Use(AuthMiddleware(s.accessManager))
 	{
 		v1.GET("/models", s.unifiedModelsHandler(openaiHandlers, claudeCodeHandlers))
+		v1.POST("/decisions", decisionhandlers.NewAPIHandler(s.handlers, "openai").Decisions)
+		v1.POST("/systemone", decisionhandlers.NewAPIHandler(s.handlers, "typesafe").Decisions)
 		v1.POST("/chat/completions", openaiHandlers.ChatCompletions)
 		v1.POST("/completions", openaiHandlers.Completions)
 		v1.POST("/images/generations", openaiHandlers.ImagesGenerations)
@@ -123,10 +126,17 @@ func (s *Server) setupRoutes() {
 	v1beta.Use(AuthMiddleware(s.accessManager))
 	{
 		v1beta.GET("/models", s.geminiModelsHandler(geminiHandlers))
+		v1beta.POST("/decisions", decisionhandlers.NewAPIHandler(s.handlers, "gemini").Decisions)
 		v1beta.POST("/interactions", geminiHandlers.Interactions)
 		v1beta.POST("/models/*action", geminiHandlers.GeminiHandler)
 		v1beta.GET("/models/*action", s.geminiGetHandler(geminiHandlers))
 	}
+
+	geminiDecisions := decisionhandlers.NewAPIHandler(s.handlers, "gemini")
+	v1beta1 := s.engine.Group("/v1beta1", AuthMiddleware(s.accessManager))
+	v1beta1.POST("/decisions", geminiDecisions.Decisions)
+	v1beta1.POST("/projects/:project/locations/:location/decisions", geminiDecisions.Decisions)
+	v1.POST("/projects/:project/locations/:location/decisions", geminiDecisions.Decisions)
 
 	// Root endpoint
 	s.engine.GET("/", func(c *gin.Context) {

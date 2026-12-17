@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { CoolingCredentials } from '@/components/providers/CoolingCredentials';
+import { DecisionsEditDrawer } from '@/components/providers/ProviderEditDrawer/DecisionsEditDrawer';
 import { NativeProviderLimits } from './NativeProviderLimits';
 import {
   buildProviderRows,
@@ -43,6 +44,7 @@ import { reenableProviderCredentials } from '@/services/credentialStatusActions'
 import { useAuthStore, useConfigStore, useNotificationStore, useThemeStore } from '@/stores';
 import type {
   CloakConfig,
+  DecisionsKeyConfig,
   GeminiKeyConfig,
   OpenAIProviderConfig,
   ProviderKeyConfig,
@@ -79,6 +81,7 @@ export function AiProvidersPage() {
   const [interactionsKeys, setInteractionsKeys] = useState<GeminiKeyConfig[]>(
     () => config?.interactionsApiKeys || []
   );
+  const [decisionsKeys, setDecisionsKeys] = useState<DecisionsKeyConfig[]>(() => config?.decisionsApiKeys || []);
   const [codexConfigs, setCodexConfigs] = useState<ProviderKeyConfig[]>(
     () => config?.codexApiKeys || []
   );
@@ -135,9 +138,10 @@ export function AiProvidersPage() {
     }
     setError('');
     try {
-      const [gemini, interactions, codex, claude, vertex, openai] = await Promise.all([
+      const [gemini, interactions, decisions, codex, claude, vertex, openai] = await Promise.all([
         providersApi.getGeminiKeys(),
         providersApi.getInteractionsKeys(),
+        providersApi.getDecisionsKeys(),
         providersApi.getCodexConfigs(),
         providersApi.getClaudeConfigs(),
         providersApi.getVertexConfigs(),
@@ -146,12 +150,14 @@ export function AiProvidersPage() {
 
       setGeminiKeys(gemini);
       setInteractionsKeys(interactions);
+      setDecisionsKeys(decisions);
       setCodexConfigs(codex);
       setClaudeConfigs(claude);
       setVertexConfigs(vertex);
       setOpenaiProviders(openai);
       updateConfigValue('gemini-api-key', gemini);
       updateConfigValue('interactions-api-key', interactions);
+      updateConfigValue('decisions-api-key', decisions);
       updateConfigValue('codex-api-key', codex);
       updateConfigValue('claude-api-key', claude);
       updateConfigValue('vertex-api-key', vertex);
@@ -188,6 +194,7 @@ export function AiProvidersPage() {
     if (isUIConfigProjection) return;
     if (config?.geminiApiKeys) setGeminiKeys(config.geminiApiKeys);
     if (config?.interactionsApiKeys) setInteractionsKeys(config.interactionsApiKeys);
+    if (config?.decisionsApiKeys) setDecisionsKeys(config.decisionsApiKeys);
     if (config?.codexApiKeys) setCodexConfigs(config.codexApiKeys);
     if (config?.claudeApiKeys) setClaudeConfigs(config.claudeApiKeys);
     if (config?.vertexApiKeys) setVertexConfigs(config.vertexApiKeys);
@@ -195,6 +202,7 @@ export function AiProvidersPage() {
   }, [
     config?.geminiApiKeys,
     config?.interactionsApiKeys,
+    config?.decisionsApiKeys,
     config?.codexApiKeys,
     config?.claudeApiKeys,
     config?.vertexApiKeys,
@@ -229,6 +237,7 @@ export function AiProvidersPage() {
       buildProviderRows({
         gemini: geminiKeys,
         interactions: interactionsKeys,
+        decisions: decisionsKeys,
         codex: codexConfigs,
         claude: claudeConfigs,
         vertex: vertexConfigs,
@@ -240,6 +249,7 @@ export function AiProvidersPage() {
       codexConfigs,
       geminiKeys,
       interactionsKeys,
+      decisionsKeys,
       openaiProviders,
       usageByProvider,
       vertexConfigs,
@@ -298,6 +308,7 @@ export function AiProvidersPage() {
       all: rows.length,
       gemini: 0,
       interactions: 0,
+      decisions: 0,
       codex: 0,
       claude: 0,
       vertex: 0,
@@ -331,6 +342,7 @@ export function AiProvidersPage() {
     const previous = {
       gemini: geminiKeys,
       interactions: interactionsKeys,
+      decisions: decisionsKeys,
       codex: codexConfigs,
       claude: claudeConfigs,
       vertex: vertexConfigs,
@@ -338,6 +350,7 @@ export function AiProvidersPage() {
     };
     let nextGemini = geminiKeys;
     let nextInteractions = interactionsKeys;
+    let nextDecisions = decisionsKeys;
     let nextCodex = codexConfigs;
     let nextClaude = claudeConfigs;
     let nextVertex = vertexConfigs;
@@ -345,6 +358,7 @@ export function AiProvidersPage() {
     const changed = {
       gemini: false,
       interactions: false,
+      decisions: false,
       codex: false,
       claude: false,
       vertex: false,
@@ -377,6 +391,12 @@ export function AiProvidersPage() {
           index === row.originalIndex ? { ...item, excludedModels } : item
         );
         changed.interactions = true;
+      } else if (row.kind === 'decisions') {
+        const current = nextDecisions[row.originalIndex];
+        if (!current) return;
+        const excludedModels = enabled ? withoutDisableAllModelsRule(current.excludedModels) : withDisableAllModelsRule(current.excludedModels);
+        nextDecisions = nextDecisions.map((item, index) => index === row.originalIndex ? { ...item, excludedModels } : item);
+        changed.decisions = true;
       } else if (row.kind === 'codex') {
         const current = nextCodex[row.originalIndex];
         if (!current) return;
@@ -465,9 +485,19 @@ export function AiProvidersPage() {
     };
 
     applyLocalState(nextGemini, nextInteractions, nextCodex, nextClaude, nextVertex, nextOpenai);
+    if (changed.decisions) {
+      setDecisionsKeys(nextDecisions);
+      updateConfigValue('decisions-api-key', nextDecisions);
+      clearCache('decisions-api-key');
+    }
 
     try {
       const mutations: Array<() => Promise<unknown>> = [];
+      if (changed.decisions) {
+        nextDecisions.forEach((item, index) => {
+          if (item !== previous.decisions[index]) mutations.push(() => providersApi.updateDecisionsKey(previous.decisions[index], item));
+        });
+      }
       if (changed.gemini) {
         nextGemini.forEach((item, index) => {
           if (item !== previous.gemini[index]) {
@@ -537,12 +567,29 @@ export function AiProvidersPage() {
     await applyProviderEnabledActions(new Map([[providerKey, enabled ? 'enable' : 'disable']]));
   };
 
+  const updateDecisions = async (current: DecisionsKeyConfig, value: Partial<DecisionsKeyConfig>, reenable = false) => {
+    setConfigSwitchingKey(`decisions:${current.authIndex ?? current.apiKey}`);
+    try {
+      await providersApi.updateDecisionsKey(current, value);
+      if (reenable) await reenableProviderCredentials(current);
+      clearCache('decisions-api-key');
+      await loadConfigs();
+    } catch (err: unknown) {
+      showNotification(`${t('notification.update_failed')}: ${getErrorMessage(err)}`, 'error');
+    } finally { setConfigSwitchingKey(null); }
+  };
+
   // Toggle providers; API-key providers use excludedModels rules.
   const setConfigEnabled = async (
     provider: Exclude<ProviderKind, 'openai'>,
     index: number,
     enabled: boolean
   ) => {
+    if (provider === 'decisions') {
+      const current = decisionsKeys[index];
+      if (current) await updateDecisions(current, { excludedModels: enabled ? withoutDisableAllModelsRule(current.excludedModels) : withDisableAllModelsRule(current.excludedModels) }, enabled);
+      return;
+    }
     if (provider === 'gemini' || provider === 'interactions') {
       const source = provider === 'gemini' ? geminiKeys : interactionsKeys;
       const current = source[index];
@@ -808,10 +855,15 @@ export function AiProvidersPage() {
   };
 
   const setProviderDisableCoolingEnabled = async (
-    provider: 'gemini' | 'interactions' | 'codex' | 'claude' | 'openai',
+    provider: 'gemini' | 'interactions' | 'decisions' | 'codex' | 'claude' | 'openai',
     index: number,
     enabled: boolean
   ) => {
+    if (provider === 'decisions') {
+      const current = decisionsKeys[index];
+      if (current) await updateDecisions(current, { disableCooling: enabled });
+      return;
+    }
     if (provider === 'gemini' || provider === 'interactions') {
       const source = provider === 'gemini' ? geminiKeys : interactionsKeys;
       const current = source[index];
@@ -978,6 +1030,10 @@ export function AiProvidersPage() {
 
   const setProviderPriority = async (row: ProviderRow, priority: number) => {
     const nextPriority = Math.trunc(priority);
+    if (row.kind === 'decisions') {
+      await updateDecisions(row.raw, { priority: nextPriority });
+      return;
+    }
     const switchingKey = `${row.key}:priority`;
 
     // Share the page-level write lock between inline priority edits and drawer actions.
@@ -1306,6 +1362,7 @@ export function AiProvidersPage() {
     if (
       row.kind !== 'gemini' &&
       row.kind !== 'interactions' &&
+      row.kind !== 'decisions' &&
       row.kind !== 'codex' &&
       row.kind !== 'claude' &&
       row.kind !== 'openai'
@@ -1335,6 +1392,20 @@ export function AiProvidersPage() {
       deleteGemini(row.originalIndex);
     } else if (row.kind === 'interactions') {
       deleteInteractions(row.originalIndex);
+    } else if (row.kind === 'decisions') {
+      showConfirmation({
+        title: t('ai_providers.decisions_delete_title', { defaultValue: 'Delete Decisions provider' }),
+        message: t('ai_providers.decisions_delete_confirm', { defaultValue: 'Delete this Decisions provider?' }),
+        onConfirm: async () => {
+          try {
+            await providersApi.deleteDecisionsKey(row.raw);
+            clearCache('decisions-api-key');
+            await loadConfigs();
+          } catch (err: unknown) {
+            showNotification(`${t('notification.delete_failed')}: ${getErrorMessage(err)}`, 'error');
+          }
+        },
+      });
     } else if (row.kind === 'codex' || row.kind === 'claude') {
       deleteProviderEntry(row.kind, row.originalIndex);
     } else if (row.kind === 'vertex') {
@@ -1535,6 +1606,7 @@ export function AiProvidersPage() {
         onSaved={handleDrawerSaved}
         providerKind="interactions"
       />
+      <DecisionsEditDrawer open={editDrawerKind === 'decisions'} editIndex={editDrawerIndex} disabled={actionsDisabled} onClose={closeEditorDrawer} onSaved={handleDrawerSaved} />
       <CodexEditDrawer
         open={editDrawerKind === 'codex'}
         editIndex={editDrawerIndex}

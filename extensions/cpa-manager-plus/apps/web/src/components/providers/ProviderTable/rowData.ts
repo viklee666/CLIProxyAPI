@@ -1,4 +1,4 @@
-import type { GeminiKeyConfig, OpenAIProviderConfig, ProviderKeyConfig } from '@/types';
+import type { DecisionsKeyConfig, GeminiKeyConfig, OpenAIProviderConfig, ProviderKeyConfig } from '@/types';
 import { maskApiKey } from '@/utils/format';
 import type { StatusBarData } from '@/utils/recentRequests';
 import {
@@ -14,11 +14,12 @@ import {
   type ProviderRecentUsageMap,
 } from '../utils';
 
-export type ProviderKind = 'gemini' | 'interactions' | 'codex' | 'claude' | 'vertex' | 'openai';
+export type ProviderKind = 'gemini' | 'interactions' | 'decisions' | 'codex' | 'claude' | 'vertex' | 'openai';
 
 export const PROVIDER_KINDS: readonly ProviderKind[] = [
   'gemini',
   'interactions',
+  'decisions',
   'codex',
   'claude',
   'vertex',
@@ -54,12 +55,14 @@ interface ProviderRowBase {
 export type ProviderRow =
   | (ProviderRowBase & { kind: 'gemini'; raw: GeminiKeyConfig })
   | (ProviderRowBase & { kind: 'interactions'; raw: GeminiKeyConfig })
+  | (ProviderRowBase & { kind: 'decisions'; raw: DecisionsKeyConfig })
   | (ProviderRowBase & { kind: 'codex' | 'claude' | 'vertex'; raw: ProviderKeyConfig })
   | (ProviderRowBase & { kind: 'openai'; raw: OpenAIProviderConfig });
 
 export interface BuildProviderRowsInput {
   gemini: GeminiKeyConfig[];
   interactions?: GeminiKeyConfig[];
+  decisions?: DecisionsKeyConfig[];
   codex: ProviderKeyConfig[];
   claude: ProviderKeyConfig[];
   vertex: ProviderKeyConfig[];
@@ -86,13 +89,15 @@ const getKeyConfigSortName = (config: GeminiKeyConfig | ProviderKeyConfig): stri
     .find(Boolean) ?? '';
 
 function buildKeyConfigRow(
-  kind: 'gemini' | 'interactions' | 'codex' | 'claude' | 'vertex',
-  config: GeminiKeyConfig | ProviderKeyConfig,
+  kind: 'gemini' | 'interactions' | 'decisions' | 'codex' | 'claude' | 'vertex',
+  config: DecisionsKeyConfig | GeminiKeyConfig | ProviderKeyConfig,
   originalIndex: number,
   usageByProvider: ProviderRecentUsageMap
 ): ProviderRow {
   const modelNames = collectModelNames(config.models);
   const name = String(config.name ?? '').trim();
+  const protocol = kind === 'decisions' && 'protocol' in config ? config.protocol : '';
+  const usageProvider = protocol ? `decisions-${protocol}` : kind;
   return {
     key: `${kind}:${getProviderConfigKey(config, originalIndex)}`,
     kind,
@@ -109,15 +114,16 @@ function buildKeyConfigRow(
     disabledReason: config.credentialStatus?.disabled
       ? config.credentialStatus.statusMessage
       : undefined,
-    stats: getProviderTotalStats(usageByProvider, kind, config.apiKey, config.baseUrl),
+    stats: getProviderTotalStats(usageByProvider, usageProvider, config.apiKey, config.baseUrl),
     recentSuccess: getProviderRecentWindowStats(
       usageByProvider,
-      kind,
+      usageProvider,
       config.apiKey,
       config.baseUrl
     ).success,
-    statusData: getProviderRecentStatusData(usageByProvider, kind, config.apiKey, config.baseUrl),
+    statusData: getProviderRecentStatusData(usageByProvider, usageProvider, config.apiKey, config.baseUrl),
     haystack: buildHaystack([
+      protocol,
       config.name,
       config.apiKey,
       config.prefix,
@@ -177,6 +183,7 @@ function buildOpenAIRow(
 export function buildProviderRows({
   gemini,
   interactions = [],
+  decisions = [],
   codex,
   claude,
   vertex,
@@ -188,6 +195,7 @@ export function buildProviderRows({
     ...interactions.map((config, index) =>
       buildKeyConfigRow('interactions', config, index, usageByProvider)
     ),
+    ...decisions.map((config, index) => buildKeyConfigRow('decisions', config, index, usageByProvider)),
     ...codex.map((config, index) => buildKeyConfigRow('codex', config, index, usageByProvider)),
     ...claude.map((config, index) => buildKeyConfigRow('claude', config, index, usageByProvider)),
     ...vertex.map((config, index) => buildKeyConfigRow('vertex', config, index, usageByProvider)),

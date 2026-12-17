@@ -1,9 +1,9 @@
 /**
- * 配置相关类型定义
- * 与基线 /config 返回结构保持一致（内部使用驼峰形式）
+ * Configuration types matching the baseline /config response.
+ * Internal properties use camelCase.
  */
 
-import type { GeminiKeyConfig, ProviderKeyConfig, OpenAIProviderConfig } from './provider';
+import type { DecisionsKeyConfig, GeminiKeyConfig, ProviderKeyConfig, OpenAIProviderConfig } from './provider';
 
 export interface QuotaExceededConfig {
   switchProject?: boolean;
@@ -42,6 +42,7 @@ export interface Config {
   apiKeys?: string[];
   geminiApiKeys?: GeminiKeyConfig[];
   interactionsApiKeys?: GeminiKeyConfig[];
+  decisionsApiKeys?: DecisionsKeyConfig[];
   codexApiKeys?: ProviderKeyConfig[];
   claudeApiKeys?: ProviderKeyConfig[];
   vertexApiKeys?: ProviderKeyConfig[];
@@ -67,6 +68,7 @@ export type RawConfigSection =
   | 'api-keys'
   | 'gemini-api-key'
   | 'interactions-api-key'
+  | 'decisions-api-key'
   | 'codex-api-key'
   | 'claude-api-key'
   | 'vertex-api-key'
