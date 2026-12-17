@@ -186,6 +186,8 @@ export function VisualConfigEditor({
   const isFloatingSidebar = useMediaQuery('(min-width: 1281px)');
   const shouldRenderFloatingSidebar = !isMobile && isFloatingSidebar && isCurrentLayer;
   const shouldRenderCompactSectionNav = !shouldRenderFloatingSidebar;
+  const codexFingerprintLabelId = useId();
+  const codexFingerprintHintId = `${codexFingerprintLabelId}-hint`;
   const routingStrategyLabelId = useId();
   const routingStrategyHintId = `${routingStrategyLabelId}-hint`;
   const disableImageGenerationLabelId = useId();
@@ -1282,6 +1284,42 @@ export function VisualConfigEditor({
                         onChange={(e) => onChange({ codexHeaderBetaFeatures: e.target.value })}
                         disabled={disabled}
                       />
+                      <ToggleRow
+                        title={t('config_management.visual.sections.headers.fingerprint_enabled')}
+                        description={t('config_management.visual.sections.headers.fingerprint_desc')}
+                        checked={values.codexFingerprintMode !== 'off'}
+                        disabled={disabled}
+                        onChange={(enabled) =>
+                          onChange({ codexFingerprintMode: enabled ? 'session' : 'off' })
+                        }
+                      />
+                      <FieldShell
+                        label={t('config_management.visual.sections.headers.fingerprint_mode')}
+                        labelId={codexFingerprintLabelId}
+                        hint={t('config_management.visual.sections.headers.fingerprint_hint')}
+                        hintId={codexFingerprintHintId}
+                      >
+                        <Select
+                          value={
+                            values.codexFingerprintMode === 'off'
+                              ? 'session'
+                              : values.codexFingerprintMode
+                          }
+                          options={(['device', 'session', 'full'] as const).map((value) => ({
+                            value,
+                            label: t(`config_management.visual.sections.headers.fingerprint_${value}`),
+                          }))}
+                          id={`${codexFingerprintLabelId}-select`}
+                          disabled={disabled || values.codexFingerprintMode === 'off'}
+                          ariaLabelledBy={codexFingerprintLabelId}
+                          ariaDescribedBy={codexFingerprintHintId}
+                          onChange={(mode) =>
+                            onChange({
+                              codexFingerprintMode: mode as VisualConfigValues['codexFingerprintMode'],
+                            })
+                          }
+                        />
+                      </FieldShell>
                       <ToggleRow
                         title={t('config_management.visual.sections.headers.identity_confuse')}
                         description={t(

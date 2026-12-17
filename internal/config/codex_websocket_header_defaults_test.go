@@ -86,6 +86,29 @@ codex:
 	}
 }
 
+func TestLoadConfigOptional_CodexFingerprintMode(t *testing.T) {
+	dir := t.TempDir()
+	configPath := filepath.Join(dir, "config.yaml")
+	configYAML := []byte("codex:\n  fingerprint-mode: session\n")
+	if err := os.WriteFile(configPath, configYAML, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := LoadConfigOptional(configPath, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := cfg.Codex.FingerprintModeValue(); got != CodexFingerprintSession {
+		t.Fatalf("FingerprintModeValue() = %q, want %q", got, CodexFingerprintSession)
+	}
+	invalid, errInvalid := ParseConfigBytes([]byte("codex:\n  fingerprint-mode: invalid\n"))
+	if errInvalid != nil {
+		t.Fatal(errInvalid)
+	}
+	if got := invalid.Codex.FingerprintModeValue(); got != CodexFingerprintOff {
+		t.Fatalf("invalid FingerprintModeValue() = %q, want %q", got, CodexFingerprintOff)
+	}
+}
+
 func TestLoadConfigOptional_CodexModelLevelCooling(t *testing.T) {
 	dir := t.TempDir()
 	configPath := filepath.Join(dir, "config.yaml")

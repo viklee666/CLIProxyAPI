@@ -94,6 +94,10 @@ func (e *CodexWebsocketsExecutor) Execute(ctx context.Context, auth *cliproxyaut
 	}
 	applyModelHeaderOverrides(wsHeaders, baseModel, e.cfg, auth)
 	applyCodexIdentityConfuseHeaders(wsHeaders, &identityState)
+	upstreamBody, err = helps.ApplyCodexFingerprint(e.cfg, auth, originalPayloadSource, upstreamBody, wsHeaders, opts.Headers)
+	if err != nil {
+		return resp, err
+	}
 
 	var authID, authLabel, authType, authValue string
 	if auth != nil {

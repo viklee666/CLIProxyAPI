@@ -120,6 +120,10 @@ func (e *CodexExecutor) executeOpenAIImage(ctx context.Context, auth *cliproxyau
 	}
 	applyModelHeaderOverrides(httpReq.Header, mainModel, e.cfg, auth)
 	applyCodexIdentityConfuseHeaders(httpReq.Header, &identityState)
+	body, err = helps.ApplyCodexFingerprintHTTPRequest(e.cfg, auth, httpReq, req.Payload, body, opts.Headers)
+	if err != nil {
+		return resp, err
+	}
 	recordCodexOpenAIImageRequest(ctx, e.cfg, e.Identifier(), auth, url, httpReq.Header.Clone(), body)
 
 	httpClient := helps.NewProxyAwareHTTPClient(ctx, e.cfg, auth, 0)
@@ -220,6 +224,10 @@ func (e *CodexExecutor) executeOpenAIImageStream(ctx context.Context, auth *clip
 	}
 	applyModelHeaderOverrides(httpReq.Header, mainModel, e.cfg, auth)
 	applyCodexIdentityConfuseHeaders(httpReq.Header, &identityState)
+	body, err = helps.ApplyCodexFingerprintHTTPRequest(e.cfg, auth, httpReq, req.Payload, body, opts.Headers)
+	if err != nil {
+		return nil, err
+	}
 	recordCodexOpenAIImageRequest(ctx, e.cfg, e.Identifier(), auth, url, httpReq.Header.Clone(), body)
 
 	httpClient := helps.NewProxyAwareHTTPClient(ctx, e.cfg, auth, 0)

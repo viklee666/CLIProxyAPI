@@ -149,6 +149,9 @@ func BuildConfigChangeDetails(oldCfg, newCfg *config.Config) []string {
 		changes = append(changes, fmt.Sprintf("antigravity.connection-pool.max-idle-conns-per-host: %s -> %s", oldMaxIdle, newMaxIdle))
 	}
 
+	if oldCfg.Codex.FingerprintModeValue() != newCfg.Codex.FingerprintModeValue() {
+		changes = append(changes, fmt.Sprintf("codex.fingerprint-mode: %s -> %s", oldCfg.Codex.FingerprintModeValue(), newCfg.Codex.FingerprintModeValue()))
+	}
 	if oldCfg.Codex.IdentityConfuse != newCfg.Codex.IdentityConfuse {
 		changes = append(changes, fmt.Sprintf("codex.identity-confuse: %t -> %t", oldCfg.Codex.IdentityConfuse, newCfg.Codex.IdentityConfuse))
 	}
