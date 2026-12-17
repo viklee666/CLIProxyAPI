@@ -41,6 +41,7 @@ type PayloadModelRule = internalconfig.PayloadModelRule
 
 type ProxyConnectionPoolConfig = internalconfig.ProxyConnectionPoolConfig
 type GeminiKey = internalconfig.GeminiKey
+type DecisionsKey = internalconfig.DecisionsKey
 type GeminiModel = internalconfig.GeminiModel
 type CodexKey = internalconfig.CodexKey
 type CodexModel = internalconfig.CodexModel

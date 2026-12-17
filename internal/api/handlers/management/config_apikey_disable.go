@@ -79,6 +79,14 @@ func toggleConfigAPIKeyExcludedAll(cfg *config.Config, auth *coreauth.Auth, disa
 			return true, nil
 		}
 	}
+	for i := range cfg.DecisionsKey {
+		entry := &cfg.DecisionsKey[i]
+		id, _ := idGen.Next(entry.IDKind(), strings.TrimSpace(entry.APIKey), strings.TrimSpace(entry.BaseURL), strings.TrimSpace(entry.ProxyURL), strings.TrimSpace(entry.Prefix), config.FormatSortedHeaders(entry.Headers))
+		if id == authID {
+			entry.ExcludedModels = setConfigAPIKeyExcludedAll(entry.ExcludedModels, disable)
+			return true, nil
+		}
+	}
 	for i := range cfg.ClaudeKey {
 		entry := &cfg.ClaudeKey[i]
 		key := strings.TrimSpace(entry.APIKey)

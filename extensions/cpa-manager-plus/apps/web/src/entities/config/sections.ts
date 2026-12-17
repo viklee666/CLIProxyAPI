@@ -15,6 +15,7 @@ export const CONFIG_SECTION_KEYS: RawConfigSection[] = [
   'api-keys',
   'gemini-api-key',
   'interactions-api-key',
+  'decisions-api-key',
   'codex-api-key',
   'claude-api-key',
   'vertex-api-key',
@@ -56,6 +57,8 @@ export const extractConfigSectionValue = (
       return config.apiKeys;
     case 'gemini-api-key':
       return config.geminiApiKeys;
+    case 'decisions-api-key':
+      return config.decisionsApiKeys;
     case 'interactions-api-key':
       return config.interactionsApiKeys;
     case 'codex-api-key':

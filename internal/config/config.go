@@ -167,6 +167,9 @@ type Config struct {
 	// InteractionsKey defines native Google Interactions API key configurations.
 	InteractionsKey []GeminiKey `yaml:"interactions-api-key" json:"interactions-api-key"`
 
+	// DecisionsKey defines native OpenAI, TypeSafe, and Gemini decision credentials.
+	DecisionsKey []DecisionsKey `yaml:"decisions-api-key" json:"decisions-api-key"`
+
 	// Codex defines a list of Codex API key configurations as specified in the YAML configuration file.
 	CodexKey []CodexKey `yaml:"codex-api-key" json:"codex-api-key"`
 

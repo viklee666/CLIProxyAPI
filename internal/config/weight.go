@@ -25,7 +25,7 @@ func validateCredentialWeightsNode(node *yaml.Node) error {
 		return err
 	}
 	families := map[string]struct{}{
-		"gemini-api-key": {}, "interactions-api-key": {}, "claude-api-key": {},
+		"gemini-api-key": {}, "interactions-api-key": {}, "decisions-api-key": {}, "claude-api-key": {},
 		"vertex-api-key": {}, "codex-api-key": {}, "xai-api-key": {}, "meta-api-key": {},
 	}
 	for index := 0; root != nil && root.Kind == yaml.MappingNode && index+1 < len(root.Content); index += 2 {
@@ -115,6 +115,11 @@ func (cfg *Config) ValidateCredentialWeights() error {
 	for index := range cfg.InteractionsKey {
 		if errValidate := ValidateCredentialWeight(cfg.InteractionsKey[index].Weight); errValidate != nil {
 			return fmt.Errorf("interactions-api-key[%d].weight: %w", index, errValidate)
+		}
+	}
+	for index := range cfg.DecisionsKey {
+		if errValidate := ValidateCredentialWeight(cfg.DecisionsKey[index].Weight); errValidate != nil {
+			return fmt.Errorf("decisions-api-key[%d].weight: %w", index, errValidate)
 		}
 	}
 	for index := range cfg.ClaudeKey {

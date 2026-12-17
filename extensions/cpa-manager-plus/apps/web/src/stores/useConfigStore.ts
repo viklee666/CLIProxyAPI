@@ -1,6 +1,6 @@
 /**
- * 配置状态管理
- * 从原项目 src/core/config-service.js 迁移
+ * Configuration state management.
+ * Migrated from the original src/core/config-service.js.
  */
 
 import { create } from 'zustand';
@@ -21,7 +21,7 @@ interface ConfigState {
   loading: boolean;
   error: string | null;
 
-  // 操作
+  // Actions
   fetchConfig: {
     (section?: undefined, forceRefresh?: boolean): Promise<Config>;
     (section: RawConfigSection, forceRefresh?: boolean): Promise<unknown>;
@@ -43,7 +43,7 @@ export const useConfigStore = create<ConfigState>((set, get) => ({
   fetchConfig: (async (section?: RawConfigSection, forceRefresh: boolean = false) => {
     const { cache, isCacheValid } = get();
 
-    // 检查缓存
+    // Check the cache.
     const cacheKey = section || '__full__';
     if (!forceRefresh && isCacheValid(section)) {
       const cached = cache.get(cacheKey);
@@ -52,7 +52,7 @@ export const useConfigStore = create<ConfigState>((set, get) => ({
       }
     }
 
-    // section 缓存未命中但 full 缓存可用时，直接复用已获取到的配置，避免重复 /config 请求
+    // Reuse the full cached configuration when the requested section is not cached.
     if (!forceRefresh && section && isCacheValid()) {
       const fullCached = cache.get('__full__');
       if (fullCached?.data) {
@@ -60,13 +60,13 @@ export const useConfigStore = create<ConfigState>((set, get) => ({
       }
     }
 
-    // 同一时刻合并多个 /config 请求（如 StrictMode 或多个页面同时触发）
+    // Coalesce concurrent /config requests from StrictMode or multiple pages.
     if (inFlightConfigRequest) {
       const data = await inFlightConfigRequest.promise;
       return section ? extractConfigSectionValue(data, section) : data;
     }
 
-    // 获取新数据
+    // Fetch fresh configuration.
     set({ loading: true, error: null });
 
     const requestId = (configRequestToken += 1);
@@ -76,12 +76,12 @@ export const useConfigStore = create<ConfigState>((set, get) => ({
       const data = await requestPromise;
       const now = Date.now();
 
-      // 如果在请求过程中连接已被切换/登出，则忽略旧请求的结果，避免覆盖新会话的状态
+      // Ignore stale results after a connection change or logout.
       if (requestId !== configRequestToken) {
         return section ? extractConfigSectionValue(data, section) : data;
       }
 
-      // 更新缓存
+      // Update the cache.
       const newCache = new Map(cache);
       newCache.set('__full__', { data, timestamp: now });
       CONFIG_SECTION_KEYS.forEach((key) => {
@@ -165,6 +165,9 @@ export const useConfigStore = create<ConfigState>((set, get) => ({
         case 'gemini-api-key':
           nextConfig.geminiApiKeys = value as Config['geminiApiKeys'];
           break;
+        case 'decisions-api-key':
+          nextConfig.decisionsApiKeys = value as Config['decisionsApiKeys'];
+          break;
         case 'interactions-api-key':
           nextConfig.interactionsApiKeys = value as Config['interactionsApiKeys'];
           break;
@@ -190,7 +193,7 @@ export const useConfigStore = create<ConfigState>((set, get) => ({
       return { config: nextConfig };
     });
 
-    // 清除该 section 的缓存
+    // Invalidate this section's cache.
     get().clearCache(section);
   },
 
@@ -200,7 +203,7 @@ export const useConfigStore = create<ConfigState>((set, get) => ({
 
     if (section) {
       newCache.delete(section);
-      // 同时清除完整配置缓存
+      // Also invalidate the full configuration cache.
       newCache.delete('__full__');
 
       // Section-level invalidation usually follows an optimistic write path. Invalidate any in-flight
@@ -214,7 +217,7 @@ export const useConfigStore = create<ConfigState>((set, get) => ({
       newCache.clear();
     }
 
-    // 清除全部缓存一般代表“切换连接/登出/全量刷新”，需要让 in-flight 的旧请求失效
+    // A full cache reset also invalidates requests started before a connection change or logout.
     configRequestToken += 1;
     inFlightConfigRequest = null;
 

@@ -102,6 +102,8 @@ func (s *ConfigSynthesizer) Synthesize(ctx *SynthesisContext) ([]*coreauth.Auth,
 	out = append(out, s.synthesizeGeminiKeys(ctx)...)
 	// Native Interactions API Keys
 	out = append(out, s.synthesizeInteractionsKeys(ctx)...)
+	// Native decision API keys, isolated by wire protocol.
+	out = append(out, s.synthesizeDecisionsKeys(ctx)...)
 	// Claude API Keys
 	out = append(out, s.synthesizeClaudeKeys(ctx)...)
 	// Codex API Keys

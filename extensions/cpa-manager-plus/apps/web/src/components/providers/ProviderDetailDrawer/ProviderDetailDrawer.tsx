@@ -164,6 +164,7 @@ export function ProviderDetailDrawer({
       !row ||
       row.kind === 'gemini' ||
       row.kind === 'interactions' ||
+      row.kind === 'decisions' ||
       row.kind === 'openai'
     )
       return null;
@@ -264,6 +265,7 @@ export function ProviderDetailDrawer({
           {row.kind !== 'openai' && (
             <FieldRow label={t('common.api_key')} value={maskApiKey(row.raw.apiKey)} />
           )}
+          {row.kind === 'decisions' && <FieldRow label={t('ai_providers.decisions_protocol')} value={{ openai: 'OpenAI Decisions', typesafe: 'TypeSafe / Jev System One', gemini: 'Google Gemini Decisions' }[row.raw.protocol]} />}
           <FieldRow label={t('common.base_url')} value={row.baseUrl} />
           <FieldRow label={t('common.priority')} value={row.priority} />
           <FieldRow label={t('request_limits.concurrencyLimit')} value={row.raw.concurrencyLimit || t('request_limits.unlimited')} />

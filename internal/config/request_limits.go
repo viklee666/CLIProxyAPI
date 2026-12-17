@@ -27,7 +27,7 @@ func validateRequestLimitsNode(node *yaml.Node) error {
 		return err
 	}
 	families := map[string]bool{
-		"gemini-api-key": true, "interactions-api-key": true, "claude-api-key": true,
+		"gemini-api-key": true, "interactions-api-key": true, "decisions-api-key": true, "claude-api-key": true,
 		"codex-api-key": true, "xai-api-key": true, "meta-api-key": true,
 		"vertex-api-key": true, "openai-compatibility": true,
 	}
@@ -63,6 +63,9 @@ func (cfg *Config) ValidateRequestLimits() error {
 	}
 	for _, entry := range cfg.InteractionsKey {
 		groups["interactions-api-key"] = append(groups["interactions-api-key"], entry.RequestLimits)
+	}
+	for _, entry := range cfg.DecisionsKey {
+		groups["decisions-api-key"] = append(groups["decisions-api-key"], entry.RequestLimits)
 	}
 	for _, entry := range cfg.ClaudeKey {
 		groups["claude-api-key"] = append(groups["claude-api-key"], entry.RequestLimits)

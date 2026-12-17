@@ -4,11 +4,13 @@
 
 import { apiClient } from './client';
 import {
+  normalizeDecisionsKeyConfig,
   normalizeGeminiKeyConfig,
   normalizeOpenAIProvider,
   normalizeProviderKeyConfig,
 } from './transformers';
 import type {
+  DecisionsKeyConfig,
   GeminiKeyConfig,
   OpenAIProviderConfig,
   ProviderKeyConfig,
@@ -753,6 +755,29 @@ export const providersApi = {
 
   deleteGeminiKey: (apiKey: string, baseUrl?: string) =>
     apiClient.delete(`/gemini-api-key${buildProviderDeleteQuery(apiKey, baseUrl)}`),
+
+  async getDecisionsKeys(): Promise<DecisionsKeyConfig[]> {
+    const list = await fetchAllProviderRecords('/decisions-api-key', 'decisions-api-key');
+    return list.map(normalizeDecisionsKeyConfig).filter(Boolean) as DecisionsKeyConfig[];
+  },
+
+  createDecisionsKey: (config: DecisionsKeyConfig) =>
+    apiClient.post('/decisions-api-key', { ...serializeGeminiKey(config), protocol: config.protocol, 'auth-type': config.authType ?? (config.protocol === 'gemini' ? 'api-key' : 'bearer') }),
+
+  updateDecisionsKey: (original: DecisionsKeyConfig, value: Partial<DecisionsKeyConfig>) =>
+    apiClient.patch('/decisions-api-key', {
+      match: original.apiKey,
+      'match-base-url': original.baseUrl ?? '',
+      'match-protocol': original.protocol,
+      'match-auth-index': original.authIndex,
+      value: { ...serializeGeminiKeyPatch({ ...original, ...value }), protocol: value.protocol ?? original.protocol, 'auth-type': value.authType ?? original.authType ?? (original.protocol === 'gemini' ? 'api-key' : 'bearer') },
+    }),
+
+  deleteDecisionsKey: (config: DecisionsKeyConfig) => {
+    const query = new URLSearchParams({ 'api-key': config.apiKey, 'base-url': config.baseUrl ?? '', protocol: config.protocol });
+    if (config.authIndex) query.set('auth-index', config.authIndex);
+    return apiClient.delete(`/decisions-api-key?${query}`);
+  },
 
   async getInteractionsKeys(): Promise<GeminiKeyConfig[]> {
     const list = await fetchAllProviderRecords('/interactions-api-key', 'interactions-api-key');

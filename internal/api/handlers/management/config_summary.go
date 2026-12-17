@@ -18,6 +18,7 @@ func (h *Handler) GetConfigSummary(c *gin.Context) {
 	apiKeys := len(h.cfg.APIKeys)
 	gemini := len(h.cfg.GeminiKey)
 	interactions := len(h.cfg.InteractionsKey)
+	decisionsCount := len(h.cfg.DecisionsKey)
 	codex := len(h.cfg.CodexKey)
 	claude := len(h.cfg.ClaudeKey)
 	xai := len(h.cfg.XAIKey)
@@ -29,11 +30,12 @@ func (h *Handler) GetConfigSummary(c *gin.Context) {
 		"api_keys":              apiKeys,
 		"gemini_api_keys":       gemini,
 		"interactions_api_keys": interactions,
+		"decisions_api_keys":    decisionsCount,
 		"codex_api_keys":        codex,
 		"claude_api_keys":       claude,
 		"xai_api_keys":          xai,
 		"vertex_api_keys":       vertex,
 		"openai_compatibility":  openAI,
-		"provider_credentials":  gemini + interactions + codex + claude + xai + vertex + openAI,
+		"provider_credentials":  gemini + interactions + decisionsCount + codex + claude + xai + vertex + openAI,
 	})
 }

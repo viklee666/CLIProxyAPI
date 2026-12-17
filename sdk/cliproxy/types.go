@@ -57,6 +57,9 @@ type APIKeyClientResult struct {
 	// It includes native Interactions API keys.
 	GeminiKeyCount int
 
+	// DecisionsKeyCount is the number of native Decisions credentials loaded.
+	DecisionsKeyCount int
+
 	// VertexCompatKeyCount is the number of Vertex-compatible API keys loaded
 	VertexCompatKeyCount int
 
