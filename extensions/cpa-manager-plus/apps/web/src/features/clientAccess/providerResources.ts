@@ -1,6 +1,12 @@
 import { maskApiKey } from '@/utils/format';
 
+export type ProviderType = keyof Omit<ProviderLabels, 'defaultEndpoint'>;
 export type ProviderResource = { key: string; label: string; authIndices: string[] };
+
+export const providerTypeOf = (resource: ProviderResource): ProviderType => {
+  const key = resource.key.split('\u0000', 1)[0];
+  return (key === 'openai-compatibility' ? 'openAICompatible' : key) as ProviderType;
+};
 
 export type ProviderLabels = {
   defaultEndpoint: string;
