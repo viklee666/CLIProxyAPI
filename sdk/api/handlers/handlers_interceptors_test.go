@@ -500,6 +500,19 @@ func TestHandlerLifecycleCompletesSuccessfulStreamOnce(t *testing.T) {
 	}
 }
 
+func TestNextStreamChunkCanceledAtEOF(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	chunks := make(chan coreexecutor.StreamChunk)
+	close(chunks)
+	for _, alreadyClosed := range []bool{false, true} {
+		closed := alreadyClosed
+		if _, ok, canceled := nextStreamChunk(ctx, nil, &closed, chunks); ok || !canceled {
+			t.Fatalf("alreadyClosed=%t: ok=%t canceled=%t, want cancellation", alreadyClosed, ok, canceled)
+		}
+	}
+}
+
 func TestHandlerLifecycleCompletesCanceledStream(t *testing.T) {
 	model := "handler-interceptor-lifecycle-canceled-stream"
 	chunks := make(chan coreexecutor.StreamChunk, 1)

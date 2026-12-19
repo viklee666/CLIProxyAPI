@@ -8,6 +8,15 @@ import (
 	coreauth "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/auth"
 )
 
+func cleanupTestService(t *testing.T, service *Service) {
+	t.Helper()
+	t.Cleanup(func() {
+		if errShutdown := service.Shutdown(context.Background()); errShutdown != nil {
+			t.Errorf("Shutdown() failed: %v", errShutdown)
+		}
+	})
+}
+
 func TestBuilder_WithResultPolicy(t *testing.T) {
 	cfg := &internalconfig.Config{}
 	policy := coreauth.ResultPolicyFunc(func(ctx context.Context, result coreauth.Result) coreauth.Result {
@@ -26,6 +35,7 @@ func TestBuilder_WithResultPolicy(t *testing.T) {
 	if service == nil {
 		t.Fatal("expected service to be non-nil")
 	}
+	cleanupTestService(t, service)
 
 	if got := service.ResultPolicy(); got == nil {
 		t.Fatal("expected service.ResultPolicy() to be non-nil")

@@ -29,8 +29,32 @@ func ShouldNormalizeOpenAIToolResultsForModel(compat *config.OpenAICompatibility
 	return normalize
 }
 
-// NormalizeOpenAIToolResultsTextOnly converts tool message content to strings
-// and strips relayed tool result images for text-only compatibility models.
+// NormalizeClaudeToolImagesTextOnly runs before Chat Completions translation,
+// which otherwise moves tool images into a separate user message.
+func NormalizeClaudeToolImagesTextOnly(payload []byte) []byte {
+	out := payload
+	for i, message := range gjson.GetBytes(payload, "messages").Array() {
+		if message.Get("role").String() != "user" || !message.Get("content").IsArray() {
+			continue
+		}
+		for j, block := range message.Get("content").Array() {
+			if block.Get("type").String() != "tool_result" {
+				continue
+			}
+			content := block.Get("content")
+			if !isOpenAIImageToolResultPart(content) && !content.Get(`#(type=="image")`).Exists() {
+				continue
+			}
+			path := fmt.Sprintf("messages.%d.content.%d.content", i, j)
+			if updated, errSet := sjson.SetBytes(out, path, flattenOpenAIToolResultContent(content)); errSet == nil {
+				out = updated
+			}
+		}
+	}
+	return out
+}
+
+// NormalizeOpenAIToolResultsTextOnly converts tool message content to strings.
 // Text parts are preserved and image parts are replaced with a short marker.
 func NormalizeOpenAIToolResultsTextOnly(payload []byte) []byte {
 	if len(payload) == 0 {

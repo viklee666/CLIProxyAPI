@@ -104,7 +104,7 @@ func TestManagerFastLocalErrorDoesNotRefreshRetryOrCoolCredential(t *testing.T) 
 			if got := executor.refreshCalls.Load(); got != 0 {
 				t.Fatalf("refresh calls = %d, want 0", got)
 			}
-			requireClaudeCancellationNeutral(t, manager, auth.ID, model)
+			requireClaudeRequestState(t, manager, auth.ID, model, 1, int64(calls.Load()-1))
 
 			if errFollowUp := testCase.run(manager, model); errFollowUp != nil {
 				t.Fatalf("follow-up request error = %v", errFollowUp)
@@ -112,7 +112,7 @@ func TestManagerFastLocalErrorDoesNotRefreshRetryOrCoolCredential(t *testing.T) 
 			if got := calls.Load(); got != 2 {
 				t.Fatalf("total upstream calls = %d, want 2", got)
 			}
-			requireClaudeCancellationNeutral(t, manager, auth.ID, model)
+			requireClaudeRequestState(t, manager, auth.ID, model, 1, int64(calls.Load()-1))
 		})
 	}
 }
@@ -187,7 +187,7 @@ func TestManagerFastDirectErrorDoesNotRefreshRetryOrCoolCredential(t *testing.T)
 			if got := executor.refreshCalls.Load(); got != 0 {
 				t.Fatalf("refresh calls = %d, want 0", got)
 			}
-			requireClaudeCancellationNeutral(t, manager, auth.ID, model)
+			requireClaudeRequestState(t, manager, auth.ID, model, 1, int64(calls.Load()-1))
 
 			if errFollowUp := testCase.run(manager, model); errFollowUp != nil {
 				t.Fatalf("follow-up request error = %v", errFollowUp)
@@ -195,7 +195,7 @@ func TestManagerFastDirectErrorDoesNotRefreshRetryOrCoolCredential(t *testing.T)
 			if got := calls.Load(); got != 2 {
 				t.Fatalf("total upstream calls = %d, want 2", got)
 			}
-			requireClaudeCancellationNeutral(t, manager, auth.ID, model)
+			requireClaudeRequestState(t, manager, auth.ID, model, 1, int64(calls.Load()-1))
 		})
 	}
 }
