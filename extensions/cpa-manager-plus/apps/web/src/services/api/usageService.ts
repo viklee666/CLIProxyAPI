@@ -87,6 +87,21 @@ export interface UsageServiceStatus {
   collector?: UsageServiceCollectorStatus;
 }
 
+export interface UsageCleanupRequest {
+  days?: number;
+  delete_all?: boolean;
+  confirm: string;
+}
+
+export interface UsageCleanupResponse {
+  deleted_events: number;
+  remaining_events: number;
+  cutoff_ms?: number;
+  deleted_all: boolean;
+  compacted: boolean;
+  compact_error?: string;
+}
+
 export interface AccountPolicyCapability {
   enabled: boolean;
   configured?: boolean;
@@ -1313,7 +1328,9 @@ export interface MonitoringAnalyticsResponse {
 }
 
 const USAGE_SERVICE_TIMEOUT_MS = 30 * 1000;
+const USAGE_ANALYTICS_TIMEOUT_MS = 120 * 1000;
 const USAGE_SERVICE_TRANSFER_TIMEOUT_MS = 60 * 1000;
+const USAGE_CLEANUP_TIMEOUT_MS = 10 * 60 * 1000;
 const CODEX_INSPECTION_RUN_TIMEOUT_MS = 10 * 60 * 1000;
 export const DEFAULT_HEADER_SNAPSHOT_QUERY = Object.freeze({
   days: 1,
@@ -1939,6 +1956,33 @@ export const usageServiceApi = {
     });
   },
 
+  cleanupUsage: async (
+    base: string,
+    managementKey: string | undefined,
+    request: UsageCleanupRequest
+  ): Promise<UsageCleanupResponse> => {
+    if (__DEMO_SITE__ && isDemoMode()) {
+      return {
+        deleted_events: request.delete_all ? 100 : 10,
+        remaining_events: 0,
+        deleted_all: request.delete_all === true,
+        compacted: true,
+      };
+    }
+
+    return withUsageServiceError(async () => {
+      const response = await axios.post<UsageCleanupResponse>(
+        buildUrl(base, '/v0/management/usage/cleanup'),
+        request,
+        {
+          timeout: USAGE_CLEANUP_TIMEOUT_MS,
+          headers: authHeaders(managementKey),
+        }
+      );
+      return response.data;
+    });
+  },
+
   getModelPrices: async (base: string, managementKey?: string): Promise<ModelPricesResponse> => {
     if (__DEMO_SITE__ && isDemoMode()) {
       return getDemoModelPrices();
@@ -2376,7 +2420,7 @@ export const monitoringAnalyticsApi = {
         buildUrl(base, '/v0/management/monitoring/analytics'),
         request,
         {
-          timeout: USAGE_SERVICE_TIMEOUT_MS,
+          timeout: USAGE_ANALYTICS_TIMEOUT_MS,
           headers: authHeaders(managementKey),
           signal,
         }

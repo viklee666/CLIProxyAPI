@@ -8,6 +8,46 @@ import (
 	"github.com/seakee/cpa-manager-plus/apps/manager-server/internal/usage"
 )
 
+func TestStoreCleanupUsage(t *testing.T) {
+	db, err := Open(filepath.Join(t.TempDir(), "usage.sqlite"))
+	if err != nil {
+		t.Fatalf("open store: %v", err)
+	}
+	t.Cleanup(func() { _ = db.Close() })
+
+	inserted, err := db.InsertEvents(context.Background(), []usage.Event{
+		{EventHash: "old", TimestampMS: 1_000, Timestamp: "1970-01-01T00:00:01Z", Model: "old-model"},
+		{EventHash: "new", TimestampMS: 2_000, Timestamp: "1970-01-01T00:00:02Z", Model: "new-model"},
+	})
+	if err != nil || inserted.Inserted != 2 {
+		t.Fatalf("insert events: result=%+v err=%v", inserted, err)
+	}
+
+	result, err := db.CleanupUsage(context.Background(), 1_500, false)
+	if err != nil {
+		t.Fatalf("cleanup old events: %v", err)
+	}
+	if result.DeletedEvents != 1 || result.RemainingEvents != 1 {
+		t.Fatalf("cleanup result = %+v", result)
+	}
+
+	result, err = db.CleanupUsage(context.Background(), 0, true)
+	if err != nil {
+		t.Fatalf("cleanup all events: %v", err)
+	}
+	if result.DeletedEvents != 1 || result.RemainingEvents != 0 || !result.DeletedAll {
+		t.Fatalf("cleanup all result = %+v", result)
+	}
+
+	events, err := db.RecentEvents(context.Background(), 10)
+	if err != nil {
+		t.Fatalf("read events after cleanup: %v", err)
+	}
+	if len(events) != 0 {
+		t.Fatalf("events after cleanup = %d, want 0", len(events))
+	}
+}
+
 func TestStorePersistsAccountSnapshot(t *testing.T) {
 	db, err := Open(filepath.Join(t.TempDir(), "usage.sqlite"))
 	if err != nil {

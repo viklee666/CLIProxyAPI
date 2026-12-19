@@ -2688,7 +2688,21 @@
       "config_source_none": "未保存",
       "cpa_usage_enabled": "CPA 用量统计",
       "cpa_retention": "CPA 数据保留时间",
-      "cpa_retention_value": "{{seconds}} 秒"
+      "cpa_retention_value": "{{seconds}} 秒",
+      "usage_cleanup_title": "清理请求历史",
+      "usage_cleanup_hint": "清理只会删除请求监控历史，不会删除 CPA 账号、配置或模型价格。清理后会重建统计汇总并压缩 SQLite 文件。",
+      "usage_cleanup_days": "保留最近多少天",
+      "usage_cleanup_days_hint": "删除早于该天数的请求记录，范围为 1 到 36500 天。",
+      "usage_cleanup_actions": "清理操作",
+      "usage_cleanup_delete_old": "删除更早记录",
+      "usage_cleanup_delete_all": "清空全部历史",
+      "usage_cleanup_days_invalid": "请输入 1 到 36500 之间的整数天数。",
+      "usage_cleanup_confirm": "确定删除 {{days}} 天以前的所有请求历史吗？此操作不可撤销。",
+      "usage_cleanup_delete_all_confirm": "确定清空全部请求历史吗？此操作不可撤销，账号和配置不会被删除。",
+      "usage_cleanup_success": "已删除 {{count}} 条请求记录，剩余 {{remaining}} 条。",
+      "usage_cleanup_compacted": "数据库已压缩。",
+      "usage_cleanup_compact_failed": "记录已删除，但数据库压缩未完成，可稍后重试。",
+      "usage_cleanup_failed": "清理请求历史失败"
     },
     "visual": {
       "notice": "可视化模式覆盖常用字段，未覆盖的配置仍需在源文件模式中查看或编辑。",

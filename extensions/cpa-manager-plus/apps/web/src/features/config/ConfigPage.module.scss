@@ -431,6 +431,14 @@
   font-weight: 600;
 }
 
+.managerActionRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: $spacing-sm;
+  align-items: center;
+  min-height: 40px;
+}
+
 .managerSelectTrigger {
   height: 40px !important;
   padding: 0 12px !important;

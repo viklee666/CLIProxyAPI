@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/seakee/cpa-manager-plus/apps/manager-server/internal/app"
 	"github.com/seakee/cpa-manager-plus/apps/manager-server/internal/http/middleware"
@@ -71,6 +72,10 @@ func (h *Handler) Handle(w http.ResponseWriter, r *http.Request) {
 			h.Import(w, r)
 			return
 		}
+		if strings.HasSuffix(r.URL.Path, "/cleanup") {
+			h.Cleanup(w, r)
+			return
+		}
 		response.MethodNotAllowed(w)
 	default:
 		response.MethodNotAllowed(w)
@@ -112,6 +117,45 @@ func (w *countingWriter) Write(data []byte) (int, error) {
 	written, err := w.writer.Write(data)
 	w.written += int64(written)
 	return written, err
+}
+
+type cleanupRequest struct {
+	Days      int    `json:"days"`
+	DeleteAll bool   `json:"delete_all"`
+	Confirm   string `json:"confirm"`
+}
+
+func (h *Handler) Cleanup(w http.ResponseWriter, r *http.Request) {
+	var req cleanupRequest
+	if !response.DecodeJSON(w, r, &req, response.JSONDecodeOptions{DisallowUnknownFields: true}) {
+		return
+	}
+	if req.DeleteAll {
+		if strings.TrimSpace(req.Confirm) != "DELETE ALL" {
+			response.Error(w, http.StatusBadRequest, errors.New(`confirm must be "DELETE ALL"`))
+			return
+		}
+	} else {
+		if req.Days <= 0 || req.Days > 36500 {
+			response.Error(w, http.StatusBadRequest, errors.New("days must be between 1 and 36500"))
+			return
+		}
+		if strings.TrimSpace(req.Confirm) != "DELETE" {
+			response.Error(w, http.StatusBadRequest, errors.New(`confirm must be "DELETE"`))
+			return
+		}
+	}
+
+	var cutoffMS int64
+	if !req.DeleteAll {
+		cutoffMS = time.Now().Add(-time.Duration(req.Days) * 24 * time.Hour).UnixMilli()
+	}
+	result, err := h.App.Store.CleanupUsage(r.Context(), cutoffMS, req.DeleteAll)
+	if err != nil {
+		response.Error(w, http.StatusInternalServerError, err)
+		return
+	}
+	response.JSON(w, http.StatusOK, result)
 }
 
 func (h *Handler) Import(w http.ResponseWriter, r *http.Request) {

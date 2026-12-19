@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
@@ -39,6 +40,8 @@ type ManagerConfigPanelProps = {
   onPollIntervalMsChange: (value: string) => void;
   onBatchSizeChange: (value: string) => void;
   onQueryLimitChange: (value: string) => void;
+  usageCleanupLoading: boolean;
+  onCleanupUsage: (request: { days?: number; delete_all?: boolean; confirm: string }) => Promise<void>;
 };
 
 export function ManagerConfigPanel({
@@ -73,8 +76,11 @@ export function ManagerConfigPanel({
   onPollIntervalMsChange,
   onBatchSizeChange,
   onQueryLimitChange,
+  usageCleanupLoading,
+  onCleanupUsage,
 }: ManagerConfigPanelProps) {
   const { t } = useTranslation();
+  const [cleanupDays, setCleanupDays] = useState('30');
   const connectionInputDisabled =
     disableControls || managerLoading || managerSaving || panelHostedByUsageService !== true;
 
@@ -299,6 +305,66 @@ export function ManagerConfigPanel({
               !canConfigureRequestMonitoring
             }
           />
+        </div>
+      </section>
+
+      <section className={styles.managerSection}>
+        <div className={styles.managerSectionHeader}>
+          <div>
+            <h3>{t('config_management.manager.usage_cleanup_title')}</h3>
+            <p>{t('config_management.manager.usage_cleanup_hint')}</p>
+          </div>
+        </div>
+        <div className={styles.managerConfigGrid}>
+          <Input
+            label={t('config_management.manager.usage_cleanup_days')}
+            type="number"
+            min="1"
+            max="36500"
+            value={cleanupDays}
+            onChange={(event) => setCleanupDays(event.target.value)}
+            disabled={disableControls || managerLoading || managerSaving || usageCleanupLoading}
+            hint={t('config_management.manager.usage_cleanup_days_hint')}
+          />
+          <div className={styles.managerField}>
+            <span className={styles.managerFieldLabel}>
+              {t('config_management.manager.usage_cleanup_actions')}
+            </span>
+            <div className={styles.managerActionRow}>
+              <Button
+                variant="secondary"
+                size="sm"
+                loading={usageCleanupLoading}
+                disabled={disableControls || managerLoading || managerSaving || usageCleanupLoading}
+                onClick={() => {
+                  const days = Number(cleanupDays);
+                  if (!Number.isInteger(days) || days < 1 || days > 36500) {
+                    window.alert(t('config_management.manager.usage_cleanup_days_invalid'));
+                    return;
+                  }
+                  if (!window.confirm(t('config_management.manager.usage_cleanup_confirm', { days }))) {
+                    return;
+                  }
+                  void onCleanupUsage({ days, confirm: 'DELETE' });
+                }}
+              >
+                {t('config_management.manager.usage_cleanup_delete_old')}
+              </Button>
+              <Button
+                variant="danger"
+                size="sm"
+                disabled={disableControls || managerLoading || managerSaving || usageCleanupLoading}
+                onClick={() => {
+                  if (!window.confirm(t('config_management.manager.usage_cleanup_delete_all_confirm'))) {
+                    return;
+                  }
+                  void onCleanupUsage({ delete_all: true, confirm: 'DELETE ALL' });
+                }}
+              >
+                {t('config_management.manager.usage_cleanup_delete_all')}
+              </Button>
+            </div>
+          </div>
         </div>
       </section>
 

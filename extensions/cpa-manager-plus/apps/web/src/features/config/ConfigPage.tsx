@@ -282,6 +282,7 @@ export function ConfigPage() {
   const [managerCPAUsage, setManagerCPAUsage] = useState<CPAUsageConfig | null>(null);
   const [managerLoading, setManagerLoading] = useState(false);
   const [managerSaving, setManagerSaving] = useState(false);
+  const [usageCleanupLoading, setUsageCleanupLoading] = useState(false);
   const [managerError, setManagerError] = useState('');
   const [managerRequestMonitoringEnabled, setManagerRequestMonitoringEnabled] = useState(true);
   const [managerCPABaseInput, setManagerCPABaseInput] = useState('');
@@ -664,6 +665,54 @@ export function ConfigPage() {
       showNotification(t('config_management.manager.save_success'), 'success');
     },
     [applyManagerConfigResponse, detectedPanelBase, setUsageServiceConfig, showNotification, t]
+  );
+
+  const handleUsageCleanup = useCallback(
+    async (request: { days?: number; delete_all?: boolean; confirm: string }) => {
+      const serviceBase = resolveManagerServiceBase();
+      const requestAuthKey = resolveManagerRequestAuthKey({
+        panelHostedByUsageService,
+        managementKey,
+      });
+      if (!serviceBase || !requestAuthKey) {
+        showNotification(t('config_management.manager.admin_key_required'), 'warning');
+        return;
+      }
+      setUsageCleanupLoading(true);
+      try {
+        const result = await usageServiceApi.cleanupUsage(serviceBase, requestAuthKey, request);
+        const compactNote = result.compacted
+          ? t('config_management.manager.usage_cleanup_compacted')
+          : result.compact_error
+            ? t('config_management.manager.usage_cleanup_compact_failed')
+            : '';
+        showNotification(
+          `${t('config_management.manager.usage_cleanup_success', {
+            count: result.deleted_events,
+            remaining: result.remaining_events,
+          })}${compactNote ? ` ${compactNote}` : ''}`,
+          'success'
+        );
+      } catch (error: unknown) {
+        showNotification(
+          `${t('config_management.manager.usage_cleanup_failed')}: ${getUsageServiceDisplayError(
+            error,
+            'usage_service_errors.request_failed'
+          )}`,
+          'error'
+        );
+      } finally {
+        setUsageCleanupLoading(false);
+      }
+    },
+    [
+      getUsageServiceDisplayError,
+      managementKey,
+      panelHostedByUsageService,
+      resolveManagerServiceBase,
+      showNotification,
+      t,
+    ]
   );
 
   const handleManagerSave = async () => {
@@ -1285,6 +1334,8 @@ export function ConfigPage() {
               managerRetentionSeconds={managerRetentionSeconds}
               managerConfigSourceLabel={managerConfigSourceLabel}
               managerUsageStatisticsEnabled={Boolean(managerCPAUsage?.usageStatisticsEnabled)}
+              usageCleanupLoading={usageCleanupLoading}
+              onCleanupUsage={handleUsageCleanup}
               onRefresh={() => void loadManagerConfig()}
               onRequestMonitoringChange={(value) => {
                 setManagerRequestMonitoringEnabled(value);
