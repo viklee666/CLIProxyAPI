@@ -22,8 +22,10 @@ import {
 import styles from './ClientAccessPage.module.scss';
 import {
   buildProviderResources,
+  providerTypeOf,
   type ProviderLabels,
   type ProviderResource,
+  type ProviderType,
 } from './providerResources';
 
 type GroupResourceAssignmentsModalProps = {
@@ -215,6 +217,16 @@ export function GroupResourceAssignmentsModal({
     () => new Set(selectedProviderKeys),
     [selectedProviderKeys]
   );
+  const providerGroups = useMemo(() => {
+    const groups = new Map<ProviderType, ProviderResource[]>();
+    for (const resource of providerResources) {
+      const type = providerTypeOf(resource);
+      const resources = groups.get(type) ?? [];
+      resources.push(resource);
+      groups.set(type, resources);
+    }
+    return Array.from(groups, ([type, resources]) => ({ type, resources }));
+  }, [providerResources]);
   const selectedProviderAuthIndices = useMemo(
     () =>
       uniqueAuthIndices(
@@ -635,37 +647,44 @@ export function GroupResourceAssignmentsModal({
           ) : providerResources.length === 0 ? (
             <div className={styles.muted}>{t('client_access.no_available_providers')}</div>
           ) : (
-            <div className={styles.providerGrid}>
-              {providerResources.map((resource) => {
-                const explicitlySelected = resource.authIndices.filter((authIndex) =>
-                  selectedAuthIndexSet.has(authIndex)
-                ).length;
-                const selectedAsProvider = selectedProviderKeySet.has(resource.key);
-                const selected =
-                  selectedAsProvider || explicitlySelected === resource.authIndices.length;
-                return (
-                  <label
-                    className={`${styles.providerCard} ${selected ? styles.providerCardActive : ''}`}
-                    key={resource.key}
-                  >
-                    <input
-                      type="checkbox"
-                      checked={selected}
-                      onChange={() => toggleProviderResource(resource)}
-                    />
-                    <span>
-                      <b>{resource.label}</b>
-                      <small>
-                        {selectedAsProvider
-                          ? t('client_access.provider_filter_active', {
-                              defaultValue: 'Active filter',
-                            })
-                          : `${explicitlySelected}/${resource.authIndices.length} ${t('client_access.credentials')}`}
-                      </small>
-                    </span>
-                  </label>
-                );
-              })}
+            <div className={styles.providerCategories}>
+              {providerGroups.map(({ type, resources }) => (
+                <div className={styles.providerCategory} key={type}>
+                  <strong>{providerLabels[type]}</strong>
+                  <div className={styles.providerGrid}>
+                    {resources.map((resource) => {
+                      const explicitlySelected = resource.authIndices.filter((authIndex) =>
+                        selectedAuthIndexSet.has(authIndex)
+                      ).length;
+                      const selectedAsProvider = selectedProviderKeySet.has(resource.key);
+                      const selected =
+                        selectedAsProvider || explicitlySelected === resource.authIndices.length;
+                      return (
+                        <label
+                          className={`${styles.providerCard} ${selected ? styles.providerCardActive : ''}`}
+                          key={resource.key}
+                        >
+                          <input
+                            type="checkbox"
+                            checked={selected}
+                            onChange={() => toggleProviderResource(resource)}
+                          />
+                          <span>
+                            <b>{resource.label}</b>
+                            <small>
+                              {selectedAsProvider
+                                ? t('client_access.provider_filter_active', {
+                                    defaultValue: 'Active filter',
+                                  })
+                                : `${explicitlySelected}/${resource.authIndices.length} ${t('client_access.credentials')}`}
+                            </small>
+                          </span>
+                        </label>
+                      );
+                    })}
+                  </div>
+                </div>
+              ))}
             </div>
           )}
         </section>
