@@ -104,6 +104,8 @@ type reviewedInPlaceByteWrite struct {
 }
 
 var reviewedInPlaceByteWrites = map[string]reviewedInPlaceByteWrite{
+	"internal/runtime/executor/helps/codex_fingerprint.go":                                   {1, "copies a SHA-256 prefix into a local UUID array before formatting it"},
+	"sdk/cliproxy/auth/priority_health.go":                                                   {1, "copies health sample structs into a newly allocated ring buffer, not a JSON payload"},
 	"internal/runtime/executor/claude_signing.go":                                            {2, "writes CCH digits into bytes.Clone(body); the caller's body is never touched"},
 	"internal/runtime/executor/claude_executor_cloaking.go":                                  {1, "shifts []string headers to prepend a block; no byte of any payload is rewritten"},
 	"internal/runtime/executor/claude_executor_request.go":                                   {3, "shifts []string headers to insert a part; no byte of any payload is rewritten"},

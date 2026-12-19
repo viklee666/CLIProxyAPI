@@ -627,6 +627,7 @@ func TestAntigravityColdStart_RefreshesExpiredTokenUsingAuthProxy(t *testing.T) 
 	if errBuild != nil {
 		t.Fatalf("Build error: %v", errBuild)
 	}
+	cleanupTestService(t, svc)
 
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()

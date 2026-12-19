@@ -118,7 +118,7 @@ func TestOAuthRequestScopedErrors_DoesNotApplyToAPIKey(t *testing.T) {
 	m := NewManager(nil, nil, nil)
 	m.SetConfig(cfg)
 
-	// API key auth must not use oauth-request-scoped-errors
+	// A single 500 allows peer rotation, not a move to a lower priority tier.
 	auth1 := &Auth{
 		ID:         "auth-vertex-apikey",
 		Provider:   "vertex",
@@ -129,7 +129,7 @@ func TestOAuthRequestScopedErrors_DoesNotApplyToAPIKey(t *testing.T) {
 		ID:         "auth-vertex-apikey-2",
 		Provider:   "vertex",
 		Status:     StatusActive,
-		Attributes: map[string]string{"auth_kind": "apikey", "api_key": "test-key-2", "priority": "5"},
+		Attributes: map[string]string{"auth_kind": "apikey", "api_key": "test-key-2", "priority": "10"},
 	}
 
 	reg := registry.GetGlobalRegistry()
@@ -147,16 +147,21 @@ func TestOAuthRequestScopedErrors_DoesNotApplyToAPIKey(t *testing.T) {
 		t.Fatalf("register auth2: %v", err)
 	}
 
+	var firstID string
 	execCount := 0
 	exec := &mockCustomErrorExecutor{
 		identifier: "vertex",
 		executeFn: func(ctx context.Context, auth *Auth, req cliproxyexecutor.Request, opts cliproxyexecutor.Options) (cliproxyexecutor.Response, error) {
 			execCount++
 			if execCount == 1 {
+				firstID = auth.ID
 				return cliproxyexecutor.Response{}, customStatusError{
 					code: http.StatusInternalServerError,
 					msg:  `{"error": "internal_server_error"}`,
 				}
+			}
+			if auth.ID == firstID {
+				t.Fatalf("retried %s instead of rotating to its peer", firstID)
 			}
 			return cliproxyexecutor.Response{Payload: []byte(`{"success": true}`)}, nil
 		},

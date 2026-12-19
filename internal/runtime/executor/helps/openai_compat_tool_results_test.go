@@ -7,6 +7,21 @@ import (
 	"github.com/tidwall/gjson"
 )
 
+func TestNormalizeClaudeToolImagesTextOnly(t *testing.T) {
+	input := []byte(`{"messages":[{"role":"user","content":[
+		{"type":"tool_result","content":{"type":"image","source":{"url":"tool.png"}}},
+		{"type":"tool_result","content":[{"type":"text","text":"ok"}]},
+		{"type":"image","source":{"url":"user.png"}}
+	]}]}`)
+	got := gjson.GetBytes(NormalizeClaudeToolImagesTextOnly(input), "messages.0.content")
+	if got.Get("0.content").String() != openAIToolResultImageOmittedText || got.Get("1.content.0.text").String() != "ok" || got.Get("2.source.url").String() != "user.png" {
+		t.Fatalf("unexpected tool image normalization: %s", got.Raw)
+	}
+	if gjson.GetBytes(input, "messages.0.content.0.content.source.url").String() != "tool.png" {
+		t.Fatal("original payload was mutated")
+	}
+}
+
 func TestNormalizeOpenAIToolResultsTextOnly(t *testing.T) {
 	input := []byte(`{"messages":[
         {"role":"assistant","content":[{"type":"text","text":"before"}]},

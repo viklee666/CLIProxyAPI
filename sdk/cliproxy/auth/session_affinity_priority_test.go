@@ -212,8 +212,10 @@ func TestManagerSessionAffinityRebindOnQuotaPreservesBindingAcrossTransientFailo
 			lowID := provider + "-low"
 
 			manager := NewManager(nil, nil, nil)
+			// Ordinary transient errors permit rotation only within the same tier.
+			// Fill-first deterministically picks highID before lowID when both are ready.
 			affinity := NewSessionAffinitySelectorWithConfig(SessionAffinityConfig{
-				Fallback: &RoundRobinSelector{},
+				Fallback: &FillFirstSelector{},
 				TTL:      time.Hour,
 				RebindOn: SessionAffinityRebindOnQuota,
 			})
@@ -223,7 +225,7 @@ func TestManagerSessionAffinityRebindOnQuotaPreservesBindingAcrossTransientFailo
 
 			for _, auth := range []*Auth{
 				{ID: highID, Provider: provider, Status: StatusActive, Attributes: map[string]string{"priority": "1", AttributeSourceBackend: AuthSourceFile}},
-				{ID: lowID, Provider: provider, Status: StatusActive, Attributes: map[string]string{"priority": "0", AttributeSourceBackend: AuthSourceFile}},
+				{ID: lowID, Provider: provider, Status: StatusActive, Attributes: map[string]string{"priority": "1", AttributeSourceBackend: AuthSourceFile}},
 			} {
 				if _, errRegister := manager.Register(WithSkipPersist(ctx), auth); errRegister != nil {
 					t.Fatalf("Register(%s): %v", auth.ID, errRegister)
@@ -400,7 +402,7 @@ func TestManagerSessionAffinityRebindOnQuotaLCPPreservesBindingAcrossTransientFa
 	}
 	manager.MarkResult(ctx, Result{AuthID: highID, Provider: provider, Model: model, Success: true, Options: turn1})
 
-	// Turn 2 hits highID, fails with transient 502, fails over to lowID, and succeeds on lowID.
+	// An explicit overload permits temporary cross-tier failover without rebinding.
 	turn2 := makeTurnOpts(`{"messages":[{"role":"user","content":"turn 1 hello"},{"role":"assistant","content":"hi"},{"role":"user","content":"turn 2 question"}]}`)
 	got2Attempt1, _, errPick := manager.pickNext(ctx, provider, model, turn2, nil)
 	if errPick != nil || got2Attempt1 == nil || got2Attempt1.ID != highID {
@@ -411,7 +413,7 @@ func TestManagerSessionAffinityRebindOnQuotaLCPPreservesBindingAcrossTransientFa
 		Provider: provider,
 		Model:    model,
 		Success:  false,
-		Error:    &Error{HTTPStatus: http.StatusBadGateway, Message: "502 overloaded"},
+		Error:    &Error{HTTPStatus: http.StatusBadGateway, Code: "server_is_overloaded"},
 		Options:  turn2,
 	})
 
@@ -603,10 +605,10 @@ func TestManagerExecuteAndStreamRebindOnQuotaEndToEnd(t *testing.T) {
 				t.Fatalf("cold Execute = %q (err=%v), want %q", string(resp.Payload), errExec, highID)
 			}
 
-			// 2. Cascade transient errors on highID (502) and midID (503) during Execute -> fails over to lowID.
+			// 2. Explicit overloads unlock each lower tier even when cooldown is disabled.
 			failAuthErr = map[string]error{
-				highID: &Error{HTTPStatus: http.StatusBadGateway, Message: "502 overloaded"},
-				midID:  &Error{HTTPStatus: http.StatusServiceUnavailable, Message: "503 connect error"},
+				highID: credentialSweepError(http.StatusBadGateway),
+				midID:  credentialSweepError(http.StatusServiceUnavailable),
 			}
 			resp, errExec = manager.Execute(ctx, []string{provider}, req, opts)
 			if errExec != nil || string(resp.Payload) != lowID {
@@ -758,10 +760,10 @@ func TestManagerSessionAffinityRebindOnNeverRefusesFailoverAndPreservesBinding(t
 				}
 			}
 
-			// A new unbound session while highID is cooling down must still pick lowID.
+			// A single transient failure does not unlock the lower tier for new sessions.
 			gotOther, errOther := testCase.pick(manager, ctx, provider, model, otherOpts, nil)
-			if errOther != nil || gotOther == nil || gotOther.ID != lowID {
-				t.Fatalf("new session pick while highID unavailable = %v (err=%v), want %q", gotOther, errOther, lowID)
+			if errOther == nil || gotOther != nil {
+				t.Fatalf("new session escaped the cooling tier: %v (err=%v)", gotOther, errOther)
 			}
 
 			expireSessionAffinityPriorityModelCooldown(t, manager, highID, model)
@@ -797,6 +799,10 @@ func TestManagerSessionAffinityRebindOnNeverRefusesFailoverAndPreservesBinding(t
 					if !errors.As(errPick, &authErr) || authErr == nil || authErr.Code != "session_auth_unavailable" || authErr.HTTPStatus != http.StatusTooManyRequests {
 						t.Fatalf("blocked (%v) pick err = %v, want 429 session_auth_unavailable", blockErr, errPick)
 					}
+				}
+				// The bound session cannot move, but a fresh one can bypass an exhausted credential.
+				if gotOther, errOther = testCase.pick(manager, ctx, provider, model, otherOpts, nil); errOther != nil || gotOther == nil || gotOther.ID != lowID {
+					t.Fatalf("other session during %v = %v (err=%v), want %q", blockErr, gotOther, errOther, lowID)
 				}
 				expireSessionAffinityPriorityModelCooldown(t, manager, highID, model)
 				got, errPick = testCase.pick(manager, ctx, provider, model, opts, nil)

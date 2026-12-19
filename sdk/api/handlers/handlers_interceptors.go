@@ -234,7 +234,7 @@ func nextStreamChunk(ctx context.Context, pending *[]coreexecutor.StreamChunk, c
 		return chunk, true, false
 	}
 	if closed != nil && *closed {
-		return coreexecutor.StreamChunk{}, false, false
+		return coreexecutor.StreamChunk{}, false, ctx != nil && ctx.Err() != nil
 	}
 	var chunk coreexecutor.StreamChunk
 	var ok bool
@@ -250,7 +250,9 @@ func nextStreamChunk(ctx context.Context, pending *[]coreexecutor.StreamChunk, c
 	if !ok && closed != nil {
 		*closed = true
 	}
-	return chunk, ok, false
+	// Cancellation can also close the upstream channel. If both select cases
+	// are ready, a closed channel must not turn cancellation into success.
+	return chunk, ok, !ok && ctx != nil && ctx.Err() != nil
 }
 
 func appendStreamInterceptorHistory(history [][]byte, chunk []byte) [][]byte {

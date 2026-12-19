@@ -113,12 +113,17 @@ func newClaudeCancellationTestManager(t *testing.T, executor *claudeCancellation
 
 func requireClaudeCancellationNeutral(t *testing.T, manager *Manager, authID, model string) {
 	t.Helper()
+	requireClaudeRequestState(t, manager, authID, model, 0, 0)
+}
+
+func requireClaudeRequestState(t *testing.T, manager *Manager, authID, model string, wantFailed, wantSuccess int64) {
+	t.Helper()
 	auth, ok := manager.GetByID(authID)
 	if !ok || auth == nil {
 		t.Fatalf("GetByID(%q) did not return auth", authID)
 	}
-	if auth.Failed != 0 || auth.Success != 0 {
-		t.Fatalf("cancellation counted: failed=%d success=%d", auth.Failed, auth.Success)
+	if auth.Failed != wantFailed || auth.Success != wantSuccess {
+		t.Fatalf("request totals: failed=%d success=%d, want %d/%d", auth.Failed, auth.Success, wantFailed, wantSuccess)
 	}
 	if auth.Unavailable || !auth.NextRetryAfter.IsZero() {
 		t.Fatalf("auth was cooled: unavailable=%t next=%v", auth.Unavailable, auth.NextRetryAfter)

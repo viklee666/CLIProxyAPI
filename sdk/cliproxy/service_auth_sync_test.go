@@ -771,6 +771,13 @@ func TestHandleAuthUpdates_SameRevisionWaitDoesNotWaitForOtherAuthInBatch(t *tes
 	}
 }
 
+func newAuthSyncTestServer(t *testing.T, service *Service) *api.Server {
+	t.Helper()
+	cleanupTestService(t, service)
+	service.server = api.NewServer(service.cfg, service.coreManager, service.accessManager, service.configPath, service.serverOptions...)
+	return service.server
+}
+
 func TestEndToEndStatusPatch_RestoresModelsThroughServerPipeline(t *testing.T) {
 	authDir := t.TempDir()
 	fileName := "codex-e2e.json"
@@ -808,7 +815,7 @@ func TestEndToEndStatusPatch_RestoresModelsThroughServerPipeline(t *testing.T) {
 		t.Fatalf("Build() failed: %v", errBuild)
 	}
 
-	server := api.NewServer(service.cfg, service.coreManager, service.accessManager, service.configPath, service.serverOptions...)
+	server := newAuthSyncTestServer(t, service)
 	if server == nil {
 		t.Fatal("NewServer() returned nil")
 	}
@@ -1306,7 +1313,7 @@ func TestEndToEndAuthFileReplacement_RestoresModelsInV1ModelsWithoutRestart(t *t
 		t.Fatalf("Build() failed: %v", errBuild)
 	}
 
-	server := api.NewServer(service.cfg, service.coreManager, service.accessManager, service.configPath, service.serverOptions...)
+	server := newAuthSyncTestServer(t, service)
 	if server == nil {
 		t.Fatal("NewServer() returned nil")
 	}
@@ -1484,7 +1491,7 @@ func TestEndToEndAuthFilePatch_RestoresModelsInV1ModelsWithoutRestart(t *testing
 		t.Fatalf("Build() failed: %v", errBuild)
 	}
 
-	server := api.NewServer(service.cfg, service.coreManager, service.accessManager, service.configPath, service.serverOptions...)
+	server := newAuthSyncTestServer(t, service)
 	if server == nil {
 		t.Fatal("NewServer() returned nil")
 	}
