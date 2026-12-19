@@ -2682,7 +2682,21 @@
       "config_source_none": "未儲存",
       "cpa_usage_enabled": "CPA 用量統計",
       "cpa_retention": "CPA 資料保留時間",
-      "cpa_retention_value": "{{seconds}} 秒"
+      "cpa_retention_value": "{{seconds}} 秒",
+      "usage_cleanup_title": "清理請求歷史",
+      "usage_cleanup_hint": "只會刪除請求監控歷史，不會刪除 CPA 帳號、設定或模型價格。清理後會重建統計彙總並壓縮 SQLite 檔案。",
+      "usage_cleanup_days": "保留最近幾天",
+      "usage_cleanup_days_hint": "刪除早於指定天數的請求記錄，範圍為 1 到 36500 天。",
+      "usage_cleanup_actions": "清理操作",
+      "usage_cleanup_delete_old": "刪除較早記錄",
+      "usage_cleanup_delete_all": "清空全部歷史",
+      "usage_cleanup_days_invalid": "請輸入 1 到 36500 之間的整數天數。",
+      "usage_cleanup_confirm": "確定刪除 {{days}} 天以前的所有請求歷史嗎？此操作無法復原。",
+      "usage_cleanup_delete_all_confirm": "確定清空全部請求歷史嗎？此操作無法復原，帳號和設定不會被刪除。",
+      "usage_cleanup_success": "已刪除 {{count}} 筆請求記錄，剩餘 {{remaining}} 筆。",
+      "usage_cleanup_compacted": "資料庫已壓縮。",
+      "usage_cleanup_compact_failed": "記錄已刪除，但資料庫壓縮未完成，可稍後重試。",
+      "usage_cleanup_failed": "清理請求歷史失敗"
     },
     "visual": {
       "notice": "視覺化模式涵蓋常用欄位，未涵蓋的設定仍需在原始檔模式中查看或編輯。",

@@ -2648,7 +2648,21 @@
       "config_source_none": "Не сохранено",
       "cpa_usage_enabled": "Статистика использования CPA",
       "cpa_retention": "Хранение данных CPA",
-      "cpa_retention_value": "{{seconds}} с"
+      "cpa_retention_value": "{{seconds}} с",
+      "usage_cleanup_title": "Очистка истории запросов",
+      "usage_cleanup_hint": "Удаляется только история мониторинга запросов. Аккаунты CPA, настройки и цены моделей не затрагиваются. После очистки сводки будут пересобраны, а SQLite сжат.",
+      "usage_cleanup_days": "Сохранить последние дни",
+      "usage_cleanup_days_hint": "Удалить записи старше указанного числа дней (от 1 до 36500).",
+      "usage_cleanup_actions": "Действия очистки",
+      "usage_cleanup_delete_old": "Удалить старые записи",
+      "usage_cleanup_delete_all": "Удалить всю историю",
+      "usage_cleanup_days_invalid": "Введите целое число от 1 до 36500.",
+      "usage_cleanup_confirm": "Удалить историю запросов старше {{days}} дней? Это действие нельзя отменить.",
+      "usage_cleanup_delete_all_confirm": "Удалить всю историю запросов? Это действие нельзя отменить. Аккаунты CPA и настройки сохранятся.",
+      "usage_cleanup_success": "Удалено записей запросов: {{count}}, осталось: {{remaining}}.",
+      "usage_cleanup_compacted": "База данных сжата.",
+      "usage_cleanup_compact_failed": "Записи удалены, но сжатие базы не завершилось. Повторите позже.",
+      "usage_cleanup_failed": "Не удалось очистить историю запросов"
     },
     "visual": {
       "notice": "Визуальный режим охватывает основные поля. Остальные параметры config.yaml по-прежнему нужно проверять или редактировать в режиме исходника.",

@@ -2688,7 +2688,21 @@
       "config_source_none": "Not saved",
       "cpa_usage_enabled": "CPA Usage Statistics",
       "cpa_retention": "CPA data retention",
-      "cpa_retention_value": "{{seconds}}s"
+      "cpa_retention_value": "{{seconds}}s",
+      "usage_cleanup_title": "Clean Request History",
+      "usage_cleanup_hint": "This removes request monitoring history only. CPA accounts, configuration, and model prices are not affected. Rollups are rebuilt and the SQLite file is compacted after cleanup.",
+      "usage_cleanup_days": "Keep recent days",
+      "usage_cleanup_days_hint": "Delete request records older than this many days (1 to 36500).",
+      "usage_cleanup_actions": "Cleanup actions",
+      "usage_cleanup_delete_old": "Delete older records",
+      "usage_cleanup_delete_all": "Delete all history",
+      "usage_cleanup_days_invalid": "Enter an integer from 1 to 36500 days.",
+      "usage_cleanup_confirm": "Delete all request history older than {{days}} days? This cannot be undone.",
+      "usage_cleanup_delete_all_confirm": "Delete all request history? This cannot be undone. CPA accounts and configuration will remain.",
+      "usage_cleanup_success": "Deleted {{count}} request records; {{remaining}} remain.",
+      "usage_cleanup_compacted": "The database was compacted.",
+      "usage_cleanup_compact_failed": "Records were deleted, but database compaction did not finish. You can retry later.",
+      "usage_cleanup_failed": "Failed to clean request history"
     },
     "visual": {
       "notice": "Visual mode covers common fields. Review or edit unsupported config.yaml entries in source mode.",
