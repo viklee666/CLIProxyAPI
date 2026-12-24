@@ -95,7 +95,6 @@ func TestCodexStreamDisconnectAfterHeadersFailsOver(t *testing.T) {
 			}); errRegister != nil {
 				t.Fatal(errRegister)
 			}
-
 			// Test ExecuteStream directly via Conductor
 			req := cliproxyexecutor.Request{
 				Model:   model,

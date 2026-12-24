@@ -3,6 +3,8 @@ package helps
 import (
 	"bytes"
 	"context"
+	"fmt"
+	"strings"
 
 	"github.com/MoeForge/moego/ojson"
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/util"
@@ -12,6 +14,35 @@ import (
 
 // ApplyPatchUpstreamErrorMessage deliberately excludes upstream JSON and patch text.
 const ApplyPatchUpstreamErrorMessage = "Invalid apply_patch tool arguments received from upstream."
+
+// OpenAICompatApplyPatch handles only the winning custom apply_patch declaration.
+// Never retain argument text or include arbitrary decoder errors in diagnostics.
+type OpenAICompatApplyPatch struct {
+	Diagnostic string
+}
+
+func (p *OpenAICompatApplyPatch) CanBeBarePrefix(raw string) bool {
+	// Only inspect the marker here. Recovery validates UTF-8 on the complete patch.
+	return canBeBareApplyPatchPrefix(raw)
+}
+
+func (p *OpenAICompatApplyPatch) RecoverBare(raw string) (string, bool) {
+	return recoverBareApplyPatch(raw)
+}
+
+func (p *OpenAICompatApplyPatch) Reject(err error, arguments string) {
+	reason := applyPatchReasonCode(err.Error())
+	if reason == "other" && strings.HasPrefix(err.Error(), "decode apply_patch ") {
+		reason = "invalid JSON arguments"
+	}
+	p.Diagnostic = fmt.Sprintf("%s reason=%q", ApplyPatchUpstreamErrorMessage, reason)
+	// An early EOF may leave no arguments attributable to a specific tool.
+	if arguments == "" && reason == "upstream apply_patch stream ended before protocol completion" {
+		return
+	}
+	shape := applyPatchShape(strings.TrimLeft(arguments, " \t\r\n"), len(arguments))
+	p.Diagnostic += fmt.Sprintf(" bytes=%d shape=%s", len(arguments), shape)
+}
 
 // TranslatedClaudeErrorPayload returns the raw JSON payload when a non-streaming
 // translation to Claude format produced a terminal error object instead of a message.
@@ -75,9 +106,20 @@ func PublishTranslatedClaudeStreamFailure(ctx context.Context, retainedErr error
 	return true
 }
 
+// StopTranslatedClaudeStreamCommitted publishes failure usage and marks the terminal error as committed.
+// This is used when an upstream HTTP 200 response has already committed the request even though
+// the translated payload contains a terminal error before any visible output.
+func StopTranslatedClaudeStreamCommitted(ctx context.Context, retainedErr *error, reporter *UsageReporter, streamUsage *StreamUsageBuffer, out chan<- cliproxyexecutor.StreamChunk) bool {
+	return stopTranslatedClaudeStream(ctx, retainedErr, reporter, streamUsage, out, true)
+}
+
 // StopTranslatedClaudeStream publishes failure usage and propagates a terminal StreamChunk.Err
 // once after a translated Claude stream emitted an SSE error event.
 func StopTranslatedClaudeStream(ctx context.Context, retainedErr *error, reporter *UsageReporter, streamUsage *StreamUsageBuffer, out chan<- cliproxyexecutor.StreamChunk) bool {
+	return stopTranslatedClaudeStream(ctx, retainedErr, reporter, streamUsage, out, false)
+}
+
+func stopTranslatedClaudeStream(ctx context.Context, retainedErr *error, reporter *UsageReporter, streamUsage *StreamUsageBuffer, out chan<- cliproxyexecutor.StreamChunk, committed bool) bool {
 	if retainedErr == nil || *retainedErr == nil {
 		return false
 	}
@@ -85,12 +127,12 @@ func StopTranslatedClaudeStream(ctx context.Context, retainedErr *error, reporte
 	*retainedErr = nil
 	PublishTranslatedClaudeStreamFailure(ctx, err, reporter, streamUsage)
 	select {
-	case out <- cliproxyexecutor.StreamChunk{Err: err}:
+	case out <- cliproxyexecutor.StreamChunk{Err: err, Committed: committed}:
 		return true
 	default:
 	}
 	select {
-	case out <- cliproxyexecutor.StreamChunk{Err: err}:
+	case out <- cliproxyexecutor.StreamChunk{Err: err, Committed: committed}:
 	case <-ctx.Done():
 	}
 	return true

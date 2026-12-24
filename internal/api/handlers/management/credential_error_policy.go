@@ -7,8 +7,8 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
-	"github.com/router-for-me/CLIProxyAPI/v7/internal/config"
-	coreauth "github.com/router-for-me/CLIProxyAPI/v7/sdk/cliproxy/auth"
+	"github.com/router-for-me/CLIProxyAPI/v8/internal/config"
+	coreauth "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/auth"
 )
 
 // GetCoolingCredentials includes both credential-wide and per-model local cooldowns.
@@ -65,7 +65,7 @@ func (h *Handler) UnfreezeCredential(c *gin.Context) {
 		c.JSON(http.StatusConflict, gin.H{"error": "credential is disabled; re-enable it first"})
 		return
 	}
-	updated, _, errReset := h.authManager.ResetQuota(c.Request.Context(), auth.ID)
+	updated, _, errReset := h.authManager.ResetCooldowns(c.Request.Context(), auth.ID)
 	if errReset != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": errReset.Error()})
 		return

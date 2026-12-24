@@ -134,31 +134,27 @@ type apiKeyConfigIdentity interface {
 }
 
 func apiKeyConfigAuthIndices[T apiKeyConfigIdentity](entries []T, kind string, liveIndexByID map[string]string) []string {
-	indices := make([]string, len(entries))
-	idGen := synthesizer.NewStableIDGenerator()
-	legacyIDGen := synthesizer.NewStableIDGenerator()
-	provider := strings.TrimSuffix(kind, ":apikey")
-	for i := range entries {
-		key := strings.TrimSpace(entries[i].GetAPIKey())
-		base := strings.TrimSpace(entries[i].GetBaseURL())
-		if key == "" && base == "" {
-			continue
+	cfg := &config.Config{}
+	switch typed := any(entries).(type) {
+	case []config.GeminiKey:
+		if kind == "gemini-interactions:apikey" {
+			cfg.InteractionsKey = typed
+		} else {
+			cfg.GeminiKey = typed
 		}
-		id, _ := idGen.Next(kind, key, base, strings.TrimSpace(entries[i].GetProxyURL()), strings.TrimSpace(entries[i].GetPrefix()), config.FormatSortedHeaders(entries[i].GetHeaders()))
-		if key != "" {
-			legacyID, _ := legacyIDGen.Next(kind, key, base)
-			if liveIndexByID[id] == "" && liveIndexByID[legacyID] != "" {
-				id = legacyID
-			}
+	case []config.ClaudeKey:
+		cfg.ClaudeKey = typed
+	case []config.CodexKey:
+		switch kind {
+		case "xai:apikey":
+			cfg.XAIKey = typed
+		case "meta:apikey":
+			cfg.MetaKey = typed
+		default:
+			cfg.CodexKey = typed
 		}
-		indices[i] = configAuthIndex(liveIndexByID, &coreauth.Auth{
-			ID:       id,
-			Provider: provider,
-			Attributes: map[string]string{
-				"api_key":  key,
-				"base_url": strings.TrimSpace(entries[i].GetBaseURL()),
-			},
-		})
+	case []config.DecisionsKey:
+		cfg.DecisionsKey = typed
 	}
 	return synthesizedConfigAuthIndices(cfg, len(entries), liveIndexByID)
 }
@@ -310,10 +306,9 @@ func findVertexConfigIndexByAuthIndex(entries []config.VertexCompatKey, target s
 
 func findConfigAuthIndex(indices []string, target string) int {
 	target = strings.TrimSpace(target)
-	if target == "" || len(entries) == 0 || len(liveIndexByID) == 0 {
+	if target == "" || len(indices) == 0 {
 		return -1
 	}
-	indices := apiKeyConfigAuthIndices(entries, kind, liveIndexByID)
 	for i, authIndex := range indices {
 		if authIndex == target {
 			return i

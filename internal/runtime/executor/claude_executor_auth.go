@@ -8,6 +8,7 @@ import (
 
 	claudeauth "github.com/router-for-me/CLIProxyAPI/v8/internal/auth/claude"
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/runtime/executor/helps"
+	sdkauth "github.com/router-for-me/CLIProxyAPI/v8/sdk/auth"
 	cliproxyauth "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/auth"
 	log "github.com/sirupsen/logrus"
 )
@@ -18,6 +19,16 @@ const (
 )
 
 type claudeOAuthProfileFetcher func(context.Context, *cliproxyauth.Auth, string) (*claudeauth.OAuthProfile, error)
+type claudeOAuthTokenRefresher func(context.Context, *cliproxyauth.Auth, string) (*claudeauth.ClaudeTokenData, error)
+
+func storeClaudeMetadataString(auth *cliproxyauth.Auth, key, value string) {
+	if auth == nil {
+		return
+	}
+	auth.MutateMetadata(func(metadata map[string]any) {
+		claudeauth.StoreMetadataStringIn(metadata, key, value)
+	})
+}
 
 func (e *ClaudeExecutor) ShouldPrepareRequestAuth(auth *cliproxyauth.Auth) bool {
 	apiKey, _ := claudeCreds(auth)
@@ -34,12 +45,16 @@ func isClaudeSetupToken(auth *cliproxyauth.Auth, apiKey string) bool {
 	if !isClaudeOAuthToken(apiKey) || auth == nil {
 		return false
 	}
-	if auth.ReadMetadataBool("skip_account_profile") ||
-		auth.ReadMetadataBool("is_setup_token") ||
-		auth.ReadMetadataBool("setup_token") {
+	if auth.ReadMetadataBool("skip_account_profile") {
 		return true
 	}
-	if kind := strings.ToLower(strings.TrimSpace(auth.ReadAttribute("auth_kind"))); kind == "setup_token" || kind == "setup-token" {
+	if auth.ReadMetadataBool("is_setup_token") {
+		return true
+	}
+	if auth.ReadMetadataBool("setup_token") {
+		return true
+	}
+	if kind := strings.ToLower(auth.ReadAttribute("auth_kind")); kind == "setup_token" || kind == "setup-token" {
 		return true
 	}
 	scopes := strings.ToLower(auth.ReadMetadataString("scopes"))
@@ -85,7 +100,8 @@ func (e *ClaudeExecutor) PrepareRequestAuth(ctx context.Context, auth *cliproxya
 		if seed == "" {
 			seed = "claude-setup-token|" + apiKey
 		}
-		storeClaudeAccountUUIDFallback(auth, helps.StableClaudeCLIAccountUUID(seed))
+		storeClaudeMetadataString(auth, "account_uuid", helps.StableClaudeCLIAccountUUID(seed))
+		storeClaudeMetadataString(auth, claudeAccountProfileCheckedAtKey, time.Now().UTC().Format(time.RFC3339))
 		return auth, nil
 	}
 
@@ -94,47 +110,32 @@ func (e *ClaudeExecutor) PrepareRequestAuth(ctx context.Context, auth *cliproxya
 		if errContext := ctx.Err(); errContext != nil {
 			return nil, errContext
 		}
-		if isClaudeOAuthScope403(errProfile) {
-			log.Debugf("Claude OAuth account profile lookup returned 403 for auth %s: %v (falling back to stable credential identity)", auth.ID, errProfile)
-		} else {
-			log.Debugf("Claude OAuth account profile lookup failed for auth %s: %v (falling back to stable credential identity)", auth.ID, errProfile)
+		log.Debugf("Claude OAuth account profile lookup failed for auth %s (falling back to stable credential identity)", auth.ID)
+		seed := helps.ClaudeCLIAuthIdentitySeed(auth)
+		if seed == "" {
+			seed = "claude-oauth-fallback|" + apiKey
 		}
-		storeClaudeOAuthAccountUUIDFallback(auth, apiKey)
+		storeClaudeMetadataString(auth, "account_uuid", helps.StableClaudeCLIAccountUUID(seed))
+		storeClaudeMetadataString(auth, claudeAccountProfileCheckedAtKey, time.Now().UTC().Format(time.RFC3339))
 		return auth, nil
 	}
 	if profile == nil || strings.TrimSpace(profile.Account.UUID) == "" {
 		log.Debugf("Claude OAuth account profile lookup returned empty account UUID for auth %s (falling back to stable credential identity)", auth.ID)
-		storeClaudeOAuthAccountUUIDFallback(auth, apiKey)
+		seed := helps.ClaudeCLIAuthIdentitySeed(auth)
+		if seed == "" {
+			seed = "claude-oauth-fallback|" + apiKey
+		}
+		storeClaudeMetadataString(auth, "account_uuid", helps.StableClaudeCLIAccountUUID(seed))
+		storeClaudeMetadataString(auth, claudeAccountProfileCheckedAtKey, time.Now().UTC().Format(time.RFC3339))
 		return auth, nil
 	}
-	checkedAt := time.Now().UTC().Format(time.RFC3339)
-	auth.MutateMetadata(func(meta map[string]any) {
-		claudeauth.StoreMetadataStringIn(meta, "account_uuid", profile.Account.UUID)
-		claudeauth.StoreMetadataStringIn(meta, "email", profile.Account.Email)
-		claudeauth.StoreMetadataStringIn(meta, "organization_uuid", profile.Organization.UUID)
-		claudeauth.StoreMetadataStringIn(meta, "organization_name", profile.Organization.Name)
-		claudeauth.StoreMetadataStringIn(meta, claudeAccountProfileCheckedAtKey, checkedAt)
-	})
+	storeClaudeMetadataString(auth, "account_uuid", profile.Account.UUID)
+	storeClaudeMetadataString(auth, "email", profile.Account.Email)
+	storeClaudeMetadataString(auth, "organization_uuid", profile.Organization.UUID)
+	storeClaudeMetadataString(auth, "organization_name", profile.Organization.Name)
+	sdkauth.SyncClaudePlanMetadata(auth, profile.Organization.OrganizationType, profile.Organization.RateLimitTier, true)
+	storeClaudeMetadataString(auth, claudeAccountProfileCheckedAtKey, time.Now().UTC().Format(time.RFC3339))
 	return auth, nil
-}
-
-func storeClaudeOAuthAccountUUIDFallback(auth *cliproxyauth.Auth, apiKey string) {
-	seed := helps.ClaudeCLIAuthIdentitySeed(auth)
-	if seed == "" {
-		seed = "claude-oauth-fallback|" + apiKey
-	}
-	storeClaudeAccountUUIDFallback(auth, helps.StableClaudeCLIAccountUUID(seed))
-}
-
-func storeClaudeAccountUUIDFallback(auth *cliproxyauth.Auth, accountUUID string) {
-	if auth == nil {
-		return
-	}
-	checkedAt := time.Now().UTC().Format(time.RFC3339)
-	auth.MutateMetadata(func(meta map[string]any) {
-		claudeauth.StoreMetadataStringIn(meta, "account_uuid", accountUUID)
-		claudeauth.StoreMetadataStringIn(meta, claudeAccountProfileCheckedAtKey, checkedAt)
-	})
 }
 
 func (e *ClaudeExecutor) fetchClaudeOAuthProfile(ctx context.Context, auth *cliproxyauth.Auth, apiKey string) (*claudeauth.OAuthProfile, error) {
@@ -161,31 +162,5 @@ func (e *ClaudeExecutor) Refresh(ctx context.Context, auth *cliproxyauth.Auth) (
 	if auth == nil {
 		return nil, fmt.Errorf("claude executor: auth is nil")
 	}
-	refreshToken := auth.ReadMetadataString("refresh_token")
-	if refreshToken == "" {
-		refreshToken = auth.ReadMetadataString("refreshToken")
-	}
-	if refreshToken == "" {
-		return auth, nil
-	}
-	svc := claudeauth.NewClaudeAuthWithProxyURL(e.cfg, auth.ProxyURL)
-	td, err := svc.RefreshTokensWithRetry(ctx, refreshToken, 3)
-	if err != nil {
-		return nil, err
-	}
-	lastRefresh := time.Now().Format(time.RFC3339)
-	auth.MutateMetadata(func(meta map[string]any) {
-		claudeauth.StoreMetadataValueIn(meta, "access_token", td.AccessToken)
-		claudeauth.StoreMetadataStringIn(meta, "refresh_token", td.RefreshToken)
-		// Profile fields are optional when token rotation succeeds but the follow-up
-		// profile lookup fails. Never erase the previously resolved credential identity.
-		claudeauth.StoreMetadataStringIn(meta, "email", td.Email)
-		claudeauth.StoreMetadataStringIn(meta, "account_uuid", td.AccountUUID)
-		claudeauth.StoreMetadataStringIn(meta, "organization_uuid", td.OrganizationUUID)
-		claudeauth.StoreMetadataStringIn(meta, "organization_name", td.OrganizationName)
-		claudeauth.StoreMetadataValueIn(meta, "expired", td.Expire)
-		claudeauth.StoreMetadataValueIn(meta, "type", "claude")
-		claudeauth.StoreMetadataValueIn(meta, "last_refresh", lastRefresh)
-	})
-	return auth, nil
+	return sdkauth.RefreshClaude(ctx, e.cfg, auth, nil, e.oauthTokenRefresher)
 }

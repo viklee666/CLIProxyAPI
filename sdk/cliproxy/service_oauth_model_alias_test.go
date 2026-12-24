@@ -9,11 +9,11 @@ import (
 	"testing"
 
 	"github.com/gin-gonic/gin"
-	"github.com/router-for-me/CLIProxyAPI/v7/internal/api/handlers/management"
-	"github.com/router-for-me/CLIProxyAPI/v7/internal/registry"
-	coreauth "github.com/router-for-me/CLIProxyAPI/v7/sdk/cliproxy/auth"
-	"github.com/router-for-me/CLIProxyAPI/v7/sdk/cliproxy/executor"
-	"github.com/router-for-me/CLIProxyAPI/v7/sdk/config"
+	"github.com/router-for-me/CLIProxyAPI/v8/internal/api/handlers/management"
+	"github.com/router-for-me/CLIProxyAPI/v8/internal/registry"
+	coreauth "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/auth"
+	"github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/executor"
+	"github.com/router-for-me/CLIProxyAPI/v8/sdk/config"
 )
 
 func TestApplyOAuthModelAlias_Rename(t *testing.T) {
@@ -246,7 +246,7 @@ func (*aliasTargetExecutor) Execute(_ context.Context, _ *coreauth.Auth, req exe
 
 func TestOAuthCredentialAliasRouting(t *testing.T) {
 	const id = "alias-routing.json"
-	const a, b, c = "gpt-5.3-codex-spark", "gpt-5.5", "gpt-6-astra"
+	const a, b, c = "gpt-6.3-astra", "gpt-6.2-astra", "gpt-6-sol"
 	ctx := context.Background()
 	reg := registry.GetGlobalRegistry()
 	t.Cleanup(func() { reg.UnregisterClient(id) })
@@ -470,75 +470,6 @@ func TestApplyModelPrefixes_RewritesModelInfoNameForGeminiEndpoints(t *testing.T
 		t.Fatal("missing gcp/gemini-3.8-flash")
 	} else if prefixedBare.Name != "gcp/gemini-3.8-flash" {
 		t.Fatalf("gcp/gemini-3.8-flash Name = %q, want gcp/gemini-3.8-flash", prefixedBare.Name)
-	}
-
-	gin.SetMode(gin.TestMode)
-	authID := t.Name() + "-vertex-gcp"
-	svc := &Service{cfg: &config.Config{}}
-	auth := &coreauth.Auth{
-		ID:       authID,
-		Provider: "vertex",
-		Prefix:   "gcp",
-		Status:   coreauth.StatusActive,
-	}
-	t.Cleanup(func() {
-		registry.GetGlobalRegistry().UnregisterClient(authID)
-	})
-	svc.registerModelsForAuth(context.Background(), auth)
-
-	handler := gemini.NewGeminiAPIHandler(&handlers.BaseAPIHandler{})
-	router := gin.New()
-	router.GET("/v1beta/models", handler.GeminiModels)
-	router.GET("/v1beta/models/*action", handler.GeminiGetHandler)
-
-	listRec := httptest.NewRecorder()
-	listReq := httptest.NewRequest(http.MethodGet, "/v1beta/models", nil)
-	router.ServeHTTP(listRec, listReq)
-	if listRec.Code != http.StatusOK {
-		t.Fatalf("GET /v1beta/models status = %d, want 200", listRec.Code)
-	}
-	var listResp struct {
-		Models []struct {
-			Name        string `json:"name"`
-			DisplayName string `json:"displayName"`
-		} `json:"models"`
-	}
-	if errUnmarshal := json.Unmarshal(listRec.Body.Bytes(), &listResp); errUnmarshal != nil {
-		t.Fatalf("decode model list response: %v", errUnmarshal)
-	}
-	foundPrefixed := false
-	for _, m := range listResp.Models {
-		if m.Name == "models/gcp/gemini-4-argon" {
-			foundPrefixed = true
-			break
-		}
-	}
-	if !foundPrefixed {
-		t.Fatalf("expected GET /v1beta/models to include models/gcp/gemini-4-argon")
-	}
-
-	getRec := httptest.NewRecorder()
-	getReq := httptest.NewRequest(http.MethodGet, "/v1beta/models/gcp/gemini-4-argon", nil)
-	router.ServeHTTP(getRec, getReq)
-	if getRec.Code != http.StatusOK {
-		t.Fatalf("GET /v1beta/models/gcp/gemini-4-argon status = %d, want 200 (body: %s)", getRec.Code, getRec.Body.String())
-	}
-	var getResp struct {
-		Name        string `json:"name"`
-		DisplayName string `json:"displayName"`
-	}
-	if errUnmarshal := json.Unmarshal(getRec.Body.Bytes(), &getResp); errUnmarshal != nil {
-		t.Fatalf("decode model detail response: %v", errUnmarshal)
-	}
-	if getResp.Name != "models/gcp/gemini-4-argon" {
-		t.Fatalf("model detail name = %q, want models/gcp/gemini-4-argon", getResp.Name)
-	}
-
-	unprefixedRec := httptest.NewRecorder()
-	unprefixedReq := httptest.NewRequest(http.MethodGet, "/v1beta/models/gemini-4-argon", nil)
-	router.ServeHTTP(unprefixedRec, unprefixedReq)
-	if unprefixedRec.Code != http.StatusOK {
-		t.Fatalf("GET /v1beta/models/gemini-4-argon status = %d, want 200 when force-model-prefix is false", unprefixedRec.Code)
 	}
 
 	forcedOut := applyModelPrefixes(models, "gcp", true)

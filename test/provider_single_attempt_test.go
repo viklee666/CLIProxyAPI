@@ -126,8 +126,11 @@ func TestConfigProvidersForwardEachDownstreamRequestOnce(t *testing.T) {
 						if provider == "openai-compatible-keyless" && request > 6 && status != 400 && status != 409 && status != 422 && status != 503 {
 							wantStatus, wantAttempts = http.StatusServiceUnavailable, 6
 						}
-						if got := received.Load(); got != int32(request) {
-							t.Fatalf("%d downstream requests produced %d upstream requests", request, got)
+						if response.Code != wantStatus {
+							t.Fatalf("downstream status=%d, want %d; body=%s", response.Code, wantStatus, response.Body.String())
+						}
+						if got := received.Load(); got != wantAttempts {
+							t.Fatalf("%d downstream requests produced %d upstream requests, want %d", request, got, wantAttempts)
 						}
 					}
 				})

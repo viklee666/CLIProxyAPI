@@ -5,7 +5,7 @@ import (
 	"net/http"
 	"time"
 
-	cliproxyexecutor "github.com/router-for-me/CLIProxyAPI/v7/sdk/cliproxy/executor"
+	cliproxyexecutor "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/executor"
 )
 
 // requestScopedRetryBudget is shared by stream startup and bootstrap so changing
@@ -42,11 +42,11 @@ func (m *Manager) retryRequestScopedError(ctx context.Context, auth *Auth, err e
 		if errCancel := requestCancellation(ctx, err); errCancel != nil {
 			return errCancel
 		}
-		if cliproxyexecutor.RequestScopedRetriesDisabled(ctx) || cliproxyexecutor.RequiredUpstreamWebsocket(ctx) {
+		if isExplicitRequestStopWrapper(err) || cliproxyexecutor.RequestScopedRetriesDisabled(ctx) || cliproxyexecutor.RequiredUpstreamWebsocket(ctx) {
 			logScopedRetry(ctx, auth, err, "disabled", budget.used, budget.limit)
 			return err
 		}
-		rule, ok := matchRequestScopedErrorRule(auth, err, m.runtimeConfigSnapshot())
+		rule, ok := matchRequestScopedErrorRule(auth, err, m.requestScopedErrorConfig(ctx))
 		if !ok || rule.RetryCount <= 0 {
 			if statusCodeFromError(err) == http.StatusBadGateway && auth.AuthSourceKind() == AuthSourceConfig {
 				logScopedRetry(ctx, auth, err, "no_matching_retry", budget.used, budget.limit)

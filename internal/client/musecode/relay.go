@@ -204,6 +204,7 @@ func (h *Handler) Handle(c *gin.Context) {
 					}
 					action, okAction := h.markFailure(ctx, selected, errPrep, nil, prepareSeq)
 					if isRequestScopedContinue(action, okAction) {
+						ctx = auth.WithRequestScopedFailover(ctx, selected, selectionOpts)
 						lastResp = nil
 						lastErr = errPrep
 						continue
@@ -225,6 +226,7 @@ func (h *Handler) Handle(c *gin.Context) {
 				return
 			}
 			if isRequestScopedContinue(action, okAction) {
+				ctx = auth.WithRequestScopedFailover(ctx, selected, selectionOpts)
 				lastResp = nil
 				lastErr = errAttempt
 				continue
@@ -233,6 +235,7 @@ func (h *Handler) Handle(c *gin.Context) {
 			return
 		}
 		if isRequestScopedContinue(action, okAction) {
+			ctx = auth.WithRequestScopedFailover(ctx, selected, selectionOpts)
 			lastResp = respAttempt
 			lastErr = nil
 			continue

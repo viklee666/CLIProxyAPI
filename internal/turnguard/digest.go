@@ -5,8 +5,8 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/router-for-me/CLIProxyAPI/v7/internal/config"
-	"github.com/tidwall/gjson"
+	"github.com/MoeForge/moego/ojson"
+	"github.com/router-for-me/CLIProxyAPI/v8/internal/config"
 )
 
 func clip(s string, limit int) string {
@@ -53,7 +53,7 @@ func excerpt(s string, limit int) string {
 
 // Extract visible text and selected tool details, skipping private reasoning,
 // image data and protocol-specific signatures.
-func buildDigest(items []gjson.Result, cut int, cfg config.TurnGuardConfig) string {
+func buildDigest(items []ojson.Result, cut int, cfg config.TurnGuardConfig) string {
 	tag := "turn-guard-checkpoint"
 	if cfg.Mode == "handoff" {
 		tag = "turn-guard-session-handoff"
@@ -80,18 +80,18 @@ func buildDigest(items []gjson.Result, cut int, cfg config.TurnGuardConfig) stri
 		}
 		history = append(history, line)
 	}
-	tool := func(name string, args gjson.Result) {
+	tool := func(name string, args ojson.Result) {
 		if name == "" {
 			return
 		}
-		if args.Type == gjson.String && strings.HasPrefix(args.Str, "{") {
-			args = gjson.Parse(args.Str)
+		if args.Type == ojson.String && strings.HasPrefix(args.String(), "{") {
+			args = ojson.Parse(args.String())
 		}
 		switch name {
 		case "apply_patch":
-			patch := args.Str
+			patch := args.String()
 			if args.IsObject() {
-				patch = args.Get("input").Str
+				patch = args.Get("input").String()
 			}
 			for line := range strings.SplitSeq(patch, "\n") {
 				if strings.HasPrefix(line, "*** ") && strings.Contains(line, ": ") {
@@ -101,19 +101,19 @@ func buildDigest(items []gjson.Result, cut int, cfg config.TurnGuardConfig) stri
 		case "update_plan":
 			add("Plan", args.Get("plan").Raw)
 		case "update_goal", "create_goal":
-			if goal := args.Get("objective").Str; goal != "" {
+			if goal := args.Get("objective").String(); goal != "" {
 				add("Goal", goal)
 			} else {
-				add("Goal", args.Get("status").Str)
+				add("Goal", args.Get("status").String())
 			}
 		case "exec_command":
-			add("Command", args.Get("cmd").Str)
+			add("Command", args.Get("cmd").String())
 		default:
 			add("Tool", name)
 		}
 	}
 	for _, item := range items {
-		role, kind := item.Get("role").Str, item.Get("type").Str
+		role, kind := item.Get("role").String(), item.Get("type").String()
 		if role == "" {
 			role = kind
 		}
@@ -125,34 +125,34 @@ func buildDigest(items []gjson.Result, cut int, cfg config.TurnGuardConfig) stri
 			if !args.Exists() {
 				args = item.Get("input")
 			}
-			tool(item.Get("name").Str, args)
+			tool(item.Get("name").String(), args)
 		}
 		for _, call := range item.Get("tool_calls").Array() {
-			tool(call.Get("function.name").Str, call.Get("function.arguments"))
+			tool(call.Get("function.name").String(), call.Get("function.arguments"))
 		}
 		for _, key := range []string{"content", "parts", "output", "result"} {
 			value := item.Get(key)
-			if value.Type == gjson.String {
-				add(role, value.Str)
+			if value.Type == ojson.String {
+				add(role, value.String())
 				continue
 			}
 			for _, part := range value.Array() {
 				if part.Get("thought").Bool() {
 					continue
 				}
-				switch part.Get("type").Str {
+				switch part.Get("type").String() {
 				case "thinking", "redacted_thinking":
 					continue
 				case "image", "image_url", "input_image":
 					add(role, "[image]")
 				case "tool_use":
-					tool(part.Get("name").Str, part.Get("input"))
+					tool(part.Get("name").String(), part.Get("input"))
 				case "tool_result":
-					add("Result", part.Get("content").Str)
+					add("Result", part.Get("content").String())
 				default:
-					add(role, part.Get("text").Str)
-					tool(part.Get("functionCall.name").Str, part.Get("functionCall.args"))
-					add("Result", part.Get("functionResponse.response.output").Str)
+					add(role, part.Get("text").String())
+					tool(part.Get("functionCall.name").String(), part.Get("functionCall.args"))
+					add("Result", part.Get("functionResponse.response.output").String())
 				}
 			}
 		}

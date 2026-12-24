@@ -3,7 +3,7 @@ package auth
 import (
 	"strings"
 
-	internalconfig "github.com/router-for-me/CLIProxyAPI/v7/internal/config"
+	internalconfig "github.com/router-for-me/CLIProxyAPI/v8/internal/config"
 )
 
 // ResolveDecisionsAPIKeyConfig resolves only entries with the credential's
@@ -12,7 +12,7 @@ func ResolveDecisionsAPIKeyConfig(cfg *internalconfig.Config, auth *Auth) *inter
 	if cfg == nil || auth == nil {
 		return nil
 	}
-	if entry := resolveAPIKeyConfig(cfg.DecisionsKey, auth); entry != nil && entry.Provider() == strings.ToLower(auth.Provider) {
+	if entry := ResolveAPIKeyConfig(cfg.DecisionsKey, auth); entry != nil && entry.Provider() == strings.ToLower(auth.Provider) {
 		return entry
 	}
 	var candidates []internalconfig.DecisionsKey
@@ -24,5 +24,5 @@ func ResolveDecisionsAPIKeyConfig(cfg *internalconfig.Config, auth *Auth) *inter
 	// The original index refers to the full collection, not the filtered slice.
 	filteredAuth := auth.Clone()
 	delete(filteredAuth.Attributes, AttributeConfigIndex)
-	return resolveAPIKeyConfig(candidates, filteredAuth)
+	return ResolveAPIKeyConfig(candidates, filteredAuth)
 }

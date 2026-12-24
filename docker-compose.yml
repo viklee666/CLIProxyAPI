@@ -5,8 +5,8 @@ services:
       dockerfile: Dockerfile
       args:
         VERSION: ${VERSION:-dev}
-        COMMIT: ${COMMIT:-local}
-        BUILD_DATE: ${BUILD_DATE:-local}
+        COMMIT: ${COMMIT:-none}
+        BUILD_DATE: ${BUILD_DATE:-unknown}
         GOPROXY: ${GOPROXY:-https://goproxy.cn,direct}
     image: ${CLI_PROXY_IMAGE:-cli-proxy-api:local}
     container_name: cli-proxy-api
@@ -35,9 +35,8 @@ services:
       USAGE_ACCOUNT_ACTIONS_ENABLED: ${USAGE_ACCOUNT_ACTIONS_ENABLED:-true}
       USAGE_ACCOUNT_ACTIONS_AUTO_DISABLE: ${USAGE_ACCOUNT_ACTIONS_AUTO_DISABLE:-true}
       USAGE_DASHBOARD_HOURLY_ROLLUP_ENABLED: ${USAGE_DASHBOARD_HOURLY_ROLLUP_ENABLED:-true}
-    expose:
-      - "8317"
     ports:
+      - "${API_PORT:-8317}:8317"
       - "${GEMINI_CALLBACK_PORT:-8085}:8085"
       - "${CODEX_CALLBACK_PORT:-1455}:1455"
       - "${ANTHROPIC_CALLBACK_PORT:-54545}:54545"

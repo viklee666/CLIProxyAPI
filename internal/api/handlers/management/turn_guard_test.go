@@ -6,10 +6,10 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/MoeForge/moego/ojson"
 	"github.com/gin-gonic/gin"
-	"github.com/router-for-me/CLIProxyAPI/v7/internal/config"
-	"github.com/router-for-me/CLIProxyAPI/v7/internal/watcher/synthesizer"
-	"github.com/tidwall/gjson"
+	"github.com/router-for-me/CLIProxyAPI/v8/internal/config"
+	"github.com/router-for-me/CLIProxyAPI/v8/internal/watcher/synthesizer"
 )
 
 func TestTurnGuardProviderRoundTrip(t *testing.T) {
@@ -74,7 +74,7 @@ func TestTurnGuardProviderRoundTrip(t *testing.T) {
 	ctx, _ := gin.CreateTestContext(rec)
 	ctx.Request = httptest.NewRequest(http.MethodGet, "/", nil)
 	h.GetOpenAICompat(ctx)
-	if !gjson.GetBytes(rec.Body.Bytes(), "openai-compatibility.0.turn-guard.enabled").Bool() {
+	if !ojson.GetBytes(rec.Body.Bytes(), "openai-compatibility.0.turn-guard.enabled").Bool() {
 		t.Fatalf("missing guard in GET: %s", rec.Body.String())
 	}
 	patch(h.PatchOpenAICompat, `{"turn-guard":{"enabled":true,"max-turns":3,"keep-recent-turns":3}}`, 400)

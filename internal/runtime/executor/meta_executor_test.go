@@ -140,8 +140,8 @@ func TestMetaExecutor_ExecuteSuccessAndRateLimit(t *testing.T) {
 		}
 
 		if r.URL.Path == "/responses" {
-			if ua := r.Header.Get("User-Agent"); ua != metaUserAgent {
-				t.Errorf("User-Agent = %q, want %q", ua, metaUserAgent)
+			if ua := r.Header.Get("User-Agent"); ua != metaUserAgent() {
+				t.Errorf("User-Agent = %q, want %q", ua, metaUserAgent())
 			}
 			// Simulate 429 rate limit
 			w.WriteHeader(http.StatusTooManyRequests)

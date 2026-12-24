@@ -6,9 +6,9 @@ import (
 	"net/http"
 	"testing"
 
-	"github.com/router-for-me/CLIProxyAPI/v7/internal/config"
-	"github.com/router-for-me/CLIProxyAPI/v7/internal/watcher/synthesizer"
-	cliproxyauth "github.com/router-for-me/CLIProxyAPI/v7/sdk/cliproxy/auth"
+	"github.com/router-for-me/CLIProxyAPI/v8/internal/config"
+	"github.com/router-for-me/CLIProxyAPI/v8/internal/watcher/synthesizer"
+	cliproxyauth "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/auth"
 )
 
 func TestCodexCloakingPerCredential(t *testing.T) {
@@ -72,11 +72,11 @@ func TestCodexCloakingPerCredential(t *testing.T) {
 						check(req.Header)
 					}
 					for _, native := range []bool{false, true} {
-						headers, errHeaders := applyCodexWebsocketHeaders(context.Background(), nil, auth, "test-token", cfg, native, clientHeaders)
+						got, errHeaders := applyCodexWebsocketHeaders(context.Background(), nil, auth, "test-token", cfg, native, clientHeaders)
 						if errHeaders != nil {
 							t.Fatal(errHeaders)
 						}
-						check(headers)
+						check(got)
 					}
 				})
 			}

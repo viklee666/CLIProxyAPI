@@ -10,11 +10,10 @@ import (
 	"strings"
 	"time"
 
+	"github.com/MoeForge/moego/ojson"
 	"github.com/google/uuid"
-	"github.com/router-for-me/CLIProxyAPI/v7/internal/config"
-	cliproxyauth "github.com/router-for-me/CLIProxyAPI/v7/sdk/cliproxy/auth"
-	"github.com/tidwall/gjson"
-	"github.com/tidwall/sjson"
+	"github.com/router-for-me/CLIProxyAPI/v8/internal/config"
+	cliproxyauth "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/auth"
 )
 
 // CodexFingerprintEnabled excludes API keys and Agent Identity credentials even
@@ -80,7 +79,7 @@ func codexFingerprintClientSession(headers http.Header, original, body []byte) s
 	}
 	for _, payload := range [][]byte{original, body} {
 		for _, path := range []string{"client_metadata.session_id", "prompt_cache_key"} {
-			if value := strings.TrimSpace(gjson.GetBytes(payload, path).String()); value != "" {
+			if value := strings.TrimSpace(ojson.GetBytes(payload, path).String()); value != "" {
 				return value
 			}
 		}
@@ -109,7 +108,7 @@ func rewriteCodexFingerprintTurnMetadata(raw string, fields map[string]any) stri
 // request-local set of IDs is shared by HTTP/WS headers and embedded metadata.
 // Scheduling, replay caches and websocket ownership keep the original identity.
 func ApplyCodexFingerprint(cfg *config.Config, auth *cliproxyauth.Auth, original, body []byte, headers, clientHeaders http.Header) ([]byte, error) {
-	if !CodexFingerprintEnabled(cfg, auth) || !gjson.ParseBytes(body).IsObject() {
+	if !CodexFingerprintEnabled(cfg, auth) || !ojson.ParseBytes(body).IsObject() {
 		return body, nil
 	}
 	account := codexFingerprintAccount(auth)
@@ -122,7 +121,7 @@ func ApplyCodexFingerprint(cfg *config.Config, auth *cliproxyauth.Auth, original
 	// Only decode the small metadata object; do not re-encode prompts, tool
 	// schemas or images in the rest of the request.
 	metadata := make(map[string]json.RawMessage)
-	if existing := gjson.GetBytes(body, "client_metadata"); existing.IsObject() {
+	if existing := ojson.GetBytes(body, "client_metadata"); existing.IsObject() {
 		if errDecode := json.Unmarshal([]byte(existing.Raw), &metadata); errDecode != nil {
 			return nil, fmt.Errorf("codex fingerprint: decode client_metadata: %w", errDecode)
 		}
@@ -168,28 +167,27 @@ func ApplyCodexFingerprint(cfg *config.Config, auth *cliproxyauth.Auth, original
 		}
 		// Preserve explicit cache scopes. Only the native session-derived default
 		// is coupled to the converged session, as in Sub2API.
-		oldSession := gjson.GetBytes(body, "client_metadata.session_id").String()
-		if oldSession != "" && gjson.GetBytes(body, "prompt_cache_key").String() == oldSession {
+		oldSession := ojson.GetBytes(body, "client_metadata.session_id").String()
+		if oldSession != "" && ojson.GetBytes(body, "prompt_cache_key").String() == oldSession {
 			promptCacheKey = sessionID
-			if gjson.GetBytes(body, "client_metadata.x-codex-turn-metadata").Exists() || codexFingerprintHeader(headers, "X-Codex-Turn-Metadata") != "" {
+			if ojson.GetBytes(body, "client_metadata.x-codex-turn-metadata").Exists() || codexFingerprintHeader(headers, "X-Codex-Turn-Metadata") != "" {
 				fields["prompt_cache_key"] = sessionID
 			}
 		}
 	}
-	if raw := gjson.GetBytes(body, "client_metadata.x-codex-turn-metadata"); raw.Type == gjson.String {
+	if raw := ojson.GetBytes(body, "client_metadata.x-codex-turn-metadata"); raw.Type == ojson.String {
 		setMetadata("x-codex-turn-metadata", rewriteCodexFingerprintTurnMetadata(raw.String(), fields))
 	}
 	encoded, errEncode := json.Marshal(metadata)
 	if errEncode != nil {
 		return nil, fmt.Errorf("codex fingerprint: encode client_metadata: %w", errEncode)
 	}
-	updated, errSet := sjson.SetRawBytes(body, "client_metadata", encoded)
-	if errSet != nil {
+	doc := ojson.NewDoc(body)
+	if errSet := doc.SetRaw("client_metadata", string(encoded)); errSet != nil {
 		return nil, fmt.Errorf("codex fingerprint: set client_metadata: %w", errSet)
 	}
 	if promptCacheKey != "" {
-		updated, errSet = sjson.SetBytes(updated, "prompt_cache_key", promptCacheKey)
-		if errSet != nil {
+		if errSet := doc.Set("prompt_cache_key", promptCacheKey); errSet != nil {
 			return nil, fmt.Errorf("codex fingerprint: set prompt_cache_key: %w", errSet)
 		}
 	}
@@ -201,7 +199,7 @@ func ApplyCodexFingerprint(cfg *config.Config, auth *cliproxyauth.Auth, original
 			setCodexFingerprintHeader(headers, key, value)
 		}
 	}
-	return updated, nil
+	return doc.Bytes(), nil
 }
 
 // ApplyCodexFingerprintHTTPRequest keeps the serialized body, Content-Length,
@@ -220,4 +218,34 @@ func ApplyCodexFingerprintHTTPRequest(cfg *config.Config, auth *cliproxyauth.Aut
 		req.GetBody = func() (io.ReadCloser, error) { return io.NopCloser(bytes.NewReader(updated)), nil }
 	}
 	return updated, nil
+}
+
+// ApplyCodexFingerprintDocHTTPRequest applies the same request-local identity
+// overrides while keeping an ojson document as the source of the outbound body.
+func ApplyCodexFingerprintDocHTTPRequest(cfg *config.Config, auth *cliproxyauth.Auth, req *http.Request, original []byte, doc *ojson.Doc, clientHeaders http.Header) error {
+	if req == nil || doc == nil || !CodexFingerprintEnabled(cfg, auth) {
+		return nil
+	}
+	before := doc.Bytes()
+	updated, errApply := ApplyCodexFingerprint(cfg, auth, original, before, req.Header, clientHeaders)
+	if errApply != nil {
+		return errApply
+	}
+	if bytes.Equal(updated, before) {
+		return nil
+	}
+	metadata := ojson.GetBytes(updated, "client_metadata")
+	if metadata.Exists() {
+		if errSet := doc.SetRaw("client_metadata", metadata.Raw); errSet != nil {
+			return fmt.Errorf("codex fingerprint: update document metadata: %w", errSet)
+		}
+	}
+	cacheKey := ojson.GetBytes(updated, "prompt_cache_key")
+	if cacheKey.Exists() {
+		if errSet := doc.SetRaw("prompt_cache_key", cacheKey.Raw); errSet != nil {
+			return fmt.Errorf("codex fingerprint: update document prompt cache key: %w", errSet)
+		}
+	}
+	SetOJSONDocRequestBody(req, doc)
+	return nil
 }

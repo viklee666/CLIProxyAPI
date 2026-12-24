@@ -2,7 +2,6 @@ package auth
 
 import (
 	"context"
-	"errors"
 	"slices"
 	"strconv"
 	"strings"
@@ -75,6 +74,23 @@ func priorityHealthTried(ctx context.Context) map[string]struct{} {
 	}
 	tried, _ := ctx.Value(priorityHealthTriedKey{}).(map[string]struct{})
 	return tried
+}
+
+type priorityHealthTrackerContextKey struct{}
+
+func withPriorityHealthTracker(ctx context.Context, tracker *priorityHealthTracker) context.Context {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	return context.WithValue(ctx, priorityHealthTrackerContextKey{}, tracker)
+}
+
+func priorityHealthTrackerFromContext(ctx context.Context) *priorityHealthTracker {
+	if ctx == nil {
+		return nil
+	}
+	tracker, _ := ctx.Value(priorityHealthTrackerContextKey{}).(*priorityHealthTracker)
+	return tracker
 }
 
 func newPriorityHealthTracker(limits *requestLimiter) *priorityHealthTracker {

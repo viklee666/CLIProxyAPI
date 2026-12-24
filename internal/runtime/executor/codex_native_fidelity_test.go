@@ -143,7 +143,7 @@ func TestCodexWebsocketLiteHeaderWithoutSessionHeaders(t *testing.T) {
 			cfg := &config.Config{Codex: config.CodexConfig{DisableCodexCloaking: disableCloaking}}
 			headers := http.Header{}
 			headers.Set(codexResponsesLiteHeader, "true")
-			got, errHeaders := applyCodexWebsocketHeaders(context.Background(), nil, nil, "fixture-token", cfg, native, headers)
+			got, errHeaders := applyCodexWebsocketHeaders(context.Background(), http.Header{}, nil, "fixture-token", cfg, native, headers)
 			if errHeaders != nil {
 				t.Fatalf("applyCodexWebsocketHeaders() error = %v", errHeaders)
 			}

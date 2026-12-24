@@ -5,7 +5,8 @@ import (
 	"encoding/hex"
 	"fmt"
 	"strings"
-	"sync"
+
+	baseauth "github.com/router-for-me/CLIProxyAPI/v8/internal/auth"
 )
 
 const (
@@ -14,11 +15,9 @@ const (
 	claudeDeviceIDByteSize     = 32
 )
 
-// claudeDevicePoolMu guards standalone metadata maps (file synthesis, tests,
-// and helpers that take *map[string]any). Live *Auth objects must use
-// Auth.metadataMu instead: mixing both locks on the same map can deadlock
-// and still races Clone / AccessTokenSHA256.
-var claudeDevicePoolMu sync.Mutex
+// Use the same lock as SDK classification so Claude metadata reads and writes
+// cannot race with credential classification.
+var claudeDevicePoolMu = &baseauth.MetadataMu
 
 // GenerateDeviceIDPool creates the fixed-size device pool stored with a Claude credential.
 func GenerateDeviceIDPool() ([]string, error) {
@@ -104,21 +103,19 @@ func HasCanonicalDeviceIDPool(raw any) bool {
 	return len(values) == ClaudeDevicePoolSize && len(normalized) == ClaudeDevicePoolSize && values[0] == normalized[0]
 }
 
-// EnsureDeviceIDPool repairs or creates the single-device pool in a standalone
-// metadata map.
+// EnsureDeviceIDPool repairs or creates the single-device pool in credential metadata.
 func EnsureDeviceIDPool(metadata map[string]any) ([]string, bool, error) {
 	claudeDevicePoolMu.Lock()
 	defer claudeDevicePoolMu.Unlock()
 
-	return EnsureDeviceIDPoolIn(metadata)
+	return ensureDeviceIDPoolLocked(metadata)
 }
 
-// EnsureDeviceIDPoolFor lazily initializes a standalone metadata map and then
-// ensures the pool, both under claudeDevicePoolMu.
+// EnsureDeviceIDPoolFor lazily initializes the metadata map and then ensures the
+// pool, both under the device pool lock.
 //
-// Live *Auth objects must not call this: Auth.metadataMu already serializes
-// that map. Nesting this lock under WithMetadataLock deadlocks, and taking
-// only this lock races Clone.
+// Initializing the map field outside the lock would race with readers of a
+// shared credential, even before the first key is written.
 func EnsureDeviceIDPoolFor(metadata *map[string]any) ([]string, bool, error) {
 	if metadata == nil {
 		return nil, false, fmt.Errorf("ensure Claude device pool: metadata pointer is nil")
@@ -129,7 +126,94 @@ func EnsureDeviceIDPoolFor(metadata *map[string]any) ([]string, bool, error) {
 	if *metadata == nil {
 		*metadata = make(map[string]any)
 	}
-	return EnsureDeviceIDPoolIn(*metadata)
+	return ensureDeviceIDPoolLocked(*metadata)
+}
+
+// ReadDeviceIDPool returns the stored pool value, initializing the map when
+// needed, under the device pool lock. Slice values are copied so a caller can
+// never mutate the stored credential identity after the lock is released.
+func ReadDeviceIDPool(metadata *map[string]any) any {
+	if metadata == nil {
+		return nil
+	}
+	claudeDevicePoolMu.Lock()
+	defer claudeDevicePoolMu.Unlock()
+
+	if *metadata == nil {
+		*metadata = make(map[string]any)
+		return nil
+	}
+	switch stored := (*metadata)[ClaudeDeviceIDsMetadataKey].(type) {
+	case []string:
+		return append([]string(nil), stored...)
+	case []any:
+		return append([]any(nil), stored...)
+	default:
+		return stored
+	}
+}
+
+// StoreDeviceIDPool writes a defensive copy of deviceIDs under the device pool lock.
+func StoreDeviceIDPool(metadata *map[string]any, deviceIDs []string) {
+	if metadata == nil {
+		return
+	}
+	claudeDevicePoolMu.Lock()
+	defer claudeDevicePoolMu.Unlock()
+
+	if *metadata == nil {
+		*metadata = make(map[string]any)
+	}
+	(*metadata)[ClaudeDeviceIDsMetadataKey] = append([]string(nil), deviceIDs...)
+}
+
+// ReadMetadataString reads a string-valued metadata entry under the metadata
+// lock, so it cannot observe a map being concurrently written by another path.
+func ReadMetadataString(metadata *map[string]any, key string) string {
+	if metadata == nil {
+		return ""
+	}
+	claudeDevicePoolMu.RLock()
+	defer claudeDevicePoolMu.RUnlock()
+
+	if *metadata == nil {
+		return ""
+	}
+	value, _ := (*metadata)[key].(string)
+	return value
+}
+
+func parseOptionalMetadataBool(raw any) *bool {
+	switch typed := raw.(type) {
+	case bool:
+		v := typed
+		return &v
+	case string:
+		switch strings.ToLower(strings.TrimSpace(typed)) {
+		case "true":
+			v := true
+			return &v
+		case "false":
+			v := false
+			return &v
+		}
+	}
+	return nil
+}
+
+// ReadMetadataBoolPtr reads an optional boolean metadata entry (stored as a
+// JSON bool or "true"/"false" string) under the metadata lock.
+func ReadMetadataBoolPtr(metadata *map[string]any, key string) *bool {
+	if metadata == nil {
+		return nil
+	}
+	claudeDevicePoolMu.RLock()
+	defer claudeDevicePoolMu.RUnlock()
+
+	if *metadata == nil {
+		return nil
+	}
+	return parseOptionalMetadataBool((*metadata)[key])
 }
 
 // ReadMetadataStringMap reads a map[string]string metadata entry under the metadata
@@ -138,8 +222,8 @@ func ReadMetadataStringMap(metadata *map[string]any, key string) map[string]stri
 	if metadata == nil {
 		return nil
 	}
-	claudeDevicePoolMu.Lock()
-	defer claudeDevicePoolMu.Unlock()
+	claudeDevicePoolMu.RLock()
+	defer claudeDevicePoolMu.RUnlock()
 
 	if *metadata == nil {
 		return nil
@@ -314,8 +398,8 @@ func ReadMetadataPatternPairs(metadata *map[string]any, key string) [][2]string 
 	if metadata == nil {
 		return nil
 	}
-	claudeDevicePoolMu.Lock()
-	defer claudeDevicePoolMu.Unlock()
+	claudeDevicePoolMu.RLock()
+	defer claudeDevicePoolMu.RUnlock()
 
 	if *metadata == nil {
 		return nil
@@ -329,8 +413,8 @@ func ReadMetadataHomeCloakPatterns(metadata *map[string]any) [][2]string {
 	if metadata == nil {
 		return nil
 	}
-	claudeDevicePoolMu.Lock()
-	defer claudeDevicePoolMu.Unlock()
+	claudeDevicePoolMu.RLock()
+	defer claudeDevicePoolMu.RUnlock()
 
 	if *metadata == nil {
 		return nil
@@ -356,8 +440,8 @@ func ReadMetadataStringSlice(metadata *map[string]any, key string) []string {
 	if metadata == nil {
 		return nil
 	}
-	claudeDevicePoolMu.Lock()
-	defer claudeDevicePoolMu.Unlock()
+	claudeDevicePoolMu.RLock()
+	defer claudeDevicePoolMu.RUnlock()
 
 	if *metadata == nil {
 		return nil
@@ -378,8 +462,8 @@ func ReadMetadataHomeCloak(metadata *map[string]any) (
 	if metadata == nil {
 		return "", false, nil, nil, nil, false
 	}
-	claudeDevicePoolMu.Lock()
-	defer claudeDevicePoolMu.Unlock()
+	claudeDevicePoolMu.RLock()
+	defer claudeDevicePoolMu.RUnlock()
 
 	if *metadata == nil {
 		return "", false, nil, nil, nil, false
@@ -409,9 +493,148 @@ func ReadMetadataHomeCloak(metadata *map[string]any) (
 	return mode, strictMode, sensitiveWords, sensitiveWordsReplace, cacheUserID, true
 }
 
-// EnsureDeviceIDPoolIn repairs or creates the pool without taking
-// claudeDevicePoolMu. Callers must already hold Auth.metadataMu or own metadata.
-func EnsureDeviceIDPoolIn(metadata map[string]any) ([]string, bool, error) {
+// ReadMetadataHomeCloakExtensions extracts entrypoint, inline system-prompt-prefix,
+// and cache-ttl fields from credential_options.cloak under the metadata lock.
+// File paths (system-prompt-prefix-file) are intentionally not read from remote/Home
+// metadata so credentials cannot instruct the proxy to read arbitrary host files.
+func ReadMetadataHomeCloakExtensions(metadata *map[string]any) (entrypoint, systemPromptPrefix, cacheTTL string) {
+	if metadata == nil {
+		return "", "", ""
+	}
+	claudeDevicePoolMu.RLock()
+	defer claudeDevicePoolMu.RUnlock()
+
+	if *metadata == nil {
+		return "", "", ""
+	}
+	opts, ok := (*metadata)["credential_options"].(map[string]any)
+	if !ok || opts == nil {
+		return "", "", ""
+	}
+	rawCloak, exists := opts["cloak"]
+	if !exists || rawCloak == nil {
+		return "", "", ""
+	}
+	cloakMap, ok := rawCloak.(map[string]any)
+	if !ok {
+		return "", "", ""
+	}
+	entrypoint, _ = cloakMap["entrypoint"].(string)
+	systemPromptPrefix, _ = cloakMap["system-prompt-prefix"].(string)
+	cacheTTL, _ = cloakMap["cache-ttl"].(string)
+	return strings.TrimSpace(entrypoint), systemPromptPrefix, strings.TrimSpace(cacheTTL)
+}
+
+// ReadMetadataHomeCloakCallerSystemAsReminder extracts the optional
+// credential_options.cloak.caller-system-as-reminder boolean under the metadata lock.
+func ReadMetadataHomeCloakCallerSystemAsReminder(metadata *map[string]any) *bool {
+	if metadata == nil {
+		return nil
+	}
+	claudeDevicePoolMu.RLock()
+	defer claudeDevicePoolMu.RUnlock()
+
+	if *metadata == nil {
+		return nil
+	}
+	opts, ok := (*metadata)["credential_options"].(map[string]any)
+	if !ok || opts == nil {
+		return nil
+	}
+	rawCloak, exists := opts["cloak"]
+	if !exists || rawCloak == nil {
+		return nil
+	}
+	cloakMap, ok := rawCloak.(map[string]any)
+	if !ok {
+		return nil
+	}
+	return parseOptionalMetadataBool(cloakMap["caller-system-as-reminder"])
+}
+
+// StoreMetadataString writes a string-valued metadata entry under the metadata
+// lock, initializing the map when needed. Empty values are skipped so callers can
+// forward optional fields without erasing a previously resolved value.
+func StoreMetadataString(metadata *map[string]any, key, value string) {
+	if metadata == nil || strings.TrimSpace(value) == "" {
+		return
+	}
+	claudeDevicePoolMu.Lock()
+	defer claudeDevicePoolMu.Unlock()
+
+	if *metadata == nil {
+		*metadata = make(map[string]any)
+	}
+	(*metadata)[key] = value
+}
+
+// SyncMetadataString writes a trimmed string metadata entry under the metadata
+// lock, or deletes the key when value is empty/whitespace. Use this when an
+// authoritative upstream response omits an optional field so stale values are
+// removed instead of being mixed with newly resolved fields.
+func SyncMetadataString(metadata *map[string]any, key, value string) {
+	if metadata == nil {
+		return
+	}
+	trimmed := strings.TrimSpace(value)
+	claudeDevicePoolMu.Lock()
+	defer claudeDevicePoolMu.Unlock()
+
+	if trimmed == "" {
+		if *metadata != nil {
+			delete(*metadata, key)
+		}
+		return
+	}
+	if *metadata == nil {
+		*metadata = make(map[string]any)
+	}
+	(*metadata)[key] = trimmed
+}
+
+// DeleteMetadataKey deletes a metadata entry under the metadata lock.
+func DeleteMetadataKey(metadata *map[string]any, key string) {
+	if metadata == nil {
+		return
+	}
+	claudeDevicePoolMu.Lock()
+	defer claudeDevicePoolMu.Unlock()
+
+	if *metadata != nil {
+		delete(*metadata, key)
+	}
+}
+
+// StoreMetadataValue writes an arbitrary metadata entry under the metadata lock,
+// initializing the map when needed.
+func StoreMetadataValue(metadata *map[string]any, key string, value any) {
+	if metadata == nil {
+		return
+	}
+	claudeDevicePoolMu.Lock()
+	defer claudeDevicePoolMu.Unlock()
+
+	if *metadata == nil {
+		*metadata = make(map[string]any)
+	}
+	(*metadata)[key] = value
+}
+
+// EnsureMetadataMap initializes the metadata map under the metadata lock.
+func EnsureMetadataMap(metadata *map[string]any) {
+	if metadata == nil {
+		return
+	}
+	claudeDevicePoolMu.Lock()
+	defer claudeDevicePoolMu.Unlock()
+
+	if *metadata == nil {
+		*metadata = make(map[string]any)
+	}
+}
+
+// ensureDeviceIDPoolLocked requires the caller to serialize access to metadata.
+func ensureDeviceIDPoolLocked(metadata map[string]any) ([]string, bool, error) {
 	if metadata == nil {
 		return nil, false, fmt.Errorf("ensure Claude device pool: metadata is nil")
 	}
@@ -440,22 +663,14 @@ func EnsureDeviceIDPoolIn(metadata map[string]any) ([]string, bool, error) {
 	return append([]string(nil), deviceIDs...), changed, nil
 }
 
-// ReadDeviceIDPool returns the stored pool value from a standalone map.
-func ReadDeviceIDPool(metadata *map[string]any) any {
-	if metadata == nil {
-		return nil
-	}
-	claudeDevicePoolMu.Lock()
-	defer claudeDevicePoolMu.Unlock()
-
-	if *metadata == nil {
-		*metadata = make(map[string]any)
-		return nil
-	}
-	return ReadDeviceIDPoolFrom(*metadata)
+// EnsureDeviceIDPoolIn repairs or creates the pool without taking
+// claudeDevicePoolMu. Callers sharing live Auth metadata must hold Auth.metadataMu.
+func EnsureDeviceIDPoolIn(metadata map[string]any) ([]string, bool, error) {
+	return ensureDeviceIDPoolLocked(metadata)
 }
 
 // ReadDeviceIDPoolFrom copies the stored pool without taking claudeDevicePoolMu.
+// Callers sharing live Auth metadata must hold Auth.metadataMu.
 func ReadDeviceIDPoolFrom(metadata map[string]any) any {
 	if metadata == nil {
 		return nil
@@ -470,27 +685,28 @@ func ReadDeviceIDPoolFrom(metadata map[string]any) any {
 	}
 }
 
-// StoreDeviceIDPool writes a defensive copy of deviceIDs under claudeDevicePoolMu.
-func StoreDeviceIDPool(metadata *map[string]any, deviceIDs []string) {
-	if metadata == nil {
-		return
+// StoreDeviceIDPoolIn writes a defensive copy without taking claudeDevicePoolMu.
+// Callers sharing live Auth metadata must hold Auth.metadataMu.
+func StoreDeviceIDPoolIn(metadata map[string]any, deviceIDs []string) {
+	if metadata != nil {
+		metadata[ClaudeDeviceIDsMetadataKey] = append([]string(nil), deviceIDs...)
 	}
-	claudeDevicePoolMu.Lock()
-	defer claudeDevicePoolMu.Unlock()
-
-	if *metadata == nil {
-		*metadata = make(map[string]any)
-	}
-	StoreDeviceIDPoolIn(*metadata, deviceIDs)
 }
 
-// StoreDeviceIDPoolIn writes a defensive copy of deviceIDs without taking
-// claudeDevicePoolMu.
-func StoreDeviceIDPoolIn(metadata map[string]any, deviceIDs []string) {
-	if metadata == nil {
-		return
+// StoreMetadataStringIn writes a string entry without taking claudeDevicePoolMu.
+// Callers sharing live Auth metadata must hold Auth.metadataMu.
+func StoreMetadataStringIn(metadata map[string]any, key, value string) {
+	if metadata != nil && strings.TrimSpace(value) != "" {
+		metadata[key] = value
 	}
-	metadata[ClaudeDeviceIDsMetadataKey] = append([]string(nil), deviceIDs...)
+}
+
+// StoreMetadataValueIn writes an arbitrary entry without taking claudeDevicePoolMu.
+// Callers sharing live Auth metadata must hold Auth.metadataMu.
+func StoreMetadataValueIn(metadata map[string]any, key string, value any) {
+	if metadata != nil {
+		metadata[key] = value
+	}
 }
 
 // ReadMetadata returns a metadata entry under claudeDevicePoolMu.
@@ -500,7 +716,6 @@ func ReadMetadata(metadata *map[string]any, key string) (any, bool) {
 	}
 	claudeDevicePoolMu.Lock()
 	defer claudeDevicePoolMu.Unlock()
-
 	if *metadata == nil {
 		return nil, false
 	}
@@ -510,93 +725,9 @@ func ReadMetadata(metadata *map[string]any, key string) (any, bool) {
 
 // ReadMetadataBool returns a bool-valued metadata entry under claudeDevicePoolMu.
 func ReadMetadataBool(metadata *map[string]any, key string) bool {
-	if metadata == nil {
-		return false
-	}
-	claudeDevicePoolMu.Lock()
-	defer claudeDevicePoolMu.Unlock()
-
-	if *metadata == nil {
-		return false
-	}
-	flag, _ := (*metadata)[key].(bool)
-	return flag
-}
-
-// ReadMetadataString reads a string-valued metadata entry under claudeDevicePoolMu.
-func ReadMetadataString(metadata *map[string]any, key string) string {
-	if metadata == nil {
-		return ""
-	}
-	claudeDevicePoolMu.Lock()
-	defer claudeDevicePoolMu.Unlock()
-
-	if *metadata == nil {
-		return ""
-	}
-	value, _ := (*metadata)[key].(string)
-	return value
-}
-
-// StoreMetadataString writes a string-valued metadata entry under
-// claudeDevicePoolMu. Empty values are skipped so callers can forward optional
-// fields without erasing a previously resolved value.
-func StoreMetadataString(metadata *map[string]any, key, value string) {
-	if metadata == nil || strings.TrimSpace(value) == "" {
-		return
-	}
-	claudeDevicePoolMu.Lock()
-	defer claudeDevicePoolMu.Unlock()
-
-	if *metadata == nil {
-		*metadata = make(map[string]any)
-	}
-	StoreMetadataStringIn(*metadata, key, value)
-}
-
-// StoreMetadataStringIn writes a string-valued metadata entry without taking
-// claudeDevicePoolMu. Empty values are skipped.
-func StoreMetadataStringIn(metadata map[string]any, key, value string) {
-	if metadata == nil || strings.TrimSpace(value) == "" {
-		return
-	}
-	metadata[key] = value
-}
-
-// StoreMetadataValue writes an arbitrary metadata entry under claudeDevicePoolMu.
-func StoreMetadataValue(metadata *map[string]any, key string, value any) {
-	if metadata == nil {
-		return
-	}
-	claudeDevicePoolMu.Lock()
-	defer claudeDevicePoolMu.Unlock()
-
-	if *metadata == nil {
-		*metadata = make(map[string]any)
-	}
-	StoreMetadataValueIn(*metadata, key, value)
-}
-
-// StoreMetadataValueIn writes an arbitrary metadata entry without taking
-// claudeDevicePoolMu.
-func StoreMetadataValueIn(metadata map[string]any, key string, value any) {
-	if metadata == nil {
-		return
-	}
-	metadata[key] = value
-}
-
-// EnsureMetadataMap initializes a standalone metadata map under claudeDevicePoolMu.
-func EnsureMetadataMap(metadata *map[string]any) {
-	if metadata == nil {
-		return
-	}
-	claudeDevicePoolMu.Lock()
-	defer claudeDevicePoolMu.Unlock()
-
-	if *metadata == nil {
-		*metadata = make(map[string]any)
-	}
+	value, ok := ReadMetadata(metadata, key)
+	flag, isBool := value.(bool)
+	return ok && isBool && flag
 }
 
 // SelectDeviceID returns the credential's sole device ID after validating the conversation session.

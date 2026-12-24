@@ -1,14 +1,23 @@
 package cmd
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
+	"syscall"
 	"testing"
 
 	"github.com/MoeForge/moego/json"
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/auth/codex"
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/config"
 )
+
+func skipIfSymlinkUnavailable(t *testing.T, err error) {
+	t.Helper()
+	if os.IsPermission(err) || errors.Is(err, syscall.Errno(1314)) {
+		t.Skipf("symlink creation requires privileges unavailable in this environment: %v", err)
+	}
+}
 
 func TestResolveSIWCBindPath(t *testing.T) {
 	authDir := t.TempDir()
@@ -125,6 +134,7 @@ func TestResolveSIWCBindPathRejectsInvalidTargets(t *testing.T) {
 	}
 	link := filepath.Join(authDir, "escape.json")
 	if errSymlink := os.Symlink(outside, link); errSymlink != nil {
+		skipIfSymlinkUnavailable(t, errSymlink)
 		t.Fatal(errSymlink)
 	}
 	if _, errResolve := ResolveSIWCBindPath(cfg, link); errResolve == nil {
@@ -167,6 +177,7 @@ func TestResolveSIWCBindPathUsesRealAuthDirectory(t *testing.T) {
 	}
 	alias := filepath.Join(dir, "alias")
 	if errSymlink := os.Symlink(realDir, alias); errSymlink != nil {
+		skipIfSymlinkUnavailable(t, errSymlink)
 		t.Fatal(errSymlink)
 	}
 	path := filepath.Join(realDir, "valid.json")

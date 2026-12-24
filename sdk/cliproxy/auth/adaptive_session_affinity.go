@@ -32,7 +32,10 @@ func (s *SessionAffinitySelector) pickAvoiding(ctx context.Context, provider, mo
 		return nil, false
 	}
 	replacement, errPick := s.fallback.Pick(ctx, provider, model, opts, alternatives)
-	return replacement, errPick == nil && replacement != nil
+	if errPick != nil || replacement == nil {
+		return replacement, false
+	}
+	return replacement, true
 }
 
 // BeginAttempt forwards active concurrency tracking to the fallback selector.

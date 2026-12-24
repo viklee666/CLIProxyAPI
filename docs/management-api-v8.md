@@ -34,13 +34,16 @@ All paths below are relative to `/v8/management`.
 | Path | Methods | Description |
 | --- | --- | --- |
 | `/config` | GET, PUT, PATCH | Read, replace, or merge the complete configuration as JSON. |
-| `/config.yaml` | GET, PUT | Read or replace the complete configuration as YAML. |
+| `/config.yaml` | GET, PUT | Read or replace the complete configuration as YAML. Pass `?raw=true` on GET to read the exact stored file bytes untouched. |
 | `/config/<section>/<field>` | GET, PUT, PATCH, DELETE | Read or modify a section or field using its path in the v8 tree. |
 
 GET renders the persisted configuration in the v8 layout without migrating the
-file or adding omitted runtime defaults. Successful v8 configuration writes save
-the latest layout; reads and rejected writes leave the file unchanged.
-Historical v8 paths and request bodies remain accepted as aliases.
+file or adding omitted runtime defaults. Pass `raw=true` (or `raw=1`) to
+`GET /config.yaml` to return the exact stored configuration file bytes without
+v8 projection, migration, comment rewriting, or YAML re-encoding. Successful v8
+configuration writes save the latest layout; reads and rejected writes leave the
+file unchanged. Historical v8 paths and request bodies remain accepted as
+aliases.
 
 `server.server-id` is a nonzero, hyphenated UUID. Successful v8 writes trim and
 lowercase an explicit UUID. If the resulting identity is missing, null, blank,
@@ -228,6 +231,72 @@ The normal executor pipeline performs model translation, credential refresh, pro
 Success returns `auth_id`, `auth_index`, `name`, the response `model`, complete `answer`, `duration_ms`, and `usage`. Empty, incomplete, truncated, or tool-only responses are failures. Upstream authentication failures return HTTP 502 with `upstream_status`, rather than invalidating the operator's management login. Management authentication failures still return HTTP 401.
 
 The UI supports individual targets, multiple selection, and selecting all matching targets. The pelican animation, candy reasoning question, and custom-prompt modes follow [Cockpit Tools](https://github.com/jlcodes99/cockpit-tools/tree/d4b7de6697efc4bc251962e56d71ff6ffa05e956/src/components/codex/pelican). Preset questions are identical across targets; the candy reference is displayed only in the UI and is never appended to a generation request. Custom prompts can request other subjects or plain-text tasks. Complete generated HTML is previewed in an opaque-origin sandbox with inline scripts allowed for animation, but without same-origin privileges or external network access; the unmodified answer remains available as escaped source. These tasks support manual comparison, not a calibrated IQ score or a guaranteed-quality benchmark.
+## Codex multi-agent configuration migration
+
+`client.codex.optimize-multi-agent-v2` is the sole runtime setting. Loading older
+YAML accepts `providers.codex.optimize-multi-agent-v2`,
+`oauth.providers.codex.optimize-multi-agent-v2`, and the flat
+`codex.optimize-multi-agent-v2` path. The client path always wins conflicts,
+including explicit `false` or `null`. If it is absent, the historical OAuth path
+wins over `providers`, which wins over the flat path.
+
+These aliases now have client-wide semantics, not OAuth-only scope. Loading does
+not rewrite legacy-only settings; normalization removes aliases conflicting with
+the client path. A successful v8 write migrates the aliases while preserving their
+comments. Historical API paths remain usable. Home configuration publishers
+need matching client schema support before emitting the new path; older YAML
+payloads remain readable.
+
+## Operational endpoints
+
+All paths below are relative to `/v8/management`. Request and response bodies
+retain the corresponding business operation's fields.
+
+| Path | Methods | Description |
+| --- | --- | --- |
+| `/config/upstream/<provider>` | GET, PUT, PATCH, DELETE | Manage shared provider settings. |
+| `/server/server-id` | GET | Get the active deployment UUID. |
+| `/server/latest-version` | GET | Get latest release information. |
+| `/requests/api-call` | POST | Make an authenticated upstream call. |
+| `/routing/cooldown/reset` | POST | Clear credential cooldown. |
+| `/routing/session-affinity` | DELETE | Release session-affinity bindings for one `session_id` or one credential (`auth_index` / `name`). |
+| `/routing/model-definitions/<channel>` | GET | Get model definitions. |
+| `/observability/logs` | GET, DELETE | Read or clear application logs. |
+| `/observability/logs/errors` | GET | List error-log files. |
+| `/observability/logs/errors/<name>` | GET | Download an error-log file. |
+| `/observability/logs/requests/<id>` | GET | Get a request log. |
+| `/observability/usage/api-keys` | GET | Get API-key usage. |
+| `/observability/usage/queue` | GET | Get queued usage events. |
+| `/credentials` | GET, POST, DELETE | List, upload, or delete credential files. |
+| `/credentials/models` | GET | Get credential models. |
+| `/credentials/download` | GET | Download a credential file. |
+| `/credentials/status` | PATCH | Change credential status. |
+| `/credentials/fields` | PATCH | Change credential fields. |
+| `/credentials/refresh` | POST | Refresh credentials. |
+| `/credentials/verify` | POST | Run an operator-triggered, account-pinned inference verification using an isolated session and minimal 1-token prompt. |
+| `/oauth/import?provider=vertex` | POST | Import a Vertex service account using a multipart `file` upload. |
+| `/oauth/auth-url?provider=<provider>` | GET, POST | Start built-in or plugin OAuth (supports `name`/`auth_index` for targeted credential recovery and optional `verify` opt-in). |
+| `/oauth/siwc/bind` | POST | Start SIWC binding to an existing file-backed Codex OAuth credential. |
+| `/oauth/siwc/status` | GET | Read local SIWC credential status (`off`, `valid`, or `invalid`). |
+| `/oauth/status?state=<state>` | GET | Get login status. |
+| `/oauth/session?state=<state>` | DELETE | Cancel a login session. |
+| `/oauth/callback` | GET, POST | Submit an OAuth callback. |
+| `/plugins` | GET | List installed plugins (registered entries include runtime `priority`, `fused`, `artifact_sha256`, `runtime_generation`, and active `management_routes`; disabled or fused plugins advertise empty `management_routes`). |
+| `/plugins/<id>` | DELETE | Delete a plugin. |
+| `/plugin-routes/<id>/<subpath>` | GET, POST, PUT, PATCH, DELETE, HEAD | Atomically invoke a plugin-owned management route (`/v0/management/<subpath>`) using a dedicated prefix isolated from core `/v8/management/*`, `/v0/management/*`, and `<provider>-auth-url`; requires `X-CPA-Plugin-Generation` (per-process monotonic positive integer with random startup offset) and accepts optional `X-CPA-Plugin-SHA256` (64-char hex digest, recommended to verify binary identity across restarts). (`OPTIONS` is handled by global CORS preflight.) |
+| `/plugins/store` | GET | List the plugin store (supports optional `?refresh=true` to bypass cached release checks). |
+| `/plugins/store/<id>/install` | POST | Install or update a plugin. |
+| `/plugins/<id>/quota` | GET, POST, DELETE | Read, fetch, or reset plugin quota. |
+
+## Credential model aliases
+
+`POST /credentials` and `PATCH /credentials/fields` accept `model_aliases` as an
+array of objects or `null`. The canonical field takes precedence over the legacy
+`model-aliases` spelling. For example, `[{"name":"upstream","alias":"public","force-mapping":true}]`
+routes `public` to `upstream`. Use JSON booleans for `fork`, `force-mapping` and
+`openapi`. Invalid types and nested alias patches are rejected before saving
+the credential. Patching the field with `[]` or `null` clears the override.
+Aliases in `models`, plugin defaults and global rules can still apply.
 
 ## OAuth
 
@@ -304,19 +373,24 @@ Content-Type: application/json
 ```
 
 The v8 callback also accepts `state`, `code`, and `client_id` directly as POST JSON
-fields or GET query parameters. SIWC requires the **issued** `client_id` from the
-callback; the authorization URL's `dynamic_agent_client` is not a substitute.
-Error callbacks can supply `error` instead of `code` and `client_id`. Conflicting
-parameters are rejected. The target, PKCE verifier, device ID, and redirect URI
-are retained on the server and cannot be changed by a callback. Callback values
-are handed directly to the SIWC session rather than written to legacy callback
-files. Neither callbacks nor status responses return tokens.
+fields or GET query parameters. Initial SIWC binding requires the **issued**
+`client_id` from the callback; the authorization URL's `dynamic_agent_client` is
+not a substitute. When rebinding a credential that already stores an issued
+`siwc.client_id`, the server reuses that registration on the authorization URL
+(without `agent_name_hint`), accepts callbacks that omit `client_id` or return the
+same `client_id`, and rejects callbacks with a different `client_id` without
+exchanging tokens. Error callbacks can supply `error` instead of `code` and
+`client_id`. Conflicting parameters are rejected. The target, PKCE verifier, device
+ID, saved client ID, and redirect URI are retained on the server and cannot be
+changed by a callback. Callback values are handed directly to the SIWC session
+rather than written to legacy callback files. Neither callbacks nor status responses
+return tokens.
 
 Poll `GET /oauth/status?state=<state>` until `ok` or `error`. `wait` means binding
 has not completed, including while tokens are being exchanged. Success means the
 new `siwc` partition and `use_siwc=true` have been saved and published to the auth
 manager. Other credential fields are retained. Rebinding explicitly replaces the
-SIWC partition and reuses a valid existing device ID.
+SIWC partition while reusing a valid existing device ID and issued client ID.
 
 `DELETE /oauth/session?state=<state>` cancels a pending binding. Cancellation that
 wins the commit gate prevents saving a late token response; cancellation after
@@ -355,6 +429,40 @@ For Codex entries, `GET /credentials` includes these non-secret summary fields:
 The v0 callback and credential-list contracts are unchanged. SIWC activation,
 unbinding, and standalone SIWC credential creation are not separate management
 operations in this release.
+
+## Session affinity release
+
+Release session-affinity bindings without restarting the server or interrupting
+in-flight requests:
+
+- Release one session:
+  ```http
+  DELETE /v8/management/routing/session-affinity?session_id=<session_id>
+  Authorization: Bearer <management-key>
+  ```
+- Release every binding held by one credential (by `auth_index` or `name`):
+  ```http
+  DELETE /v8/management/routing/session-affinity?auth_index=<auth_index>
+  Authorization: Bearer <management-key>
+  ```
+  ```http
+  DELETE /v8/management/routing/session-affinity?name=<credential_name>
+  Authorization: Bearer <management-key>
+  ```
+
+Parameter rules and response semantics:
+
+- `session_id` and credential selectors (`auth_index` / `name`) are mutually
+  exclusive. Passing neither or both returns `400 Bad Request`.
+- In credential mode, an unknown credential returns `404 Not Found`.
+- Releasing a session (or credential) with no active bindings is idempotent and
+  returns `200 OK` with `"removed": 0`.
+- When `routing.session-affinity` is disabled, the endpoint returns `200 OK`
+  with `"active": false` and `"removed": 0` (credential lookup still validates
+  that the target exists).
+- Requests already in flight are unaffected and cannot restore a released
+  binding; subsequent requests for released sessions re-select under current
+  priorities.
 
 ## v0 compatibility
 

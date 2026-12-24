@@ -10,10 +10,10 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/MoeForge/moego/ojson"
 	"github.com/google/uuid"
-	"github.com/router-for-me/CLIProxyAPI/v7/internal/config"
-	cliproxyauth "github.com/router-for-me/CLIProxyAPI/v7/sdk/cliproxy/auth"
-	"github.com/tidwall/gjson"
+	"github.com/router-for-me/CLIProxyAPI/v8/internal/config"
+	cliproxyauth "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/auth"
 )
 
 func fingerprintOAuthAuth(accountID string) *cliproxyauth.Auth {
@@ -86,31 +86,31 @@ func TestApplyCodexFingerprintModes(t *testing.T) {
 			if !bytes.Equal(body, original) || clientHeaders.Get("Session-Id") != "client-a" {
 				t.Fatal("mutated source payload or downstream headers")
 			}
-			installation := gjson.GetBytes(got, "client_metadata.x-codex-installation-id").String()
+			installation := ojson.GetBytes(got, "client_metadata.x-codex-installation-id").String()
 			if _, errParse := uuid.Parse(installation); errParse != nil || installation != headers.Get("X-Codex-Installation-Id") {
 				t.Fatalf("installation mismatch: %s %v", got, headers)
 			}
-			bodyMetadata := gjson.GetBytes(got, "client_metadata.x-codex-turn-metadata").String()
+			bodyMetadata := ojson.GetBytes(got, "client_metadata.x-codex-turn-metadata").String()
 			headerMetadata := headers.Get("X-Codex-Turn-Metadata")
-			if gjson.Get(bodyMetadata, "installation_id").String() != installation || gjson.Get(headerMetadata, "installation_id").String() != installation {
+			if ojson.Get(bodyMetadata, "installation_id").String() != installation || ojson.Get(headerMetadata, "installation_id").String() != installation {
 				t.Fatal("embedded installation IDs diverged")
 			}
-			if gjson.GetBytes(got, "input").Raw != gjson.GetBytes(body, "input").Raw || gjson.GetBytes(got, "client_metadata.large_number").Raw != "9007199254740993" || gjson.GetBytes(got, "client_metadata.custom").String() != "keep" {
+			if ojson.GetBytes(got, "input").Raw != ojson.GetBytes(body, "input").Raw || ojson.GetBytes(got, "client_metadata.large_number").Raw != "9007199254740993" || ojson.GetBytes(got, "client_metadata.custom").String() != "keep" {
 				t.Fatalf("unrelated fields changed: %s", got)
 			}
 			if headers.Get("User-Agent") != "custom-client" || headers.Get("Originator") != "custom-origin" || headers.Get("Authorization") != "Bearer token" {
 				t.Fatal("identity convergence changed client/auth policy")
 			}
 			if mode == config.CodexFingerprintDevice {
-				if gjson.GetBytes(got, "client_metadata.session_id").String() != "client-a" || gjson.GetBytes(got, "prompt_cache_key").String() != "client-a" || headers.Get("Thread-Id") != "old-thread" {
+				if ojson.GetBytes(got, "client_metadata.session_id").String() != "client-a" || ojson.GetBytes(got, "prompt_cache_key").String() != "client-a" || headers.Get("Thread-Id") != "old-thread" {
 					t.Fatal("device mode changed session/thread/cache identity")
 				}
 				return
 			}
-			session := gjson.GetBytes(got, "client_metadata.session_id").String()
-			thread := gjson.GetBytes(got, "client_metadata.thread_id").String()
-			turn := gjson.GetBytes(got, "client_metadata.turn_id").String()
-			if session != headers.Get("Session-Id") || session != headers.Get("Session_id") || session != gjson.GetBytes(got, "prompt_cache_key").String() {
+			session := ojson.GetBytes(got, "client_metadata.session_id").String()
+			thread := ojson.GetBytes(got, "client_metadata.thread_id").String()
+			turn := ojson.GetBytes(got, "client_metadata.turn_id").String()
+			if session != headers.Get("Session-Id") || session != headers.Get("Session_id") || session != ojson.GetBytes(got, "prompt_cache_key").String() {
 				t.Fatalf("session/cache IDs diverged: %s %v", got, headers)
 			}
 			if thread != headers.Get("Thread-Id") || thread != headers.Get("X-Client-Request-Id") || thread != headers.Get("Conversation_id") || headers.Get("X-Codex-Window-Id") != thread+":0" {
@@ -120,7 +120,7 @@ func TestApplyCodexFingerprintModes(t *testing.T) {
 				t.Fatal("wrong convergence strength")
 			}
 			for _, metadata := range []string{bodyMetadata, headerMetadata} {
-				if gjson.Get(metadata, "session_id").String() != session || gjson.Get(metadata, "thread_id").String() != thread || gjson.Get(metadata, "turn_id").String() != turn || gjson.Get(metadata, "window_id").String() != thread+":0" || gjson.Get(metadata, "sandbox").String() != "workspace" || gjson.Get(metadata, "turn_started_at_unix_ms").Int() <= 0 {
+				if ojson.Get(metadata, "session_id").String() != session || ojson.Get(metadata, "thread_id").String() != thread || ojson.Get(metadata, "turn_id").String() != turn || ojson.Get(metadata, "window_id").String() != thread+":0" || ojson.Get(metadata, "sandbox").String() != "workspace" || ojson.Get(metadata, "turn_started_at_unix_ms").Int() <= 0 {
 					t.Fatalf("embedded metadata mismatch: %s", metadata)
 				}
 			}
@@ -141,7 +141,7 @@ func TestApplyCodexFingerprintStableAcrossClientsCredentialsAndTokenRefresh(t *t
 			if errApply != nil {
 				t.Fatal(errApply)
 			}
-			if gjson.GetBytes(got, "prompt_cache_key").String() != "explicit-cache-scope" {
+			if ojson.GetBytes(got, "prompt_cache_key").String() != "explicit-cache-scope" {
 				t.Fatal("explicit cache scope was overwritten")
 			}
 			return headers
@@ -190,15 +190,15 @@ func TestApplyCodexFingerprintMalformedMetadata(t *testing.T) {
 		if errApply != nil {
 			t.Fatal(errApply)
 		}
-		bodyMetadata := gjson.GetBytes(got, "client_metadata.x-codex-turn-metadata").String()
-		if !gjson.Parse(bodyMetadata).IsObject() || bodyMetadata != headers.Get("X-Codex-Turn-Metadata") {
+		bodyMetadata := ojson.GetBytes(got, "client_metadata.x-codex-turn-metadata").String()
+		if !ojson.Parse(bodyMetadata).IsObject() || bodyMetadata != headers.Get("X-Codex-Turn-Metadata") {
 			t.Fatalf("malformed metadata not repaired coherently: %s %v", got, headers)
 		}
 	}
 	for _, raw := range []string{`null`, `[]`, `"invalid"`} {
 		body := []byte(`{"client_metadata":` + raw + `}`)
 		got, errApply := ApplyCodexFingerprint(cfg, fingerprintOAuthAuth("a"), body, body, http.Header{}, nil)
-		if errApply != nil || gjson.GetBytes(got, "client_metadata.session_id").String() == "" {
+		if errApply != nil || ojson.GetBytes(got, "client_metadata.session_id").String() == "" {
 			t.Fatalf("non-object client_metadata not rebuilt: %s %v", got, errApply)
 		}
 	}

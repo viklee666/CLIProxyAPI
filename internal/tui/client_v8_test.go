@@ -439,14 +439,14 @@ func TestClient_ProbeFailureNotCached(t *testing.T) {
 	var configCalls int32
 	failFirst := true
 	mux := http.NewServeMux()
-	mux.HandleFunc("/v8/management/config", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("/v8/management/config/access/api-keys", func(w http.ResponseWriter, r *http.Request) {
 		atomic.AddInt32(&configCalls, 1)
 		if failFirst {
 			failFirst = false
 			w.WriteHeader(http.StatusServiceUnavailable)
 			return
 		}
-		writeJSON(t, w, map[string]any{"access": map[string]any{"api-keys": []string{"k"}}})
+		writeJSON(t, w, []string{"k"})
 	})
 	srv := httptest.NewServer(mux)
 	defer srv.Close()

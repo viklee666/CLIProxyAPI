@@ -184,7 +184,11 @@ func TestCredentialFailoverAuthorizationAndExhaustion(t *testing.T) {
 					}
 				}
 				// The last credential supports another model and must never execute.
+				registry.GetGlobalRegistry().UnregisterClient(auths[5].ID)
 				registry.GetGlobalRegistry().RegisterClient(auths[5].ID, "codex", []*registry.ModelInfo{{ID: "other-model"}})
+				if _, err := manager.Update(WithSkipPersist(context.Background()), auths[5]); err != nil {
+					t.Fatal(err)
+				}
 				manager.SetCredentialGroupResolver(testCredentialGroupResolver{memberships: groups})
 				exec.bootstrap = mode == "bootstrap"
 				exec.fail = func(context.Context, *Auth) error { return credentialSweepError(502) }

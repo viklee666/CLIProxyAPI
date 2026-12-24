@@ -7,9 +7,9 @@ import (
 	"testing"
 	"unicode/utf8"
 
-	"github.com/router-for-me/CLIProxyAPI/v7/internal/config"
-	"github.com/router-for-me/CLIProxyAPI/v7/sdk/translator"
-	"github.com/tidwall/gjson"
+	"github.com/MoeForge/moego/ojson"
+	"github.com/router-for-me/CLIProxyAPI/v8/internal/config"
+	"github.com/router-for-me/CLIProxyAPI/v8/sdk/translator"
 )
 
 func TestTurnGuardProtocols(t *testing.T) {
@@ -31,7 +31,7 @@ func TestTurnGuardProtocols(t *testing.T) {
 			}
 			cfg.MaxTurns = 2
 			out := Compact(body, tc.format, cfg)
-			if !json.Valid(out) || gjson.GetBytes(out, tc.kept).Str != "recent" || !strings.Contains(gjson.GetBytes(out, tc.checkpoint).Str, "search") {
+			if !json.Valid(out) || ojson.GetBytes(out, tc.kept).String() != "recent" || !strings.Contains(ojson.GetBytes(out, tc.checkpoint).String(), "search") {
 				t.Fatalf("unexpected compaction: %s", out)
 			}
 			if bytes.Contains(out, []byte(`"old"`)) || bytes.Contains(out, []byte("private")) || !bytes.Contains(out, []byte("continue")) || !bytes.Contains(out, []byte("start")) {
@@ -48,11 +48,11 @@ func TestTurnGuardBudget(t *testing.T) {
 	body := []byte(`{"model":"m","prompt_cache_key":"k","input":[{"role":"user","content":"start"},{"role":"assistant","content":"` + strings.Repeat("中文👋", 2000) + `"},{"role":"developer","content":"important"},{"role":"user","content":"goal"},{"role":"assistant","content":"recent"},{"role":"user","content":"latest"}]}`)
 	cfg := config.TurnGuardConfig{Enabled: true, Mode: "handoff", TokenBudget: 500, FoldStep: 100, MaxDigestChars: 160, RotateCacheKey: true}
 	out := Compact(body, "openai-response", cfg)
-	summary := gjson.GetBytes(out, "input.1.content.0.text").Str
+	summary := ojson.GetBytes(out, "input.1.content.0.text").String()
 	if !utf8.Valid(out) || utf8.RuneCountInString(summary) > 160 || !strings.Contains(summary, "中文👋") || !strings.HasSuffix(summary, "</turn-guard-session-handoff>") || len(out) >= len(body) {
 		t.Fatalf("bad digest %s", summary)
 	}
-	if gjson.GetBytes(out, "input.2.role").Str != "developer" || gjson.GetBytes(out, "prompt_cache_key").Str != "k-tg1" {
+	if ojson.GetBytes(out, "input.2.role").String() != "developer" || ojson.GetBytes(out, "prompt_cache_key").String() != "k-tg1" {
 		t.Fatalf("bad settings: %s", out)
 	}
 	cfg.TokenBudget = len(body)
@@ -71,7 +71,7 @@ func TestTurnGuardStrideAndDisabled(t *testing.T) {
 		}
 		cfg.Enabled = true
 		out := Compact(body, "openai", cfg)
-		if want == 0 && out != nil || want != 0 && len(gjson.GetBytes(out, `messages.#(role=="assistant")#`).Array()) != n-want {
+		if want == 0 && out != nil || want != 0 && len(ojson.GetBytes(out, `messages.#(role=="assistant")#`).Array()) != n-want {
 			t.Fatalf("turns %d: %s", n, out)
 		}
 	}

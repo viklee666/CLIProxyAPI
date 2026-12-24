@@ -524,6 +524,56 @@ func TestExistingWebsocketSessionConnRequiresMatchingHealthyConnection(t *testin
 	}
 }
 
+func TestCodexWebsocketExecuteStreamHandlesNilAuthWithoutPanicking(t *testing.T) {
+	tests := []struct {
+		name       string
+		ctx        context.Context
+		opts       cliproxyexecutor.Options
+		wantStatus int
+	}{
+		{
+			name: "compact stream",
+			ctx:  context.Background(),
+			opts: cliproxyexecutor.Options{
+				Alt: "responses/compact",
+			},
+			wantStatus: http.StatusBadRequest,
+		},
+		{
+			name: "required websocket",
+			ctx: cliproxyexecutor.WithRequiredUpstreamWebsocket(
+				context.Background(),
+			),
+			opts: cliproxyexecutor.Options{
+				SourceFormat:   sdktranslator.FormatOpenAIResponse,
+				ResponseFormat: sdktranslator.FormatOpenAIResponse,
+				Stream:         true,
+			},
+			wantStatus: http.StatusUpgradeRequired,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			exec := NewCodexWebsocketsExecutor(&config.Config{SDKConfig: config.SDKConfig{DisableImageGeneration: config.DisableImageGenerationAll}})
+			_, errExecute := exec.ExecuteStream(tc.ctx, nil, cliproxyexecutor.Request{
+				Model:   "gpt-5.4",
+				Payload: []byte(`{"model":"gpt-5.4","input":[{"type":"message","role":"user","content":"hello"}]}`),
+			}, tc.opts)
+			if errExecute == nil {
+				t.Fatal("ExecuteStream() error = nil, want graceful status error")
+			}
+			status, ok := errExecute.(interface{ StatusCode() int })
+			if !ok {
+				t.Fatalf("ExecuteStream() error = %T %v, want status error", errExecute, errExecute)
+			}
+			if got := status.StatusCode(); got != tc.wantStatus {
+				t.Fatalf("ExecuteStream() status = %d, want %d", got, tc.wantStatus)
+			}
+		})
+	}
+}
+
 func TestCodexAutoExecutorRequiredUpstreamWebsocketRejectsHTTPFallback(t *testing.T) {
 	exec := NewCodexAutoExecutor(&config.Config{SDKConfig: config.SDKConfig{DisableImageGeneration: config.DisableImageGenerationAll}})
 	auth := &cliproxyauth.Auth{
@@ -1088,7 +1138,7 @@ func TestCodexWebsocketsUpstreamDisconnectChanSignalsOnInvalidate(t *testing.T) 
 func TestApplyCodexWebsocketHeadersDefaultsToCurrentResponsesBeta(t *testing.T) {
 	headers, err := applyCodexWebsocketHeaders(context.Background(), http.Header{}, nil, "", nil, false)
 	if err != nil {
-		t.Fatalf("applyCodexWebsocketHeaders() error = %v", err)
+		t.Fatal(err)
 	}
 
 	if got := headers.Get("OpenAI-Beta"); got != codexResponsesWebsocketBetaHeaderValue {
@@ -1125,9 +1175,10 @@ func TestApplyCodexWebsocketHeadersDefaultsToCurrentResponsesBeta(t *testing.T) 
 
 func TestApplyCodexWebsocketHeadersDefaultsToCodexCloaking(t *testing.T) {
 	tests := []struct {
-		name  string
-		auth  *cliproxyauth.Auth
-		token string
+		name   string
+		auth   *cliproxyauth.Auth
+		token  string
+		wantUA string
 	}{
 		{
 			name: "OAuth",
@@ -1138,6 +1189,7 @@ func TestApplyCodexWebsocketHeadersDefaultsToCodexCloaking(t *testing.T) {
 					"header:Originator": "custom-origin",
 				},
 			},
+			wantUA: "config-ua",
 		},
 		{
 			name: "API key",
@@ -1149,7 +1201,8 @@ func TestApplyCodexWebsocketHeadersDefaultsToCodexCloaking(t *testing.T) {
 					"header:Originator": "custom-origin",
 				},
 			},
-			token: "sk-test",
+			token:  "sk-test",
+			wantUA: codexUserAgent,
 		},
 	}
 
@@ -1166,17 +1219,13 @@ func TestApplyCodexWebsocketHeadersDefaultsToCodexCloaking(t *testing.T) {
 			headers.Set("User-Agent", "existing-ua")
 			headers.Set("Originator", "existing-origin")
 
-			headers, err := applyCodexWebsocketHeaders(ctx, headers, tt.auth, tt.token, cfg, false)
-			if err != nil {
-				t.Fatalf("applyCodexWebsocketHeaders() error = %v", err)
+			headers, errHeaders := applyCodexWebsocketHeaders(ctx, headers, tt.auth, tt.token, cfg, false)
+			if errHeaders != nil {
+				t.Fatal(errHeaders)
 			}
 
-			wantUA := codexUserAgent
-			if tt.name == "API key" {
-				wantUA = "custom-ua"
-			}
-			if got := headers.Get("User-Agent"); got != wantUA {
-				t.Fatalf("User-Agent = %q, want %q", got, wantUA)
+			if got := headers.Get("User-Agent"); got != tt.wantUA {
+				t.Fatalf("User-Agent = %q, want %q", got, tt.wantUA)
 			}
 			if got := headers.Get("Originator"); got != codexOriginator {
 				t.Fatalf("Originator = %q, want %q", got, codexOriginator)
@@ -1205,7 +1254,7 @@ func TestApplyCodexWebsocketHeadersPassesThroughClientIdentityHeadersWhenCloakin
 
 	headers, err := applyCodexWebsocketHeaders(ctx, http.Header{"session_id": {"cache-key"}, "Conversation_id": {"cache-key"}}, auth, "", cfg, true)
 	if err != nil {
-		t.Fatalf("applyCodexWebsocketHeaders() error = %v", err)
+		t.Fatal(err)
 	}
 
 	if got := headers.Get("Originator"); got != "Codex Desktop" {
@@ -1292,9 +1341,9 @@ func TestApplyCodexWebsocketHeadersNativeSessionCombinations(t *testing.T) {
 				if withCacheAliases {
 					initialHeaders = http.Header{"session_id": {"cache-alias"}, "Conversation_id": {"cache-alias"}}
 				}
-				got, err := applyCodexWebsocketHeaders(ctx, initialHeaders, auth, "", cfg, true)
-				if err != nil {
-					t.Fatalf("applyCodexWebsocketHeaders() error = %v", err)
+				got, errHeaders := applyCodexWebsocketHeaders(ctx, initialHeaders, auth, "", cfg, true)
+				if errHeaders != nil {
+					t.Fatal(errHeaders)
 				}
 
 				if tt.wantSessionID != "" {
@@ -1337,7 +1386,7 @@ func TestApplyCodexWebsocketHeadersCanonicalizesLegacyUnderscoreSessionHeader(t 
 
 	headers, err := applyCodexWebsocketHeaders(ctx, http.Header{}, auth, "", nil, false)
 	if err != nil {
-		t.Fatalf("applyCodexWebsocketHeaders() error = %v", err)
+		t.Fatal(err)
 	}
 
 	if got := headers["session_id"]; len(got) != 1 || got[0] != "legacy-underscore-session" {
@@ -1363,7 +1412,7 @@ func TestApplyCodexWebsocketHeadersUsesConfigDefaultsForOAuth(t *testing.T) {
 
 	headers, err := applyCodexWebsocketHeaders(context.Background(), http.Header{}, auth, "", cfg, false)
 	if err != nil {
-		t.Fatalf("applyCodexWebsocketHeaders() error = %v", err)
+		t.Fatal(err)
 	}
 
 	if got := headers.Get("User-Agent"); got != "my-codex-client/1.0" {
@@ -1397,9 +1446,9 @@ func TestApplyCodexWebsocketHeadersPrefersExistingHeadersOverClientAndConfig(t *
 	headers.Set("User-Agent", "existing-ua")
 	headers.Set("X-Codex-Beta-Features", "existing-beta")
 
-	got, err := applyCodexWebsocketHeaders(ctx, headers, auth, "", cfg, false)
-	if err != nil {
-		t.Fatalf("applyCodexWebsocketHeaders() error = %v", err)
+	got, errHeaders := applyCodexWebsocketHeaders(ctx, headers, auth, "", cfg, false)
+	if errHeaders != nil {
+		t.Fatal(errHeaders)
 	}
 
 	if gotVal := got.Get("User-Agent"); gotVal != "existing-ua" {
@@ -1429,7 +1478,7 @@ func TestApplyCodexWebsocketHeadersConfigUserAgentOverridesClientHeader(t *testi
 
 	headers, err := applyCodexWebsocketHeaders(ctx, http.Header{}, auth, "", cfg, false)
 	if err != nil {
-		t.Fatalf("applyCodexWebsocketHeaders() error = %v", err)
+		t.Fatal(err)
 	}
 
 	if got := headers.Get("User-Agent"); got != "config-ua" {
@@ -1455,7 +1504,7 @@ func TestApplyCodexWebsocketHeadersIgnoresConfigForAPIKeyAuth(t *testing.T) {
 
 	headers, err := applyCodexWebsocketHeaders(context.Background(), http.Header{}, auth, "sk-test", cfg, false)
 	if err != nil {
-		t.Fatalf("applyCodexWebsocketHeaders() error = %v", err)
+		t.Fatal(err)
 	}
 
 	if got := headers.Get("User-Agent"); got != "" {
@@ -1475,7 +1524,7 @@ func TestApplyCodexWebsocketHeadersPreservesExplicitAPIKeyUserAgent(t *testing.T
 
 	headers, err := applyCodexWebsocketHeaders(ctx, http.Header{}, auth, "sk-test", nil, false)
 	if err != nil {
-		t.Fatalf("applyCodexWebsocketHeaders() error = %v", err)
+		t.Fatal(err)
 	}
 
 	if got := headers.Get("User-Agent"); got != "api-key-client/1.0" {
@@ -1491,7 +1540,7 @@ func TestApplyCodexWebsocketHeadersUsesCanonicalAccountHeader(t *testing.T) {
 
 	headers, err := applyCodexWebsocketHeaders(context.Background(), http.Header{}, auth, "", nil, false)
 	if err != nil {
-		t.Fatalf("applyCodexWebsocketHeaders() error = %v", err)
+		t.Fatal(err)
 	}
 
 	if got := headerValueCaseInsensitive(headers, "ChatGPT-Account-ID"); got != "acct-1" {
@@ -1760,8 +1809,8 @@ func TestApplyCodexHeadersDefaultsToCodexCloaking(t *testing.T) {
 
 	applyCodexHeadersFromSources(req, auth, "api-key", false, cfg, ginHeaders)
 
-	if got := req.Header.Get("User-Agent"); got != "custom-ua" {
-		t.Fatalf("User-Agent = %q, want custom-ua", got)
+	if got := req.Header.Get("User-Agent"); got != codexUserAgent {
+		t.Fatalf("User-Agent = %q, want %q", got, codexUserAgent)
 	}
 	if got := req.Header.Get("Originator"); got != codexOriginator {
 		t.Fatalf("Originator = %q, want %q", got, codexOriginator)
@@ -1829,7 +1878,7 @@ func TestApplyCodexWebsocketHeaders_EmptyAPIKey_OmitsAuthorizationAndOAuthHeader
 	}
 	headers, err := applyCodexWebsocketHeaders(context.Background(), nil, auth, "", cfg, false)
 	if err != nil {
-		t.Fatalf("applyCodexWebsocketHeaders() error = %v", err)
+		t.Fatal(err)
 	}
 	if got := headers.Get("Authorization"); got != "" {
 		t.Fatalf("Authorization = %q, want empty for empty API key", got)
@@ -1865,7 +1914,7 @@ func TestApplyModelHeaderOverridesFromModelConfig(t *testing.T) {
 	}
 
 	applyCodexHeaders(req, auth, "oauth-token", true, cfg)
-	applyModelHeaderOverrides(req.Header, "gpt-5.6-luna", cfg, auth)
+	applyModelHeaderOverrides(req.Header, "gpt-5.6-luna")
 
 	if got := req.Header.Get("User-Agent"); got != wantUA {
 		t.Fatalf("User-Agent = %q, want %q", got, wantUA)
@@ -1874,7 +1923,7 @@ func TestApplyModelHeaderOverridesFromModelConfig(t *testing.T) {
 		t.Fatal("expected Session_id to be set for Mac OS User-Agent override")
 	}
 
-	applyModelHeaderOverrides(req.Header, "gpt-5.4", cfg, auth)
+	applyModelHeaderOverrides(req.Header, "gpt-5.4")
 	if got := req.Header.Get("User-Agent"); got != wantUA {
 		t.Fatalf("User-Agent after no-op override = %q, want %q", got, wantUA)
 	}
@@ -1900,7 +1949,7 @@ func TestApplyModelHeaderOverridesMultipleHeaders(t *testing.T) {
 	headers.Set("Originator", "old-origin")
 	headers.Set("X-Test-Header", "old-value")
 
-	applyModelHeaderOverrides(headers, "test-override-headers-model", &config.Config{}, nil)
+	applyModelHeaderOverrides(headers, "test-override-headers-model")
 
 	if got := headers.Get("User-Agent"); got != "custom-ua/1.0" {
 		t.Fatalf("User-Agent = %q, want custom-ua/1.0", got)

@@ -11,13 +11,13 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/MoeForge/moego/ojson"
 	"github.com/gorilla/websocket"
-	"github.com/router-for-me/CLIProxyAPI/v7/internal/config"
-	"github.com/router-for-me/CLIProxyAPI/v7/internal/runtime/executor/helps"
-	cliproxyauth "github.com/router-for-me/CLIProxyAPI/v7/sdk/cliproxy/auth"
-	cliproxyexecutor "github.com/router-for-me/CLIProxyAPI/v7/sdk/cliproxy/executor"
-	sdktranslator "github.com/router-for-me/CLIProxyAPI/v7/sdk/translator"
-	"github.com/tidwall/gjson"
+	"github.com/router-for-me/CLIProxyAPI/v8/internal/config"
+	"github.com/router-for-me/CLIProxyAPI/v8/internal/runtime/executor/helps"
+	cliproxyauth "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/auth"
+	cliproxyexecutor "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/executor"
+	sdktranslator "github.com/router-for-me/CLIProxyAPI/v8/sdk/translator"
 )
 
 func TestCodexFingerprintOutboundRequests(t *testing.T) {
@@ -122,33 +122,33 @@ func TestCodexFingerprintOutboundRequests(t *testing.T) {
 					}
 					got := <-captured
 					requests = append(requests, got)
-					if opts.Headers.Get("Session-Id") != client || gjson.GetBytes(req.Payload, "client_metadata.session_id").String() != client {
+					if opts.Headers.Get("Session-Id") != client || ojson.GetBytes(req.Payload, "client_metadata.session_id").String() != client {
 						t.Fatal("convergence changed the downstream session used for scheduling/replay")
 					}
 					if got.headers.Get("User-Agent") != "client-custom/1.0" || got.headers.Get("Originator") != "client-custom" || got.headers.Get("Authorization") != "Bearer local-token" {
 						t.Fatalf("UA/originator/auth changed: %v", got.headers)
 					}
 					if mode == config.CodexFingerprintOff {
-						if gjson.GetBytes(got.body, "client_metadata.session_id").String() != client || got.headers.Get("X-Codex-Installation-Id") != "" {
+						if ojson.GetBytes(got.body, "client_metadata.session_id").String() != client || got.headers.Get("X-Codex-Installation-Id") != "" {
 							t.Fatal("off mode changed fingerprint")
 						}
 						continue
 					}
-					if got.headers.Get("X-Codex-Installation-Id") != gjson.GetBytes(got.body, "client_metadata.x-codex-installation-id").String() {
+					if got.headers.Get("X-Codex-Installation-Id") != ojson.GetBytes(got.body, "client_metadata.x-codex-installation-id").String() {
 						t.Fatalf("installation ID mismatch: %s %v", got.body, got.headers)
 					}
 					if mode == config.CodexFingerprintDevice {
-						if gjson.GetBytes(got.body, "client_metadata.session_id").String() != client {
+						if ojson.GetBytes(got.body, "client_metadata.session_id").String() != client {
 							t.Fatal("device mode changed session")
 						}
 						continue
 					}
-					session := gjson.GetBytes(got.body, "client_metadata.session_id").String()
-					if got.headers.Get("Session-Id") != session || got.headers.Get("Session_id") != session || gjson.GetBytes(got.body, "prompt_cache_key").String() != session {
+					session := ojson.GetBytes(got.body, "client_metadata.session_id").String()
+					if got.headers.Get("Session-Id") != session || got.headers.Get("Session_id") != session || ojson.GetBytes(got.body, "prompt_cache_key").String() != session {
 						t.Fatalf("session/cache IDs mismatch: %s %v", got.body, got.headers)
 					}
-					bodyTurn := gjson.GetBytes(got.body, "client_metadata.x-codex-turn-metadata").String()
-					if gjson.Get(bodyTurn, "turn_id").String() != gjson.Get(got.headers.Get("X-Codex-Turn-Metadata"), "turn_id").String() {
+					bodyTurn := ojson.GetBytes(got.body, "client_metadata.x-codex-turn-metadata").String()
+					if ojson.Get(bodyTurn, "turn_id").String() != ojson.Get(got.headers.Get("X-Codex-Turn-Metadata"), "turn_id").String() {
 						t.Fatal("HTTP/WS body and header use different turn IDs")
 					}
 				}
@@ -178,7 +178,7 @@ func TestCodexFingerprintTakesPrecedenceOverIdentityConfuse(t *testing.T) {
 	}
 	headers := http.Header{"Session-Id": {"provider-override"}}
 	converged, errApply := helps.ApplyCodexFingerprint(cfg, auth, body, legacyBody, headers, http.Header{"Session-Id": {"client"}})
-	if errApply != nil || gjson.GetBytes(converged, "client_metadata.session_id").String() != headers.Get("Session-Id") || headers.Get("Session-Id") == "provider-override" {
+	if errApply != nil || ojson.GetBytes(converged, "client_metadata.session_id").String() != headers.Get("Session-Id") || headers.Get("Session-Id") == "provider-override" {
 		t.Fatalf("convergence did not win over header/identity overrides: %s %v %v", converged, headers, errApply)
 	}
 	_, directState := applyCodexIdentityConfuseBody(cfg, auth, body, body, false)

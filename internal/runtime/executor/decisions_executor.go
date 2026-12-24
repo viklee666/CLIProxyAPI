@@ -8,16 +8,15 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/router-for-me/CLIProxyAPI/v7/internal/config"
-	"github.com/router-for-me/CLIProxyAPI/v7/internal/decisions"
-	"github.com/router-for-me/CLIProxyAPI/v7/internal/runtime/executor/helps"
-	"github.com/router-for-me/CLIProxyAPI/v7/internal/util"
-	cliproxyauth "github.com/router-for-me/CLIProxyAPI/v7/sdk/cliproxy/auth"
-	cliproxyexecutor "github.com/router-for-me/CLIProxyAPI/v7/sdk/cliproxy/executor"
-	sdktranslator "github.com/router-for-me/CLIProxyAPI/v7/sdk/translator"
+	"github.com/MoeForge/moego/ojson"
+	"github.com/router-for-me/CLIProxyAPI/v8/internal/config"
+	"github.com/router-for-me/CLIProxyAPI/v8/internal/decisions"
+	"github.com/router-for-me/CLIProxyAPI/v8/internal/runtime/executor/helps"
+	"github.com/router-for-me/CLIProxyAPI/v8/internal/util"
+	cliproxyauth "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/auth"
+	cliproxyexecutor "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/executor"
+	sdktranslator "github.com/router-for-me/CLIProxyAPI/v8/sdk/translator"
 	log "github.com/sirupsen/logrus"
-	"github.com/tidwall/gjson"
-	"github.com/tidwall/sjson"
 )
 
 // DecisionsExecutor forwards one native non-streaming decision protocol. Each
@@ -75,6 +74,9 @@ func (e *DecisionsExecutor) HttpRequest(ctx context.Context, auth *cliproxyauth.
 
 func (e *DecisionsExecutor) Execute(ctx context.Context, auth *cliproxyauth.Auth, req cliproxyexecutor.Request, opts cliproxyexecutor.Options) (resp cliproxyexecutor.Response, err error) {
 	format := sdktranslator.FromString(decisions.Format(e.protocol))
+	if e.protocol == decisions.OpenAI && opts.SourceFormat == sdktranslator.FormatOpenAIDecisions {
+		format = sdktranslator.FormatOpenAIDecisions
+	}
 	if opts.Stream || opts.SourceFormat != format || cliproxyexecutor.ResponseFormatOrSource(opts) != format {
 		return resp, statusErr{code: http.StatusBadRequest, msg: "this Decisions provider requires its native non-streaming protocol"}
 	}
@@ -88,17 +90,19 @@ func (e *DecisionsExecutor) Execute(ctx context.Context, auth *cliproxyauth.Auth
 	if errEndpoint != nil {
 		return resp, statusErr{code: http.StatusBadRequest, msg: errEndpoint.Error()}
 	}
-	payload, errSet := sjson.SetBytes(req.Payload, "model", req.Model)
-	if errSet != nil {
+	doc := ojson.NewDoc(req.Payload)
+	if errSet := doc.Set("model", req.Model); errSet != nil {
 		return resp, fmt.Errorf("set decisions upstream model: %w", errSet)
 	}
+	payload := doc.Bytes()
 	payload = helps.ApplyPayloadConfigWithRequest(e.cfg, req.Model, format.String(), format.String(), "", payload, opts.OriginalRequest, helps.PayloadRequestedModel(opts, req.Model), helps.PayloadRequestPath(opts), opts.Headers)
 	// System One has no stream field, including when its value would be false.
 	if e.protocol == decisions.TypeSafe {
-		payload, err = sjson.DeleteBytes(payload, "stream")
-		if err != nil {
+		doc := ojson.NewDoc(payload)
+		if err = doc.Delete("stream"); err != nil {
 			return resp, fmt.Errorf("prepare System One request: %w", err)
 		}
+		payload = doc.Bytes()
 	}
 	if _, errValidate := decisions.ValidateRequest(payload, e.protocol); errValidate != nil {
 		return resp, statusErr{code: http.StatusBadRequest, msg: errValidate.Error()}
@@ -137,9 +141,9 @@ func (e *DecisionsExecutor) Execute(ctx context.Context, auth *cliproxyauth.Auth
 	if httpResp.StatusCode < 200 || httpResp.StatusCode >= 300 {
 		return resp, newOpenAICompatStatusError(httpResp.StatusCode, httpResp.Header, body)
 	}
-	validJSON := gjson.ValidBytes(body) && gjson.ParseBytes(body).IsObject()
-	blockedGemini := e.protocol == decisions.Gemini && (gjson.GetBytes(body, "prompt_feedback").Exists() || gjson.GetBytes(body, "promptFeedback").Exists())
-	if !validJSON || (!gjson.GetBytes(body, "answers").Exists() && !blockedGemini) {
+	validJSON := ojson.ValidBytes(body) && ojson.ParseBytes(body).IsObject()
+	blockedGemini := e.protocol == decisions.Gemini && (ojson.GetBytes(body, "prompt_feedback").Exists() || ojson.GetBytes(body, "promptFeedback").Exists())
+	if !validJSON || (!ojson.GetBytes(body, "answers").Exists() && !blockedGemini) {
 		return resp, statusErr{code: http.StatusBadGateway, msg: "decisions upstream returned an invalid JSON response or omitted answers"}
 	}
 	detail := helps.ParseOpenAIUsage(body)

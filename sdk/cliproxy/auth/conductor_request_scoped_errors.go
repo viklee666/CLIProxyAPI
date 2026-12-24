@@ -1,12 +1,16 @@
 package auth
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"net/http"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/MoeForge/moego/json"
+	"github.com/MoeForge/moego/ojson"
 	"github.com/MoeForge/moego/regexp"
 	internalconfig "github.com/router-for-me/CLIProxyAPI/v8/internal/config"
 	cliproxyexecutor "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/executor"
@@ -60,6 +64,38 @@ func (e requestStopError) IsRequestStop() bool {
 // IsRequestStopError reports whether err signals an explicit request-scoped stop.
 func IsRequestStopError(err error) bool {
 	return isRequestStopError(err)
+}
+
+func isExplicitRequestStopWrapper(err error) bool {
+	for err != nil {
+		switch wrapped := err.(type) {
+		case requestStopError:
+			return true
+		case *streamHeaderError:
+			if wrapped == nil {
+				return false
+			}
+			err = wrapped.cause
+		case *streamBootstrapError:
+			if wrapped == nil {
+				return false
+			}
+			err = wrapped.cause
+		case *upstreamExecutionAttemptError:
+			if wrapped == nil {
+				return false
+			}
+			err = wrapped.cause
+		case *attemptProviderError:
+			if wrapped == nil {
+				return false
+			}
+			err = wrapped.cause
+		default:
+			return false
+		}
+	}
+	return false
 }
 
 func isRequestStopError(err error) bool {
@@ -121,6 +157,15 @@ func unwrapRequestStopErrorChanged(err error) (error, bool) {
 			return err, false
 		}
 		return markUpstreamExecutionAttemptWithProviderAndID(inner, wrapped.provider, wrapped.attemptID), true
+	case *attemptProviderError:
+		if wrapped == nil {
+			return nil, false
+		}
+		inner, changed := unwrapRequestStopErrorChanged(wrapped.cause)
+		if !changed {
+			return err, false
+		}
+		return markAttemptProvider(inner, wrapped.provider), true
 	default:
 		return err, false
 	}
@@ -171,6 +216,156 @@ func wrapSchedulerRejectError(err error) error {
 	return schedulerRejectError{error: unwrapSchedulerRejectError(err)}
 }
 
+type schedulerRejectionError struct {
+	base               *Error
+	explicitHTTPStatus bool
+	retryAfterSeconds  int
+	body               []byte
+}
+
+func newSchedulerRejectionError(code, message string, httpStatus, retryAfterSeconds int, rawBody json.RawMessage) error {
+	if httpStatus < http.StatusBadRequest || httpStatus > 599 {
+		httpStatus = 0
+	}
+	if retryAfterSeconds < 0 {
+		retryAfterSeconds = 0
+	}
+	body := normalizeSchedulerRejectionBody(rawBody)
+	explicitHTTPStatus := httpStatus > 0
+	if !explicitHTTPStatus && retryAfterSeconds == 0 && len(body) == 0 {
+		return &Error{
+			Code:    code,
+			Message: message,
+		}
+	}
+	effectiveStatus := httpStatus
+	if !explicitHTTPStatus && (code == "auth_unavailable" || code == "auth_not_found") {
+		effectiveStatus = http.StatusServiceUnavailable
+	}
+	return &schedulerRejectionError{
+		base: &Error{
+			Code:       code,
+			Message:    message,
+			HTTPStatus: effectiveStatus,
+		},
+		explicitHTTPStatus: explicitHTTPStatus,
+		retryAfterSeconds:  retryAfterSeconds,
+		body:               body,
+	}
+}
+
+func normalizeSchedulerRejectionBody(raw json.RawMessage) []byte {
+	trimmed := bytes.TrimSpace(raw)
+	if len(trimmed) == 0 || !ojson.ValidBytes(trimmed) {
+		return nil
+	}
+	parsed := ojson.ParseBytes(trimmed)
+	if !parsed.IsObject() {
+		return nil
+	}
+	var compact bytes.Buffer
+	if errCompact := json.Compact(&compact, trimmed); errCompact == nil {
+		return compact.Bytes()
+	}
+	return bytes.Clone(trimmed)
+}
+
+func (e *schedulerRejectionError) Error() string {
+	if e == nil {
+		return ""
+	}
+	if len(e.body) > 0 {
+		return string(e.body)
+	}
+	if e.base == nil {
+		return ""
+	}
+	return e.base.Error()
+}
+
+func (e *schedulerRejectionError) Unwrap() error {
+	if e == nil {
+		return nil
+	}
+	return e.base
+}
+
+func (e *schedulerRejectionError) StatusCode() int {
+	if e == nil || e.base == nil {
+		return 0
+	}
+	return e.base.HTTPStatus
+}
+
+func (e *schedulerRejectionError) ErrorCode() string {
+	if e == nil || e.base == nil {
+		return ""
+	}
+	return e.base.Code
+}
+
+func (e *schedulerRejectionError) ResponseBody() []byte {
+	if e == nil || len(e.body) == 0 {
+		return nil
+	}
+	return bytes.Clone(e.body)
+}
+
+func (e *schedulerRejectionError) RetryAfter() *time.Duration {
+	if e == nil || e.retryAfterSeconds <= 0 {
+		return nil
+	}
+	seconds := int64(e.retryAfterSeconds)
+	maxSeconds := int64(1<<63-1) / int64(time.Second)
+	if seconds > maxSeconds {
+		seconds = maxSeconds
+	}
+	retryAfter := time.Duration(seconds) * time.Second
+	return &retryAfter
+}
+
+func (e *schedulerRejectionError) SafeResponseHeaders() http.Header {
+	retryAfter := e.RetryAfter()
+	if retryAfter == nil {
+		return nil
+	}
+	return safeRetryAfterHeader(*retryAfter)
+}
+
+func (e *schedulerRejectionError) IsExplicitSchedulerRejection() bool {
+	return e != nil
+}
+
+func (e *schedulerRejectionError) HasExplicitSchedulerHTTPStatus() bool {
+	return e != nil && e.explicitHTTPStatus
+}
+
+// IsExplicitSchedulerRejection reports whether err represents an explicit
+// scheduler rejection carrying HTTP status, Retry-After, or JSON body details.
+func IsExplicitSchedulerRejection(err error) bool {
+	if err == nil {
+		return false
+	}
+	type explicitRejectionChecker interface {
+		IsExplicitSchedulerRejection() bool
+	}
+	var checker explicitRejectionChecker
+	return errors.As(err, &checker) && checker != nil && checker.IsExplicitSchedulerRejection()
+}
+
+// HasExplicitSchedulerHTTPStatus reports whether err carries an HTTP status
+// code explicitly supplied by a scheduler plugin rejection.
+func HasExplicitSchedulerHTTPStatus(err error) bool {
+	if err == nil {
+		return false
+	}
+	type explicitStatusChecker interface {
+		HasExplicitSchedulerHTTPStatus() bool
+	}
+	var checker explicitStatusChecker
+	return errors.As(err, &checker) && checker != nil && checker.HasExplicitSchedulerHTTPStatus()
+}
+
 type roundEndedBySchedulerRejectError struct {
 	cause error
 }
@@ -209,6 +404,13 @@ func (m *Manager) runtimeConfigSnapshot() *internalconfig.Config {
 	return cfg
 }
 
+func (m *Manager) withRequestConfigSnapshot(ctx context.Context) context.Context {
+	if RequestScopedErrorConfigFromContext(ctx) == nil {
+		return WithRequestScopedErrorConfig(ctx, m.runtimeConfigSnapshot())
+	}
+	return ctx
+}
+
 func (m *Manager) requestScopedErrorConfig(ctx context.Context) *internalconfig.Config {
 	if cfg := RequestScopedErrorConfigFromContext(ctx); cfg != nil {
 		return cfg
@@ -222,10 +424,7 @@ func cloneRequestScopedErrorRules(rules []internalconfig.RequestScopedErrorRule)
 	}
 	out := make([]internalconfig.RequestScopedErrorRule, len(rules))
 	for i, r := range rules {
-		out[i] = internalconfig.RequestScopedErrorRule{
-			Status: r.Status,
-			Action: r.Action,
-		}
+		out[i] = r
 		if len(r.Match) > 0 {
 			out[i].Match = append([]string(nil), r.Match...)
 		}
@@ -244,55 +443,23 @@ func ResolveRequestScopedErrorRules(auth *Auth, cfg *internalconfig.Config) []in
 
 // MatchRequestScopedErrorRules evaluates an error against a pre-resolved rule list.
 func MatchRequestScopedErrorRules(rules []internalconfig.RequestScopedErrorRule, err error) (string, bool) {
-	if err == nil || len(rules) == 0 || cliproxyexecutor.IsUpstreamWebsocketTurnError(err) {
-		return "", false
-	}
+	rule, matched := matchRequestScopedRule(rules, err)
+	return rule.Action, matched
+}
 
-	statusCode := statusCodeFromError(err)
+// requestScopedErrorMatchTargets returns the text candidates evaluated by
+// MatchRequestScopedErrorRules. When an OAuth refresh error has been redacted
+// by the executor while preserving a trusted validation_required code on HTTP
+// 403, the canonical VALIDATION_REQUIRED token is also matched without exposing
+// raw upstream OAuth response bodies or secrets.
+func requestScopedErrorMatchTargets(statusCode int, err error) []string {
 	body := extractErrorBody(err)
-
-	for _, rule := range rules {
-		if rule.Status <= 0 || rule.Status != statusCode {
-			continue
-		}
-		if len(rule.Match) == 0 && len(rule.MatchRegexr) == 0 {
-			continue
-		}
-
-		matched := false
-		for _, substr := range rule.Match {
-			if substr != "" && strings.Contains(body, substr) {
-				matched = true
-				break
-			}
-		}
-		if !matched {
-			for _, pattern := range rule.MatchRegexr {
-				if pattern != "" {
-					if re, errCompile := regexp.Compile(pattern); errCompile == nil && re.MatchString(body) {
-						matched = true
-						break
-					}
-				}
-			}
-		}
-		if !matched {
-			continue
-		}
-
-		action := strings.ToLower(strings.TrimSpace(rule.Action))
-		switch action {
-		case RequestScopedActionStop,
-			RequestScopedActionStopAndCooldown,
-			RequestScopedActionContinue,
-			RequestScopedActionContinueAndCooldown:
-			return action, true
-		default:
-			continue
-		}
+	if statusCode == http.StatusForbidden &&
+		strings.EqualFold(strings.TrimSpace(errorCodeFromError(err)), "validation_required") &&
+		!strings.Contains(body, "VALIDATION_REQUIRED") {
+		return []string{body, "VALIDATION_REQUIRED"}
 	}
-
-	return "", false
+	return []string{body}
 }
 
 // extractRequestScopedErrorRules retrieves the configured RequestScopedErrorRule list for an auth.
@@ -365,44 +532,53 @@ func extractRequestScopedErrorRules(auth *Auth, cfg *internalconfig.Config) []in
 			compatName = strings.TrimPrefix(provider, "openai-compatibility:")
 		}
 	}
-	if compatName != "" || providerKey != "" || provider == "openai-compatibility" || strings.HasPrefix(provider, "openai-compatibility:") || strings.HasPrefix(provider, "openai-compatible") {
-		if entry := resolveOpenAICompatConfigForAuth(cfg, auth, providerKey, compatName); entry != nil {
-			return entry.RequestScopedErrors
+	if compatName == "" {
+		switch provider {
+		case "decisions-openai", "decisions-typesafe", "decisions-gemini":
+			if entry := ResolveDecisionsAPIKeyConfig(cfg, auth); entry != nil {
+				return entry.RequestScopedErrors
+			}
+		case "claude":
+			if index >= 0 && index < len(cfg.ClaudeKey) {
+				return cfg.ClaudeKey[index].RequestScopedErrors
+			}
+			return nil
+		case "codex":
+			if index >= 0 && index < len(cfg.CodexKey) {
+				return cfg.CodexKey[index].RequestScopedErrors
+			}
+			return nil
+		case "xai":
+			if index >= 0 && index < len(cfg.XAIKey) {
+				return cfg.XAIKey[index].RequestScopedErrors
+			}
+			return nil
+		case "meta":
+			if index >= 0 && index < len(cfg.MetaKey) {
+				return cfg.MetaKey[index].RequestScopedErrors
+			}
+			return nil
+		case "gemini":
+			if index >= 0 && index < len(cfg.GeminiKey) {
+				return cfg.GeminiKey[index].RequestScopedErrors
+			}
+			return nil
+		case "interactions", "gemini-interactions":
+			if index >= 0 && index < len(cfg.InteractionsKey) {
+				return cfg.InteractionsKey[index].RequestScopedErrors
+			}
+			return nil
+		case "vertex":
+			if index >= 0 && index < len(cfg.VertexCompatAPIKey) {
+				return cfg.VertexCompatAPIKey[index].RequestScopedErrors
+			}
+			return nil
 		}
 	}
 
-	switch provider {
-	case "vertex":
-		if index >= 0 && index < len(cfg.VertexCompatAPIKey) {
-			return cfg.VertexCompatAPIKey[index].RequestScopedErrors
-		}
-	case "claude":
-		if index >= 0 && index < len(cfg.ClaudeKey) {
-			return cfg.ClaudeKey[index].RequestScopedErrors
-		}
-	case "codex":
-		if index >= 0 && index < len(cfg.CodexKey) {
-			return cfg.CodexKey[index].RequestScopedErrors
-		}
-	case "xai":
-		if index >= 0 && index < len(cfg.XAIKey) {
-			return cfg.XAIKey[index].RequestScopedErrors
-		}
-	case "meta":
-		if index >= 0 && index < len(cfg.MetaKey) {
-			return cfg.MetaKey[index].RequestScopedErrors
-		}
-	case "gemini":
-		if index >= 0 && index < len(cfg.GeminiKey) {
-			return cfg.GeminiKey[index].RequestScopedErrors
-		}
-	case "decisions-openai", "decisions-typesafe", "decisions-gemini":
-		if entry := ResolveDecisionsAPIKeyConfig(cfg, auth); entry != nil {
+	if compatName != "" || providerKey != "" || provider == "openai-compatibility" || strings.HasPrefix(provider, "openai-compatibility:") || strings.HasPrefix(provider, "openai-compatible") {
+		if entry := resolveOpenAICompatConfigForAuth(cfg, auth, providerKey, compatName); entry != nil {
 			return entry.RequestScopedErrors
-		}
-	case "interactions", "gemini-interactions":
-		if index >= 0 && index < len(cfg.InteractionsKey) {
-			return cfg.InteractionsKey[index].RequestScopedErrors
 		}
 	}
 
@@ -461,12 +637,12 @@ func matchRequestScopedErrorRule(auth *Auth, err error, cfg *internalconfig.Conf
 }
 
 func matchRequestScopedRule(rules []internalconfig.RequestScopedErrorRule, err error) (internalconfig.RequestScopedErrorRule, bool) {
-	if err == nil || len(rules) == 0 {
+	if err == nil || len(rules) == 0 || cliproxyexecutor.IsUpstreamWebsocketTurnError(err) {
 		return internalconfig.RequestScopedErrorRule{}, false
 	}
 
 	statusCode := statusCodeFromError(err)
-	body := extractErrorBody(err)
+	targets := requestScopedErrorMatchTargets(statusCode, err)
 
 	for _, rule := range rules {
 		if rule.Status <= 0 || rule.Status != statusCode {
@@ -481,8 +657,13 @@ func matchRequestScopedRule(rules []internalconfig.RequestScopedErrorRule, err e
 				continue
 			}
 			hasBodyFilter = true
-			if strings.Contains(body, substr) {
-				matched = true
+			for _, target := range targets {
+				if strings.Contains(target, substr) {
+					matched = true
+					break
+				}
+			}
+			if matched {
 				break
 			}
 		}
@@ -492,8 +673,15 @@ func matchRequestScopedRule(rules []internalconfig.RequestScopedErrorRule, err e
 					continue
 				}
 				hasBodyFilter = true
-				if re, errCompile := regexp.Compile(pattern); errCompile == nil && re.MatchString(body) {
-					matched = true
+				if re, errCompile := regexp.Compile(pattern); errCompile == nil {
+					for _, target := range targets {
+						if re.MatchString(target) {
+							matched = true
+							break
+						}
+					}
+				}
+				if matched {
 					break
 				}
 			}
@@ -518,17 +706,63 @@ func matchRequestScopedRule(rules []internalconfig.RequestScopedErrorRule, err e
 	return internalconfig.RequestScopedErrorRule{}, false
 }
 
-func applyRequestScopedActionToResult(action string, okAction bool, result *Result) {
-	if !okAction || result == nil || result.Error == nil {
+func applyRequestScopedActionToResult(err error, action string, okAction bool, result *Result) {
+	if result == nil || result.Error == nil {
 		return
+	}
+	provider := result.Provider
+	if strings.TrimSpace(provider) == "" {
+		provider = attemptProviderFromError(err)
+	}
+	if isTerminalUnauthorizedError(err) {
+		if hasExplicitRequestScopedError(err) {
+			result.Error.Code = ErrorCodeRequestScoped
+		} else {
+			result.Error.Code = ErrorCodeTerminalUnauthorized
+		}
+		result.CredentialScope = false
+		return
+	}
+	// Classify built-in Antigravity policy stops on the original error before
+	// message conversion/prefixing so request-only policies stay request-scoped
+	// and never cool healthy credentials (including under continue-and-cooldown).
+	policyKind := classifyAntigravityPolicyStopForProvider(provider, err)
+	if policyKind == antigravityPolicyStopNone && err == nil {
+		policyKind = classifyAntigravityPolicyStopForProvider(provider, result.Error)
+	}
+	switch policyKind {
+	case antigravityPolicyStopTOS:
+		result.Error.Code = "tos_violation"
+		result.CredentialScope = true
+		return
+	case antigravityPolicyStopRequestOnly:
+		if !isRequestScopedStop(action, okAction) {
+			result.Error.Code = ErrorCodeRequestScoped
+			result.CredentialScope = false
+			return
+		}
 	}
 	if isTOSViolationResultError(result.Error) {
 		return
 	}
-	if action == RequestScopedActionStop || action == RequestScopedActionContinue {
-		result.Error.Code = ErrorCodeRequestScoped
-	} else if action == RequestScopedActionStopAndCooldown || action == RequestScopedActionContinueAndCooldown {
-		result.Error.Code = ErrorCodeForceCooldown
+	if !okAction {
+		return
+	}
+	if code := RequestScopedActionCode(action); code != "" {
+		result.Error.Code = code
+		result.CredentialScope = code == ErrorCodeForceCooldown
+	}
+}
+
+// RequestScopedActionCode returns the scheduling classification of a matched rule.
+func RequestScopedActionCode(action string) string {
+	switch action {
+	case RequestScopedActionStop, RequestScopedActionContinue:
+		return ErrorCodeRequestScoped
+	case RequestScopedActionStopAndCooldown, RequestScopedActionContinueAndCooldown:
+		return ErrorCodeForceCooldown
+	default:
+		return ""
 	}
 }
 
@@ -540,7 +774,7 @@ func (m *Manager) ApplyRequestScopedErrorResult(ctx context.Context, auth *Auth,
 		cfg = m.requestScopedErrorConfig(ctx)
 	}
 	action, okAction := matchRequestScopedErrorAction(auth, err, cfg)
-	applyRequestScopedActionToResult(action, okAction, result)
+	applyRequestScopedActionToResult(err, action, okAction, result)
 	return action, okAction
 }
 
@@ -554,6 +788,13 @@ func (e requestScopedContinueError) Unwrap() error {
 
 func (e requestScopedContinueError) IsRequestScopedContinue() bool {
 	return true
+}
+
+// IsRequestStop shadows an overridable inner stop marker (such as an executor
+// 403 VALIDATION_REQUIRED statusErr) once a request-scoped continue rule has
+// explicitly opted into failover, while any outer requestStopError still wins.
+func (e requestScopedContinueError) IsRequestStop() bool {
+	return false
 }
 
 // IsRequestScopedContinueError reports whether err matched a request-scoped continue rule.
@@ -575,6 +816,9 @@ func wrapRequestScopedContinueError(err error) error {
 	if marked, ok := err.(*upstreamExecutionAttemptError); ok && marked != nil && marked.cause != nil {
 		return markUpstreamExecutionAttemptWithProviderAndID(requestScopedContinueError{error: marked.cause}, marked.provider, marked.attemptID)
 	}
+	if marked, ok := err.(*attemptProviderError); ok && marked != nil && marked.cause != nil {
+		return markAttemptProvider(requestScopedContinueError{error: marked.cause}, marked.provider)
+	}
 	return requestScopedContinueError{error: err}
 }
 
@@ -582,16 +826,36 @@ func isRequestScopedStop(action string, okAction bool) bool {
 	return okAction && (action == RequestScopedActionStop || action == RequestScopedActionStopAndCooldown)
 }
 
+func shouldWrapRequestScopedContinueError(provider string, err error, action string, okAction bool) bool {
+	if !okAction || err == nil || isRequestScopedStop(action, okAction) {
+		return false
+	}
+	if canRequestScopedContinueOverrideAntigravityStop(provider, err) {
+		return true
+	}
+	return !isRequestStopError(err) && !isAntigravityTerminalPolicyStopError(provider, err)
+}
+
 // isTerminalRequestStopError reports whether err must terminate request retries
 // and credential failover immediately (an explicit request-stop error, or a
 // preserved terminal response that is neither credential-scoped nor overridden
 // by a request-scoped continue rule).
 func isTerminalRequestStopError(err error) bool {
+	return isTerminalRequestStopErrorForProvider("", err)
+}
+
+func isTerminalRequestStopErrorForProvider(provider string, err error) bool {
 	if err == nil {
 		return false
 	}
 	if isRequestStopError(err) {
 		return true
 	}
-	return isRequestTerminatedError(err) && !isCredentialScopedError(err) && !IsRequestScopedContinueError(err)
+	if IsRequestScopedContinueError(err) {
+		return false
+	}
+	if isHomeExecutorPluginUnavailableError(err) || isAntigravityTerminalPolicyStopError(provider, err) {
+		return true
+	}
+	return isRequestTerminatedError(err) && !isCredentialScopedError(err)
 }

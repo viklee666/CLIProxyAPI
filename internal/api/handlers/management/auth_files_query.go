@@ -16,6 +16,7 @@ import (
 	"github.com/MoeForge/moego/ojson"
 	"github.com/gin-gonic/gin"
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/clientaccess"
+	sdkAuth "github.com/router-for-me/CLIProxyAPI/v8/sdk/auth"
 	coreauth "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/auth"
 )
 
@@ -702,8 +703,9 @@ func (h *Handler) authFileQueryEntry(candidate authFileCandidate, view string, q
 	if candidate.note != "" {
 		entry["note"] = candidate.note
 	}
-	if websockets, ok := authWebsocketsValue(auth); ok {
-		entry["websockets"] = websockets
+	fields := sdkAuth.ReadCredentialFields(auth)
+	if fields.Websockets != nil {
+		entry["websockets"] = *fields.Websockets
 	}
 	limits := auth.RequestLimits()
 	entry["concurrency_limit"] = limits.ConcurrencyLimit

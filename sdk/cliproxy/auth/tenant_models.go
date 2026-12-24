@@ -77,37 +77,37 @@ func tenantModelAliasEntries(auth *Auth) ([]modelAliasEntry, bool) {
 		if err := json.Unmarshal([]byte(raw), &models); err != nil {
 			return nil, true
 		}
-		return asModelAliasEntries(models), true
+		return ModelAliasEntries(models), true
 	case "codex":
 		var models []internalconfig.CodexModel
 		if err := json.Unmarshal([]byte(raw), &models); err != nil {
 			return nil, true
 		}
-		return asModelAliasEntries(models), true
+		return ModelAliasEntries(models), true
 	case "gemini":
 		var models []internalconfig.GeminiModel
 		if err := json.Unmarshal([]byte(raw), &models); err != nil {
 			return nil, true
 		}
-		return asModelAliasEntries(models), true
+		return ModelAliasEntries(models), true
 	case "xai":
 		var models []internalconfig.XAIModel
 		if err := json.Unmarshal([]byte(raw), &models); err != nil {
 			return nil, true
 		}
-		return asModelAliasEntries(models), true
+		return ModelAliasEntries(models), true
 	case "vertex":
 		var models []internalconfig.VertexCompatModel
 		if err := json.Unmarshal([]byte(raw), &models); err != nil {
 			return nil, true
 		}
-		return asModelAliasEntries(models), true
+		return ModelAliasEntries(models), true
 	case "openai-compat":
 		var models []internalconfig.OpenAICompatibilityModel
 		if err := json.Unmarshal([]byte(raw), &models); err != nil {
 			return nil, true
 		}
-		return asModelAliasEntries(models), true
+		return ModelAliasEntries(models), true
 	default:
 		return nil, true
 	}

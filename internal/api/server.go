@@ -19,6 +19,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	managementHandlers "github.com/router-for-me/CLIProxyAPI/v8/internal/api/handlers/management"
+	"github.com/router-for-me/CLIProxyAPI/v8/internal/api/handlers/managementv8"
 	tenantHandlers "github.com/router-for-me/CLIProxyAPI/v8/internal/api/handlers/tenant"
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/api/middleware"
 	codexlive "github.com/router-for-me/CLIProxyAPI/v8/internal/client/codex/live"
@@ -91,6 +92,7 @@ type Server struct {
 	// management handler
 	mgmt   *managementHandlers.Handler
 	tenant *tenantHandlers.Handler
+	mgmtV8 *managementv8.Handler
 
 	// pluginHost owns dynamic plugin Management API route dispatch.
 	pluginHost *pluginhost.Host
@@ -255,6 +257,7 @@ func NewServer(cfg *config.Config, authManager *auth.Manager, accessManager *sdk
 	s.mgmt.SetClientAccessService(optionState.clientAccessService)
 	s.mgmt.SetTenantService(optionState.tenantService, optionState.tenantAuthSync)
 	s.tenant = tenantHandlers.NewHandler(optionState.tenantService, optionState.clientAccessService, optionState.tenantAuthSync, authManager)
+	s.mgmtV8 = managementv8.NewHandler(authManager)
 	s.mgmt.SetPluginHost(optionState.pluginHost)
 	s.mgmt.SetConfigReloadHook(optionState.configReloadHook)
 	if optionState.localPassword != "" {

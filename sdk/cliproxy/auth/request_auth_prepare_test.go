@@ -552,7 +552,7 @@ func TestPrepareHomeAuthSnapshotPersistsPreparedMetadata(t *testing.T) {
 		t.Fatalf("register auth: %v", errRegister)
 	}
 
-	prepared, errPrepare := manager.prepareHomeAuthSnapshot(context.Background(), executor, auth)
+	prepared, errPrepare := manager.prepareHomeAuthSnapshot(context.Background(), executor, auth, false)
 	if errPrepare != nil {
 		t.Fatalf("prepareHomeAuthSnapshot() error = %v", errPrepare)
 	}
@@ -594,7 +594,7 @@ func TestPrepareHomeAuthSnapshotDoesNotPersistConflictingLocalCredential(t *test
 		Metadata: map[string]any{"access_token": "home-token", "source": "home"},
 	}
 
-	prepared, errPrepare := manager.prepareHomeAuthSnapshot(context.Background(), executor, homeAuth)
+	prepared, errPrepare := manager.prepareHomeAuthSnapshot(context.Background(), executor, homeAuth, false)
 	if errPrepare != nil {
 		t.Fatalf("prepareHomeAuthSnapshot() error = %v", errPrepare)
 	}

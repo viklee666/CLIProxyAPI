@@ -828,7 +828,12 @@ func (h *Handler) PatchClaudeKey(c *gin.Context) {
 		return
 	}
 
-	entry := h.cfg.ClaudeKey[targetIndex]
+	oldEntry := h.cfg.ClaudeKey[targetIndex]
+	entry := oldEntry
+	identityChanged := (body.Value.APIKey != nil && strings.TrimSpace(*body.Value.APIKey) != oldEntry.APIKey) ||
+		(body.Value.BaseURL != nil && strings.TrimSpace(*body.Value.BaseURL) != oldEntry.BaseURL) ||
+		(body.Value.Prefix != nil && strings.TrimSpace(*body.Value.Prefix) != oldEntry.Prefix) ||
+		(body.Value.ProxyURL != nil && strings.TrimSpace(*body.Value.ProxyURL) != oldEntry.ProxyURL)
 	if !body.Value.credentialPolicyPatch.apply(c, &entry.ErrorPolicy, &entry.TurnGuard) {
 		return
 	}
@@ -1875,22 +1880,23 @@ func (h *Handler) PatchCodexKey(c *gin.Context) {
 		ForceFast      *bool `json:"force-fast"`
 		ForceUltrafast *bool `json:"force-ultrafast"`
 		requestLimitsPatch
-		APIKey              *string                          `json:"api-key"`
-		Weight              json.RawMessage                  `json:"weight"`
-		Prefix              *string                          `json:"prefix"`
-		BaseURL             *string                          `json:"base-url"`
-		ProxyURL            *string                          `json:"proxy-url"`
-		AlphaSearch         *bool                            `json:"alpha-search"`
-		CodexCloaking       json.RawMessage                  `json:"codex-cloaking"`
-		Models              *[]config.CodexModel             `json:"models"`
-		Headers             *map[string]string               `json:"headers"`
-		ExcludedModels      *[]string                        `json:"excluded-models"`
-		DisableCooling      json.RawMessage                  `json:"disable-cooling"`
-		RequestRetry        *int                             `json:"request-retry"`
-		RequestScopedErrors *[]config.RequestScopedErrorRule `json:"request-scoped-errors"`
-		Name                *string                          `json:"name"`
-		Priority            *int                             `json:"priority"`
-		Websockets          *bool                            `json:"websockets"`
+		APIKey               *string                          `json:"api-key"`
+		Weight               json.RawMessage                  `json:"weight"`
+		Prefix               *string                          `json:"prefix"`
+		BaseURL              *string                          `json:"base-url"`
+		ProxyURL             *string                          `json:"proxy-url"`
+		AlphaSearch          *bool                            `json:"alpha-search"`
+		CodexCloaking        json.RawMessage                  `json:"codex-cloaking"`
+		Models               *[]config.CodexModel             `json:"models"`
+		Headers              *map[string]string               `json:"headers"`
+		ExcludedModels       *[]string                        `json:"excluded-models"`
+		DisableCooling       json.RawMessage                  `json:"disable-cooling"`
+		DisableCodexCloaking json.RawMessage                  `json:"disable-codex-cloaking"`
+		RequestRetry         *int                             `json:"request-retry"`
+		RequestScopedErrors  *[]config.RequestScopedErrorRule `json:"request-scoped-errors"`
+		Name                 *string                          `json:"name"`
+		Priority             *int                             `json:"priority"`
+		Websockets           *bool                            `json:"websockets"`
 	}
 	var body struct {
 		Index          *int           `json:"index"`

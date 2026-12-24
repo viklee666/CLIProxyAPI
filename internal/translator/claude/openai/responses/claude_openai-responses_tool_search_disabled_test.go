@@ -39,10 +39,10 @@ var toolSearchGoldenCreatedAt = regexp.MustCompile(`"created_at":\d+`)
 // both response translators, masking the wall-clock created_at field.
 func renderToolSearchGolden(fixtures toolSearchGoldenFixtures, c toolSearchGoldenCase) toolSearchGoldenOutput {
 	normalize := func(raw []byte) string {
-		return toolSearchGoldenCreatedAt.ReplaceAllString(string(raw), `"created_at":0`)
+		return toolSearchGoldenCreatedAt.ReplaceAllString(strings.ReplaceAll(string(raw), "\r\n", "\n"), `"created_at":0`)
 	}
 	translated, errConvert := ConvertOpenAIResponsesRequestToClaude("claude-sonnet-4-5", c.Request, true)
-	result := toolSearchGoldenOutput{Request: string(translated)}
+	result := toolSearchGoldenOutput{Request: normalize(translated)}
 	if errConvert != nil {
 		result.RequestError = errConvert.Error()
 	}
@@ -87,7 +87,13 @@ func TestToolSearchDisabledMatchesDevGolden(t *testing.T) {
 			}
 			got := renderToolSearchGolden(fixtures, c)
 			if got.Request != want.Request || got.RequestError != want.RequestError {
-				t.Fatalf("request differs from dev\n got: %s %s\nwant: %s %s", got.Request, got.RequestError, want.Request, want.RequestError)
+				firstDiff := 0
+				for firstDiff < len(got.Request) && firstDiff < len(want.Request) && got.Request[firstDiff] == want.Request[firstDiff] {
+					firstDiff++
+				}
+				gotStart, wantStart := max(0, firstDiff-80), max(0, firstDiff-80)
+				gotEnd, wantEnd := min(len(got.Request), firstDiff+160), min(len(want.Request), firstDiff+160)
+				t.Fatalf("request differs from dev at byte %d (got %d bytes, want %d)\n got: %s\nwant: %s\n got around: %q\nwant around: %q", firstDiff, len(got.Request), len(want.Request), got.Request, want.Request, got.Request[gotStart:gotEnd], want.Request[wantStart:wantEnd])
 			}
 			if strings.Join(got.Stream, "\n") != strings.Join(want.Stream, "\n") {
 				t.Fatalf("stream differs from dev\n got: %v\nwant: %v", got.Stream, want.Stream)

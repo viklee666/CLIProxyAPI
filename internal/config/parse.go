@@ -19,7 +19,9 @@ func ParseConfigBytes(data []byte) (*Config, error) {
 	if errHash := parsed.hashManagementSecret(); errHash != nil {
 		return nil, errHash
 	}
-	parsed.cfg.sanitizeStartupConfig()
+	if errSanitize := parsed.cfg.sanitizeStartupConfig(); errSanitize != nil {
+		return nil, errSanitize
+	}
 	return parsed.cfg, nil
 }
 
@@ -75,6 +77,7 @@ func validateStartupConfig(data []byte, optional bool) (*startupConfig, error) {
 	cfg.DisableCooling = false
 	cfg.SaveCooldownStatus = false
 	cfg.TransientErrorCooldownSeconds = 0
+	cfg.CooldownStatusCode = 0
 	cfg.DisableImageGeneration = DisableImageGenerationOff
 	cfg.WebsocketAuth = true
 	cfg.Pprof.Enable = false
@@ -112,6 +115,18 @@ func validateStartupConfig(data []byte, optional bool) (*startupConfig, error) {
 	}
 	if errValidate := cfg.ValidateCredentialWeights(); errValidate != nil {
 		return nil, errValidate
+	}
+	if errAntigravity := cfg.Antigravity.Validate(); errAntigravity != nil {
+		return nil, errAntigravity
+	}
+	if errMeta := cfg.Meta.Validate(); errMeta != nil {
+		return nil, errMeta
+	}
+	cfg.KVStore.ThoughtSignatureTTL = strings.TrimSpace(cfg.KVStore.ThoughtSignatureTTL)
+	cfg.KVStore.SyncMode = strings.ToLower(strings.TrimSpace(cfg.KVStore.SyncMode))
+	cfg.KVStore.SyncInterval = strings.TrimSpace(cfg.KVStore.SyncInterval)
+	if errKVStore := cfg.KVStore.Validate(); errKVStore != nil {
+		return nil, errKVStore
 	}
 	if cfg.Discovery.ServiceType == "" {
 		cfg.Discovery.ServiceType = DefaultDiscoveryServiceType
@@ -164,28 +179,32 @@ func validateStartupConfig(data []byte, optional bool) (*startupConfig, error) {
 	return &startupConfig{cfg: &cfg, docs: docs}, nil
 }
 
-func (cfg *Config) sanitizeStartupConfig() {
+func (cfg *Config) sanitizeStartupConfig() error {
 	// Apply the same sanitization pipeline.
 	cfg.SanitizeGeminiKeys()
 	cfg.SanitizeInteractionsKeys()
 	if errDecisions := cfg.NormalizeDecisionsKeys(); errDecisions != nil {
-		return nil, errDecisions
+		return errDecisions
 	}
 	cfg.SanitizeVertexCompatKeys()
 	cfg.SanitizeCodexKeys()
 	cfg.SanitizeXAIKeys()
 	cfg.SanitizeMetaKeys()
 	cfg.SanitizeCodexHeaderDefaults()
+	cfg.SanitizeClientCodex()
 	cfg.SanitizeClaudeHeaderDefaults()
 	cfg.SanitizeClaudeKeys()
 	cfg.SanitizeAntigravity()
+	cfg.SanitizeMeta()
 	cfg.SanitizeDevin()
+	cfg.SanitizeGoogleUltra()
 	cfg.SanitizeOpenAICompatibility()
 	cfg.OAuthExcludedModels = NormalizeOAuthExcludedModels(cfg.OAuthExcludedModels)
 	cfg.SanitizeOAuthModelAlias()
 	cfg.SanitizeOAuthSettings()
 	cfg.SanitizeOAuthRequestScopedErrors()
 	cfg.SanitizePayloadRules()
+	return nil
 
 }
 

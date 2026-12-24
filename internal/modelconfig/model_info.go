@@ -9,19 +9,29 @@ import (
 
 // ResolveModelInfo returns a private capability snapshot for a configured model.
 // Static capabilities come from the suffix-free upstream name, while explicit
-// configuration takes precedence. Unknown names with no static entry and no
-// explicit thinking support are marked UserDefined so thinking can pass
-// through instead of being stripped.
+// configuration takes precedence.
 func ResolveModelInfo(name, modelType string, support *registry.ThinkingSupport) *registry.ModelInfo {
 	trimmedName := strings.TrimSpace(name)
 	baseName := strings.TrimSpace(thinking.ParseSuffix(trimmedName).ModelName)
-	static := registry.LookupStaticModelInfo(baseName)
-	info := static
+	modelType = strings.TrimSpace(modelType)
+	info := registry.LookupStaticModelInfo(baseName)
+	// Claude API keys may qualify a native model with the Anthropic namespace.
+	// Prefer an exact catalog entry and keep the configured upstream ID below.
+	if info == nil && strings.EqualFold(modelType, "claude") {
+		if nativeID, ok := strings.CutPrefix(strings.ToLower(baseName), "anthropic/"); ok && strings.HasPrefix(nativeID, "claude-") {
+			info = registry.LookupStaticModelInfoByChannel(nativeID, "claude")
+		}
+	}
+	knownModel := info != nil
 	if info == nil {
 		info = &registry.ModelInfo{}
 	}
 	info.ID = trimmedName
-	info.Type = strings.TrimSpace(modelType)
+	info.Type = modelType
+	// An endpoint belongs to its provider even when several providers use the same model ID.
+	route := registry.LookupStaticModelInfoByChannel(baseName, info.Type)
+	info.SupportsDecisions = route != nil && route.SupportsDecisions
+	info.SupportConfigurationUpdate = route != nil && route.SupportConfigurationUpdate
 	if support != nil {
 		normalized := NormalizeThinkingSupport(support)
 		// Configured levels replace the catalog entry, but the way a known model
@@ -31,11 +41,12 @@ func ResolveModelInfo(name, modelType string, support *registry.ThinkingSupport)
 		}
 		info.Thinking = normalized
 	}
-	info.UserDefined = static == nil && support == nil
+	// Unknown configured models retain passthrough unless capabilities were explicit.
+	info.UserDefined = !knownModel && support == nil
 	return info
 }
 
-// NormalizeThinkingSupport clones and normalizes configured reasoning levels.
+// NormalizeThinkingSupport clones and normalizes configured reasoning levels and modes.
 func NormalizeThinkingSupport(raw *registry.ThinkingSupport) *registry.ThinkingSupport {
 	if raw == nil {
 		return nil
@@ -59,6 +70,15 @@ func NormalizeThinkingSupport(raw *registry.ThinkingSupport) *registry.ThinkingS
 		}
 		seen[level] = struct{}{}
 		normalized.Levels = append(normalized.Levels, level)
+	}
+	normalized.Modes = nil
+	clear(seen)
+	for _, value := range raw.Modes {
+		mode := strings.ToLower(strings.TrimSpace(value))
+		if _, exists := seen[mode]; mode != "" && !exists {
+			seen[mode] = struct{}{}
+			normalized.Modes = append(normalized.Modes, mode)
+		}
 	}
 	return &normalized
 }

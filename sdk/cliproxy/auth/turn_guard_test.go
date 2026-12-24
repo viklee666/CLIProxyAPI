@@ -5,8 +5,8 @@ import (
 	"context"
 	"testing"
 
-	"github.com/router-for-me/CLIProxyAPI/v7/internal/registry"
-	"github.com/router-for-me/CLIProxyAPI/v7/sdk/cliproxy/executor"
+	"github.com/router-for-me/CLIProxyAPI/v8/internal/registry"
+	"github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/executor"
 )
 
 func TestTurnGuardSelectedProviderOnly(t *testing.T) {
@@ -20,7 +20,7 @@ func TestTurnGuardSelectedProviderOnly(t *testing.T) {
 			want bool
 		}{{enabled, "", true}, {&Auth{Provider: "custom"}, "", false}, {enabled, "responses/compact", false}} {
 			opts := executor.Options{Stream: stream, Alt: tc.alt, OriginalRequest: body, SourceFormat: "openai"}
-			got, updated, err := applyRequestAfterAuthInterceptor(context.Background(), nil, "custom", tc.auth, req, opts, req.Model)
+			got, updated, err := prepareRequestAfterAuth(context.Background(), nil, tc.auth, "custom", req, opts, req.Model)
 			if err != nil || !bytes.Equal(got.Payload, updated.OriginalRequest) || bytes.Contains(got.Payload, []byte("turn-guard-checkpoint")) != tc.want || (!tc.want && !bytes.Equal(got.Payload, body)) {
 				t.Fatalf("stream=%v want=%v err=%v payload=%s", stream, tc.want, err, got.Payload)
 			}

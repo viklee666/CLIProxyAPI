@@ -58,6 +58,7 @@ func TestAntigravityRefreshSignatureGrantMetadata(t *testing.T) {
 			ctx := context.WithValue(t.Context(), "cliproxy.roundtripper", transport)
 			exec := NewAntigravityExecutor(&config.Config{})
 
+			wantIdentity := antigravitySignatureGrantIdentity(auth)
 			var readers sync.WaitGroup
 			start := make(chan struct{})
 			readers.Go(func() {
@@ -83,7 +84,8 @@ func TestAntigravityRefreshSignatureGrantMetadata(t *testing.T) {
 			if got := updated.ReadMetadataString(antigravitySignatureGrantBindingMetadataKey); got != wantBinding {
 				t.Fatalf("grant binding = %q, want refreshed token binding %q", got, wantBinding)
 			}
-			wantIdentity := wantBinding
+			// A proven refresh retains the active pre-refresh namespace, but never
+			// trusts a stale or unbound retained identity from another token pair.
 			if tc.bound {
 				wantIdentity = tc.retained
 			}

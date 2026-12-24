@@ -6,7 +6,7 @@ import (
 	"net/url"
 	"strings"
 
-	"github.com/tidwall/gjson"
+	"github.com/MoeForge/moego/ojson"
 )
 
 const (
@@ -89,15 +89,15 @@ func ValidateRequest(body []byte, protocol string) (string, error) {
 	if errProtocol != nil {
 		return "", errProtocol
 	}
-	root := gjson.ParseBytes(body)
-	if !gjson.ValidBytes(body) || !root.IsObject() {
+	root := ojson.ParseBytes(body)
+	if !ojson.ValidBytes(body) || !root.IsObject() {
 		return "", fmt.Errorf("request body must be a JSON object")
 	}
 	model := root.Get("model")
-	if model.Type != gjson.String || strings.TrimSpace(model.String()) == "" {
+	if model.Type != ojson.String || strings.TrimSpace(model.String()) == "" {
 		return "", fmt.Errorf("model must be a non-empty string")
 	}
-	if stream := root.Get("stream"); stream.Exists() && (stream.Type != gjson.False) {
+	if stream := root.Get("stream"); stream.Exists() && stream.Type != ojson.False {
 		return "", fmt.Errorf("decisions supports only non-streaming requests; omit stream or set it to false")
 	}
 	inputField := "input"
@@ -105,7 +105,7 @@ func ValidateRequest(body []byte, protocol string) (string, error) {
 		inputField = "state"
 	}
 	input := root.Get(inputField)
-	if input.Type != gjson.String && !input.IsArray() && !input.IsObject() {
+	if input.Type != ojson.String && !input.IsArray() && !input.IsObject() {
 		return "", fmt.Errorf("%s must be a string, object, or array", inputField)
 	}
 	questions := root.Get("questions")
@@ -117,7 +117,7 @@ func ValidateRequest(body []byte, protocol string) (string, error) {
 		return "", fmt.Errorf("questions must be a non-empty object")
 	}
 	var errQuestion error
-	questions.ForEach(func(_, question gjson.Result) bool {
+	questions.ForEach(func(_, question ojson.Result) bool {
 		if !question.IsObject() {
 			errQuestion = fmt.Errorf("each question must be a JSON object")
 			return false

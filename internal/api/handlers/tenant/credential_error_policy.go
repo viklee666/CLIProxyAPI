@@ -8,8 +8,8 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	tenantservice "github.com/router-for-me/CLIProxyAPI/v7/internal/tenant"
-	coreauth "github.com/router-for-me/CLIProxyAPI/v7/sdk/cliproxy/auth"
+	tenantservice "github.com/router-for-me/CLIProxyAPI/v8/internal/tenant"
+	coreauth "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/auth"
 )
 
 // UnfreezeProvider checks tenant ownership before resetting local routing cooldowns.

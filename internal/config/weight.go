@@ -24,23 +24,24 @@ func validateCredentialWeightsNode(node *yaml.Node) error {
 	if err != nil {
 		return err
 	}
-	families := map[string]struct{}{
-		"gemini-api-key": {}, "interactions-api-key": {}, "decisions-api-key": {}, "claude-api-key": {},
-		"vertex-api-key": {}, "codex-api-key": {}, "xai-api-key": {}, "meta-api-key": {},
+	families := make(map[string]bool, len(v8KeyFamilies)+1)
+	for _, family := range v8KeyFamilies {
+		families[family.old] = true
 	}
+	// Decisions credentials are a local provider extension to the v8 schema.
+	families["decisions-api-key"] = true
 	for index := 0; root != nil && root.Kind == yaml.MappingNode && index+1 < len(root.Content); index += 2 {
 		name := root.Content[index].Value
 		value := root.Content[index+1]
-		if _, ok := families[name]; ok {
-			if errValidate := validateWeightSequenceNode(value, name); errValidate != nil {
-				return errValidate
-			}
+		if !families[name] {
 			continue
 		}
 		if name == "openai-compatibility" {
 			if errValidate := validateOpenAICompatibilityWeightNodes(value); errValidate != nil {
 				return errValidate
 			}
+		} else if errValidate := validateWeightSequenceNode(value, name); errValidate != nil {
+			return errValidate
 		}
 	}
 	return nil

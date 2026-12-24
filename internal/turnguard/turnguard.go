@@ -7,11 +7,10 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/router-for-me/CLIProxyAPI/v7/internal/config"
-	"github.com/router-for-me/CLIProxyAPI/v7/sdk/translator"
+	"github.com/MoeForge/moego/ojson"
+	"github.com/router-for-me/CLIProxyAPI/v8/internal/config"
+	"github.com/router-for-me/CLIProxyAPI/v8/sdk/translator"
 	log "github.com/sirupsen/logrus"
-	"github.com/tidwall/gjson"
-	"github.com/tidwall/sjson"
 )
 
 // Compact returns nil for an unchanged request. No history is shared across attempts.
@@ -30,14 +29,14 @@ func Compact(body []byte, format translator.Format, raw any) []byte {
 	if cfg.MaxTurns == 0 && (len(body)+2)/3 <= cfg.TokenBudget {
 		return nil
 	}
-	if !gjson.ValidBytes(body) {
+	if !ojson.ValidBytes(body) {
 		return nil
 	}
 	if cfg.MaxDigestChars == 0 {
 		cfg.MaxDigestChars = 18000
 	}
 	cfg.KeepRecentTurns = max(1, cfg.KeepRecentTurns)
-	root := gjson.ParseBytes(body)
+	root := ojson.ParseBytes(body)
 	path := "messages"
 	switch {
 	case root.Get("input").IsArray():
@@ -58,8 +57,8 @@ func Compact(body []byte, format translator.Format, raw any) []byte {
 		return nil
 	}
 	protected := func(i int) bool {
-		role := items[i].Get("role").Str
-		return role == "system" || role == "developer" || i == latestUser || items[i].Get("type").Str == "compaction"
+		role := items[i].Get("role").String()
+		return role == "system" || role == "developer" || i == latestUser || items[i].Get("type").String() == "compaction"
 	}
 	cut := foldCount(cfg, len(body), items, first, ends, protected)
 	if cut == 0 {
@@ -68,8 +67,8 @@ func Compact(body []byte, format translator.Format, raw any) []byte {
 	end := ends[cut-1]
 	// Keep delayed tool results with their original calls, even across a turn boundary.
 	calls := make(map[string]bool)
-	folded := make([]gjson.Result, 0, end-first)
-	tail := make([]gjson.Result, 0, len(items)-end)
+	folded := make([]ojson.Result, 0, end-first)
+	tail := make([]ojson.Result, 0, len(items)-end)
 	for i := first; i < len(items); i++ {
 		item := items[i]
 		if i < end && !protected(i) {
@@ -85,16 +84,16 @@ func Compact(body []byte, format translator.Format, raw any) []byte {
 	if err != nil || ((cfg.MaxTurns == 0 || total < cfg.MaxTurns) && len(merged) >= len(history.Raw)) {
 		return nil
 	}
-	out, err := sjson.SetRawBytes(body, path, merged)
-	if err != nil {
+	doc := ojson.NewDoc(body)
+	if err := doc.SetRaw(path, string(merged)); err != nil {
 		return nil
 	}
-	if key := root.Get("prompt_cache_key"); cfg.RotateCacheKey && key.Str != "" {
-		out, err = sjson.SetBytes(out, "prompt_cache_key", fmt.Sprintf("%s-tg%d", key.Str, cut))
-		if err != nil {
+	if key := root.Get("prompt_cache_key"); cfg.RotateCacheKey && key.String() != "" {
+		if err := doc.Set("prompt_cache_key", fmt.Sprintf("%s-tg%d", key.String(), cut)); err != nil {
 			return nil
 		}
 	}
+	out := doc.Bytes()
 	if cfg.LogCompactions {
 		log.WithFields(log.Fields{"format": format, "turns": total, "folded": cut, "bytes_before": len(body), "bytes_after": len(out)}).Info("turn guard compacted conversation")
 	}
@@ -102,14 +101,14 @@ func Compact(body []byte, format translator.Format, raw any) []byte {
 }
 
 // Consecutive model items form one turn, including their subsequent tool results.
-func segment(items []gjson.Result) (first, latestUser int, ends []int) {
+func segment(items []ojson.Result) (first, latestUser int, ends []int) {
 	first, latestUser = -1, -1
 	prevModel := false
 	for i, item := range items {
 		if !item.IsObject() {
 			return -1, -1, nil
 		}
-		role, kind := item.Get("role").Str, item.Get("type").Str
+		role, kind := item.Get("role").String(), item.Get("type").String()
 		model := role == "assistant" || role == "model" ||
 			kind == "reasoning" || kind == "thought" || kind == "model_output" || strings.HasSuffix(kind, "_call")
 		result := !model && (role == "tool" || role == "function" ||
@@ -135,7 +134,7 @@ func segment(items []gjson.Result) (first, latestUser int, ends []int) {
 	return first, latestUser, ends
 }
 
-func foldCount(cfg config.TurnGuardConfig, bodySize int, items []gjson.Result, first int, ends []int, protected func(int) bool) int {
+func foldCount(cfg config.TurnGuardConfig, bodySize int, items []ojson.Result, first int, ends []int, protected func(int) bool) int {
 	total := len(ends)
 	// Derive stable epochs from the full history so clients replaying it reuse the same prefix.
 	cut := 0
@@ -167,48 +166,48 @@ func foldCount(cfg config.TurnGuardConfig, bodySize int, items []gjson.Result, f
 	return cut
 }
 
-func collectCalls(item gjson.Result, calls map[string]bool) {
-	if strings.HasSuffix(item.Get("type").Str, "_call") {
-		calls[item.Get("call_id").Str] = true
-		calls[item.Get("id").Str] = true
+func collectCalls(item ojson.Result, calls map[string]bool) {
+	if strings.HasSuffix(item.Get("type").String(), "_call") {
+		calls[item.Get("call_id").String()] = true
+		calls[item.Get("id").String()] = true
 	}
 	for _, c := range item.Get("tool_calls").Array() {
-		calls[c.Get("id").Str] = true
+		calls[c.Get("id").String()] = true
 	}
 	for _, c := range item.Get("content").Array() {
-		if c.Get("type").Str == "tool_use" {
-			calls[c.Get("id").Str] = true
+		if c.Get("type").String() == "tool_use" {
+			calls[c.Get("id").String()] = true
 		}
 	}
 	for _, p := range item.Get("parts").Array() {
-		calls[p.Get("functionCall.id").Str] = true
-		calls[p.Get("function_call.id").Str] = true
+		calls[p.Get("functionCall.id").String()] = true
+		calls[p.Get("function_call.id").String()] = true
 	}
 	delete(calls, "")
 }
 
-func referencesFoldedCall(item gjson.Result, calls map[string]bool) bool {
+func referencesFoldedCall(item ojson.Result, calls map[string]bool) bool {
 	if len(calls) == 0 {
 		return false
 	}
-	kind := item.Get("type").Str
-	if calls[item.Get("tool_call_id").Str] || ((strings.HasSuffix(kind, "_result") || strings.HasSuffix(kind, "_output")) && calls[item.Get("call_id").Str]) {
+	kind := item.Get("type").String()
+	if calls[item.Get("tool_call_id").String()] || ((strings.HasSuffix(kind, "_result") || strings.HasSuffix(kind, "_output")) && calls[item.Get("call_id").String()]) {
 		return true
 	}
 	for _, c := range item.Get("content").Array() {
-		if calls[c.Get("tool_use_id").Str] {
+		if calls[c.Get("tool_use_id").String()] {
 			return true
 		}
 	}
 	for _, p := range item.Get("parts").Array() {
-		if calls[p.Get("functionResponse.id").Str] || calls[p.Get("function_response.id").Str] {
+		if calls[p.Get("functionResponse.id").String()] || calls[p.Get("function_response.id").String()] {
 			return true
 		}
 	}
 	return false
 }
 
-func rewriteHistory(path string, format translator.Format, prefix, tail []gjson.Result, digest string) ([]byte, error) {
+func rewriteHistory(path string, format translator.Format, prefix, tail []ojson.Result, digest string) ([]byte, error) {
 	text, _ := json.Marshal(digest)
 	checkpoint := `{"role":"user","content":` + string(text) + `}`
 	mergeUsers := format == translator.FormatClaude
@@ -225,22 +224,22 @@ func rewriteHistory(path string, format translator.Format, prefix, tail []gjson.
 			checkpoint = `{"type":"message","role":"user","content":[{"type":"input_text","text":` + string(text) + `}]}`
 		}
 	}
-	all := make([]gjson.Result, 0, len(prefix)+1+len(tail))
+	all := make([]ojson.Result, 0, len(prefix)+1+len(tail))
 	all = append(all, prefix...)
-	all = append(all, gjson.Parse(checkpoint))
+	all = append(all, ojson.Parse(checkpoint))
 	all = append(all, tail...)
 	var out []string
 	for i := 0; i < len(all); i++ {
 		item := all[i]
-		if !mergeUsers || item.Get("role").Str != "user" || i+1 == len(all) || all[i+1].Get("role").Str != "user" {
+		if !mergeUsers || item.Get("role").String() != "user" || i+1 == len(all) || all[i+1].Get("role").String() != "user" {
 			out = append(out, item.Raw)
 			continue
 		}
 		// Preserve non-text parts and cache controls when merging adjacent user messages.
 		var parts []string
-		for ; i < len(all) && all[i].Get("role").Str == "user"; i++ {
+		for ; i < len(all) && all[i].Get("role").String() == "user"; i++ {
 			v := all[i].Get(field)
-			if v.Type == gjson.String {
+			if v.Type == ojson.String {
 				parts = append(parts, `{"type":"text","text":`+v.Raw+`}`)
 			} else if v.IsArray() {
 				for _, p := range v.Array() {
@@ -251,11 +250,11 @@ func rewriteHistory(path string, format translator.Format, prefix, tail []gjson.
 			}
 		}
 		i--
-		merged, err := sjson.SetRaw(item.Raw, field, "["+strings.Join(parts, ",")+"]")
-		if err != nil {
+		itemDoc := ojson.NewDocString(item.Raw)
+		if err := itemDoc.SetRaw(field, "["+strings.Join(parts, ",")+"]"); err != nil {
 			return nil, err
 		}
-		out = append(out, merged)
+		out = append(out, itemDoc.String())
 	}
 	size := 2 + len(out)
 	for _, v := range out {

@@ -100,6 +100,17 @@ func AgentIdentityPrivateKey(privateKeyB64 string) (ed25519.PrivateKey, error) {
 	return privateKey, nil
 }
 
+// ValidateAgentIdentityAuth checks credential fields without generating an assertion.
+// WebSocket preparation can fail fast while signing remains at the dial boundary.
+func ValidateAgentIdentityAuth(auth *cliproxyauth.Auth) error {
+	creds := agentIdentityCredsFromAuth(auth)
+	if creds.runtimeID == "" || creds.privateKeyB64 == "" || creds.taskID == "" {
+		return fmt.Errorf("agent identity auth: missing agent_runtime_id, agent_private_key or task_id")
+	}
+	_, err := AgentIdentityPrivateKey(creds.privateKeyB64)
+	return err
+}
+
 // buildAgentAssertion signs "<agent_runtime_id>:<task_id>:<timestamp>" with the Ed25519
 // private key and returns the Authorization header value
 // "AgentAssertion <base64url(JSON envelope)>".

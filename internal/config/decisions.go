@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/router-for-me/CLIProxyAPI/v7/internal/decisions"
+	"github.com/router-for-me/CLIProxyAPI/v8/internal/decisions"
 )
 
 // DecisionsKey configures one native decision credential. Protocol selects the

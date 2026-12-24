@@ -105,19 +105,29 @@ type reviewedInPlaceByteWrite struct {
 }
 
 var reviewedInPlaceByteWrites = map[string]reviewedInPlaceByteWrite{
-	"internal/runtime/executor/helps/codex_fingerprint.go":                                   {1, "copies a SHA-256 prefix into a local UUID array before formatting it"},
-	"sdk/cliproxy/auth/priority_health.go":                                                   {1, "copies health sample structs into a newly allocated ring buffer, not a JSON payload"},
+	"internal/kvstore/bolt_store.go":                                                         {1, "copies into a freshly allocated envelope before publication; no no-copy JSON result can alias the destination"},
+	"internal/translator/common/apply_patch_responses.go":                                    {1, "shifts [][]byte item references in a private output slice; no byte of any JSON payload is rewritten"},
+	"internal/translator/common/gemini.go":                                                   {1, "copies [][]byte content references into a freshly allocated output slice; no byte of any JSON payload is rewritten"},
+	"internal/translator/common/vertex_partial_args.go":                                      {1, "shifts []string object keys to insert a key; no byte of any payload is rewritten"},
 	"internal/runtime/executor/claude_signing.go":                                            {2, "writes CCH digits into bytes.Clone(body); the caller's body is never touched"},
 	"internal/runtime/executor/claude_executor_cloaking.go":                                  {4, "shifts []string headers to prepend a block, or copies streamed tokens into private scanner/quote scratch buffers; no byte of any payload is rewritten"},
 	"internal/runtime/executor/claude_executor_request.go":                                   {3, "shifts []string headers to insert a part; no byte of any payload is rewritten"},
 	"internal/runtime/executor/xai_executor_request.go":                                      {5, "copies streamed tokens into private scanner/quote scratch buffers; no byte of any payload is rewritten"},
+	"extensions/cpa-manager-plus/apps/manager-server/internal/service/modelprice/service.go": {1, "copies candidate structs into a newly allocated output slice before clearing clone-only fields"},
+	"internal/runtime/executor/helps/agent_identity.go":                                      {2, "copies derived key material into local fixed-size curve-key arrays"},
+	"internal/runtime/executor/helps/codex_fingerprint.go":                                   {1, "copies a SHA-256 prefix into a local UUID array before formatting it"},
+	"internal/runtime/executor/helps/antigravity_agent_envelope.go":                          {1, "copies a local SHA-256 digest into a local uuid.UUID array"},
 	"internal/runtime/executor/helps/antigravity_payload_order.go":                           {2, "compacts the private doc.Bytes() serialization before key ordering, logging, or transport can retain any view"},
-	"internal/runtime/executor/helps/claude_credential_identity.go":                          {1, "copies key bytes into a local stack-allocated quote array for json.Unmarshal"},
+	"internal/runtime/executor/helps/claude_credential_identity.go":                          {2, "copies a local SHA-256 digest into a local uuid.UUID array, or copies key bytes into a local stack-allocated quote array for json.Unmarshal"},
 	"internal/runtime/executor/helps/claude_mcp_alias.go":                                    {1, "copies an HMAC sum into a local fixed-size digest array"},
+	"internal/runtime/executor/helps/sse_json_assembler.go":                                  {3, "shifts rawJSONCandidate structs inside a private candidate slice; no byte of any JSON payload is rewritten"},
 	"internal/client/codex/live/tcp_proxy.go":                                                {1, "copies header and payload into a freshly allocated frame"},
 	"internal/home/client.go":                                                                {1, "zeroes a secret buffer after json.Unmarshal has copied every value out"},
 	"internal/pluginstore/auth.go":                                                           {1, "zeroes a locally built credential buffer after base64 encoding copied it out"},
+	"sdk/cliproxy/auth/conductor_home.go":                                                    {1, "shifts creditsCandidateEntry structs inside a local slice to prioritize the session-bound auth; no byte of any JSON payload is rewritten"},
+	"sdk/cliproxy/auth/priority_health.go":                                                   {1, "copies health sample structs into a newly allocated ring buffer, not a JSON payload"},
 	"sdk/cliproxy/auth/selector_weighted.go":                                                 {2, "shifts weightedPoolMember bookkeeping structs when inserting or removing members; no byte of any JSON payload is rewritten"},
+	"sdk/cliproxy/session/identity.go":                                                       {1, "copies input bytes into an internal fixed-size hash scratch buffer"},
 }
 
 // TestInPlaceByteWritesAreReviewed keeps the set of in-place byte writes small

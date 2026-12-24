@@ -103,12 +103,30 @@ server:
     #   exclude: []                     # Additional interface patterns to exclude
     # auth-required: true               # Advertise auth=1 (credentials required)
 
-  # Local persistent KV store settings (bbolt). Ignored when Home mode is enabled.
+  # Local persistent KV store settings (bbolt) and global cache retention defaults.
+  # Local bbolt settings (disabled/path/sync-mode/sync-interval/ttl-refresh-threshold)
+  # are ignored when Home mode is enabled.
   kv-store:
     # Disable local bbolt KV persistence and fall back to in-memory maps (default: false).
     disabled: false
     # File path for the bbolt database (default: "<auth-dir>/kv.db" when empty).
     path: ""
+    # Global TTL for cached thought signatures and Antigravity thought-signature ownership leases
+    # (Go duration string with whole-second precision, minimum "1s", e.g. "24h", "168h", "720h"; default: "168h").
+    # Applies to both persistent KV (local bbolt / Home KV) and in-memory fallback.
+    thought-signature-ttl: "168h"
+    # Disk synchronization mode for local bbolt writes (default: "sync"):
+    # - "sync": commit each write via its own fsync'd db.Update (strictest durability, highest fsync rate).
+    # - "batch": coalesce concurrent writes via fsync'd db.Batch (crash-safe durability, fewer fsyncs under concurrency).
+    # - "periodic": open bbolt with NoSync/NoFreelistSync, flush dirty writes via db.Sync every sync-interval
+    #   and on graceful shutdown (lowest fsync/CoW write amplification; abrupt host crash/power loss may require deleting kv.db).
+    sync-mode: "sync"
+    # Periodic db.Sync interval when sync-mode is "periodic" (Go duration string, minimum "100ms"; default: "5s").
+    sync-interval: "5s"
+    # Skip redundant sliding-TTL rewrites (KVExpire and same-value CAS lease renewals) in local bbolt while
+    # remaining TTL is at or above this fraction of the requested TTL.
+    # Range: 0 (default: disabled, refresh on every hit) or (0, 1) (e.g. 0.5 skips rewrites until < 50% TTL remains).
+    ttl-refresh-threshold: 0
 
 # Management API settings
 management:
@@ -151,122 +169,6 @@ client-access:
   token-reservation: 1024 # provisional tokens held while each request is in flight
 
 # Optional credential concurrency and observation contracts.
-
-# Enable pprof HTTP debug server (host:port). Keep it bound to localhost for safety.
-pprof:
-  enable: false
-  addr: "127.0.0.1:8316"
-
-# Enable local network mDNS / DNS-SD service discovery (RFC 6762 / RFC 6763).
-# When enabled, broadcasts _ai-gateway._tcp with API protocol subtypes on the local network.
-# NOTE for Docker users: Link-local multicast (224.0.0.251) cannot cross default NAT bridge networks.
-# To broadcast across the physical LAN, run the container with host networking (--net=host / network_mode: host).
-discovery:
-  enabled: false
-  # service-name: ""                  # Optional name prefix. Advertised as CPA-<ShortID> or <name>-<ShortID> (e.g. office-8F3B)
-  # service-type: "_ai-gateway._tcp"  # Service type (RFC 6335 compliant)
-  # subtypes:                         # DNS-SD API protocol subtypes to advertise
-  #   - "_chat-completions"
-  #   - "_responses"
-  #   - "_messages"
-  #   - "_generate-content"
-  #   - "_interactions"
-  # interfaces:
-  #   include: []                     # White-listed interfaces (empty: auto-detect physical interfaces)
-  #   exclude: []                     # Additional interface patterns to exclude
-  # auth-required: true               # Advertise that credentials are required
-
-# Credential concurrency is configured by Home in Home mode. The synthesized Home config is
-# authoritative and local values, including the values below, are ignored. Do not use local
-# configuration to override a Home concurrency policy.
-# credential-concurrency:
-#   lifecycle-config-revision: 1
-#   observation-barrier-revision: 0
-#   cpa-heartbeat-timeout: "3s"
-#   cpa-cancel-bound: "5s"
-#   reclaim-grace: "5s"
-#   cleanup-interval: "5s"
-#   release-flush-interval: 250ms
-#   release-max-backoff: 2s
-#   busy-retry-min: 250ms
-#   busy-retry-max: 1s
-#   max-limit: 1000000
-
-# Credential in-flight observation snapshot contract.
-# credential-in-flight:
-#   snapshot-interval: 2s
-#   stale-after: 10s
-#   max-part-bytes: 262144
-#   max-part-count: 64
-#   max-revision-bytes: 16777216
-#   max-aggregate-groups: 100000
-#   max-details: 10000
-#   max-string-bytes: 256
-#   staging-retention: 1m
-
-# Standard dynamic library plugins are trusted in-process code. They are disabled by default.
-# Build Go examples with go build -buildmode=c-shared for the target GOOS/GOARCH.
-# Other languages can implement the same C ABI and JSON method protocol.
-# Plugin executors require a matching auth record with the same provider key.
-# If the same provider is configured as OpenAI-compatible, the native executor wins.
-# Plugin command-line flags and Management API routes are optional capabilities.
-# Existing native flags/routes and higher-priority plugin flags/routes cannot be replaced.
-# Plugin list Management API reads Logo and ConfigFields from plugin metadata for management UI display.
-# Per-plugin enabled only controls plugins.configs.<pluginID>.enabled and does not implicitly change global plugins.enabled.
-plugins:
-  enabled: false
-  dir: "plugins"
-  # Additional plugin store registries. The built-in official registry is always included.
-  # store-sources:
-  #   - "https://example.com/cliproxy-plugins/registry.json"
-  # Optional plugin store auth rules. Values are read from environment variables;
-  # tokens are not written into plugin manifests or node status.
-  # store-auth:
-  #   - match: "https://example.com/cliproxy-plugins/"
-  #     apply-to: ["registry", "artifact"]
-  #     type: bearer
-  #     token-env: "CLIPROXY_PLUGIN_STORE_TOKEN"
-  configs:
-    example:
-      enabled: true
-      priority: 1
-      config1: true
-      config2: "string"
-      config3: 3
-      mode: "safe" # enum example: safe, fast
-
-# When true, disable high-overhead request logging and HTTP middleware features to reduce per-request memory usage under high concurrency.
-commercial-mode: false
-
-# When true, write application logs to rotating files instead of stdout
-logging-to-file: false
-
-# Maximum total size (MB) of log files under the logs directory. When exceeded, the oldest log
-# files are deleted until within the limit. Set to 0 to disable.
-logs-max-total-size-mb: 0
-
-# Maximum number of error log files retained when request logging is disabled.
-# When exceeded, the oldest error log files are deleted. Default is 10. Set to 0 to disable cleanup.
-error-logs-max-files: 10
-
-# When false, disable in-memory usage statistics aggregation
-usage-statistics-enabled: false
-
-# How long (in seconds) usage queue items are retained in memory for the Management API.
-# The local Redis RESP usage output is disabled.
-# Default: 60. Max: 3600.
-redis-usage-queue-retention-seconds: 60
-
-# Proxy URL. Supports socks5/http/https protocols. Example: socks5://user:pass@192.168.1.1:1080/
-# Per-entry proxy-url also supports "direct" or "none" to bypass both the global proxy-url and environment proxies explicitly.
-proxy-url: ""
-
-# When true, unprefixed model requests only use credentials without a prefix (except when prefix == model name).
-force-model-prefix: false
-
-# When true, forward filtered upstream response headers to downstream clients.
-# Default is false (disabled).
-passthrough-headers: false
 
 # Configured AI providers (*-api-key and openai-compatibility, including keyless
 # endpoints) default to one attempt per downstream request. Explicit matching
@@ -381,131 +283,15 @@ routing:
   #     keep the binding and return the error (or retry the same credential) instead.
   # Ignored when routing.session-affinity is false.
   session-affinity-rebind-on: "any"
+  # Models that always use the "never" rebind policy regardless of session-affinity-rebind-on.
+  # Unlisted models keep the global session-affinity-rebind-on policy. Matching ignores case
+  # and thinking suffixes (e.g. "claude-fable-5-2(high)" matches "claude-fable-5-2").
+  # Empty by default. Ignored when routing.session-affinity is false.
+  # session-affinity-rebind-on-models:
+  #   - "claude-fable-5-2"
 
-# Codex provider behavior.
-codex:
-  # Opt-in account-level identifier convergence for Codex OAuth Responses requests (HTTP/SSE/WebSocket).
-  # off: preserve existing behavior; device: share one installation ID per account.
-  # session: share installation/session IDs, keeping a stable thread per original client session.
-  # full: share installation/session/thread IDs. Concurrent conversations still remain isolated locally.
-  # Takes precedence over identity-confuse for OAuth, but does not change UA/Originator cloaking.
-  # This is not a guarantee about upstream quotas, risk controls, or model quality; evaluate before use.
-  # Existing WebSocket connections retain their handshake headers until they reconnect.
-  fingerprint-mode: off
-  # When true, and routing.strategy is fill-first or routing.session-affinity is true,
-  # remap Codex prompt_cache_key and installation identity per selected auth.
-  # Some superstitious users believe request tracking identifiers can be used
-  # as evidence for TOS enforcement bans; this option only satisfies those odd concerns.
-  identity-confuse: false
-  # Disable forcing the official Codex User-Agent and Originator headers on HTTP/SSE and WebSocket requests.
-  # An explicit User-Agent in a Codex API key's headers takes precedence over the built-in UA.
-  # Global default; each Codex API key can override with codex-cloaking: true/false,
-  # and each Codex OAuth auth file with codex_cloaking: true/false. Omit to inherit.
-  disable-codex-cloaking: false
-  # Hold back the frames that carry nothing the client has seen - the handshake (response.created,
-  # response.in_progress, the websocket metadata frames), keepalive heartbeats, and the *.added
-  # announcements of an item or part that is still empty - until the upstream emits its first
-  # generated event. Anything else, including a server-side tool item such as web_search_call and
-  # any frame not on that list, releases the stream immediately. On the SSE transport the lines that
-  # are not `data:` frames - comments, `event:` lines, blank separators - are held alongside them.
-  # The hold is bounded by a frame budget and a 1 MiB byte budget, not by wall-clock time: an
-  # upstream that trickles frames holds the response headers for as long as the client will wait.
-  # Why: the upstream smuggles `server_is_overloaded` rejections *inside* an HTTP 200 stream,
-  # right after those handshake events, instead of returning 503 on the wire. Buffering them
-  # keeps the downstream response headers uncommitted long enough to transparently retry on
-  # another credential. Only overload/rate-limit rejections trigger failover; every other terminal
-  # failure is still delivered in-stream exactly as before. One pre-existing behaviour is worth
-  # knowing, because this option makes the window it lives in much longer: if the stream ends while
-  # the bootstrap is still holding, the attempt ends instead of the error reaching the client, and
-  # whether another credential is then tried depends on how it ended. A clean end with no terminal
-  # event is request-scoped on SSE, so nothing else is tried; a websocket close, or a transport error
-  # such as a dropped connection on either transport, is not, so the request may be retried on
-  # another credential. None of that is new, but before this option the hold ended at the first
-  # keepalive, so it was rare; now it can span the whole reasoning phase.
-  # Trade-off: response headers are delayed until generation starts. Because heartbeats are held
-  # too, the delay now ends at the first generated token rather than at the first heartbeat. The
-  # budget bounds how much is held, not how long: 48 SSE lines, which measures out as 15 heartbeats
-  # of the three-line event:/data:/blank shape, 23 of a two-line ": keepalive" comment followed by
-  # its blank separator, or 47 of a bare ": keepalive" with no separator - one short of the obvious
-  # division, because the rejection frame's own event: line comes out of the same budget before its
-  # data: line is parsed. An upstream that sends the rejection as a bare data: line with no event:
-  # line gets the round number instead. At a 10s upstream heartbeat that is 150s, 230s or 470s of
-  # uncommitted response headers depending on the framing the upstream picks, all of it past nginx's
-  # 60s default proxy_read_timeout, so raise the timeouts in front of the proxy before enabling this.
-  # Those seconds bound what the buffer holds, not when the response headers are committed. Headers
-  # are committed on the first chunk the downstream translator actually produces, so for a format
-  # that renders the handshake as nothing - Chat Completions and Gemini do - they stay uncommitted
-  # past the budget, until the first generated token. That is not specific to the budget: any frame
-  # that releases the buffer has always behaved this way.
-  # The websocket transport spends the same 48 differently - one per message read, whether the loop
-  # holds it or skips it, with no framing to divide by - so there it is 48 heartbeats, about 480s.
-  # Two cases no budget covers: a websocket peer that sends only ping frames, which the library
-  # answers inside the read call, leaving only the 5 minute websocket read deadline; and an upstream
-  # that stops mid-line on SSE, where the scanner never returns and only the request context ends the
-  # wait. Neither is made worse by this option - with it off the same stalled line stalls the
-  # conductor instead, which waits on the same context - but a client-side request timeout, not
-  # proxy_read_timeout, is what bounds them.
-  # Default: false
-  stream-bootstrap-buffering: false
-  # Optional maximum duration to hold back uncommitted response headers during bootstrap buffering.
-  # When set (e.g. "20s"), if the time ceiling is reached before the first generated token,
-  # the stream is released to the client and further in-stream overloads are delivered rather
-  # than failed over. This bounds how long trickled heartbeats or early empty frames can delay
-  # response headers before streaming begins.
-  # Recommendation: If your CPA is deployed behind a reverse proxy with a strict read timeout
-  # (e.g. Nginx default proxy_read_timeout 60s or Cloudflare 100s timeout), setting this to "20s"
-  # is strongly recommended to guarantee headers commit well before proxy timeouts while retaining
-  # a comfortable 20s window to fail over early scheduling overloads.
-  # Note: The timeout check is evaluated as upstream frames arrive; it never aborts the upstream
-  # connection. Downstream headers are committed as soon as the downstream translator emits chunks
-  # (for formats that render handshake/heartbeats, headers commit immediately on release; for
-  # formats like Chat Completions and Gemini that render nothing until the first text token, headers
-  # commit when that first token arrives).
-  # When unset or set to "0", "0s", "none", "unlimited", "disabled", "off", or "never", no time ceiling
-  # is applied, and buffering relies purely on the 48-frame and 1MB byte budget.
-  # Default: "0" (unlimited)
-  stream-bootstrap-timeout: "0"
-  # When true, optimize Codex Desktop, codex-tui, and codex_cli_rs requests for multi-agent v2.
-  # This refreshes Codex spawn_agent model details, removes message parameter encryption,
-  # normalizes encrypted agent_message content for Codex, and converts agent_message input
-  # into standard user messages for non-Codex upstream protocols.
-  optimize-multi-agent-v2: false
-  # When true, enable opt-in compatibility for orphan Codex delegation outputs.
-  # Converts orphan function_call_output items from codex_app/create_thread and
-  # codex_app/send_message_to_thread (which lack a valid call_id or matching function_call)
-  # into standard user messages across Responses and non-Codex protocols when the request
-  # header contains X-Openai-Subagent: collab_spawn.
-  orphan-delegation-compatibility: false
-  # When true, scope Codex usage_limit_reached quota cooldowns to the requested model rather
-  # than cooling down the entire credential across all sibling models.
-  # Default: false
-  model-level-cooling: false
-  # Terminate and relay Codex Live WebRTC audio and DataChannel traffic in this process.
-  # This requires inbound UDP reachability. Keep disabled to preserve direct media behavior.
-  live-media-relay:
-    enabled: false
-    # Maximum concurrent media sessions. Zero uses the default of 32.
-    max-sessions: 32
-    # Reject downstream SDP candidates that target private, loopback, link-local, or unspecified IPs.
-    # Keep false for local or trusted-network Codex Desktop connections.
-    disable-private-remote-ips: false
-    # Public IPv4 or IPv6 address advertised when CPA is behind 1:1 NAT.
-    public-ip: ""
-    # Optional UDP allocation range. Both values must be set together and provide at least two ports per session.
-    udp-port-min: 0
-    udp-port-max: 0
-    # Optional STUN/TURN servers. TURN credentials are never returned by the JSON config API.
-    # Without a concrete global/per-auth proxy-url, WebRTC uses normal direct ICE/STUN/TURN connectivity.
-    # With http, https, socks5, or socks5h proxy-url, the OpenAI-facing leg is forced through
-    # authenticated ICE-TCP over that proxy and never falls back to UDP or a direct connection.
-    # The Codex Desktop-facing leg remains direct, and configured ICE servers still apply to it.
-    # ice-servers:
-    #   - urls:
-    #       - "stun:stun.example.com:3478"
-    #   - urls:
-    #       - "turn:turn.example.com:3478?transport=udp"
-    #     username: "user"
-    #     credential: "secret"
+  # When true, unprefixed model requests only use credentials without a prefix (except when prefix == model name).
+  force-model-prefix: false
 
   # Configured AI providers (api-keys groups, including keyless endpoints) execute at most
   # once per downstream request. Errors return without credential/model failover, retry
@@ -548,6 +334,10 @@ codex:
     # Cooldown duration in seconds for transient upstream errors (408/500/502/503/504/520-526).
     # Set to 0 to keep the legacy 60-second cooldown; set to -1 to disable transient error cooldowns.
     transient-error-cooldown-seconds: 0
+
+    # HTTP status code returned to clients when all eligible credentials for a model are cooling down.
+    # Set to 0 (default) to keep HTTP 429; values in 400-599 are honored as-is (e.g. 529 for Claude Code overloaded retries).
+    status-code: 0
 
 # Shared request/response behavior.
 requests:
@@ -831,6 +621,11 @@ client:
     # Default false. Applies to both OAuth and API-key credentials across providers.
     # Legacy provider paths migrate here; this path wins conflicts, including explicit false.
     optimize-multi-agent-v2: false
+    # Additional client User-Agent identifiers (case-insensitive product prefixes, e.g. "orca_desktop"
+    # or "orca_desktop/") recognized as Codex clients on top of the built-in Codex client User-Agents.
+    # Built-in Codex client User-Agents are always recognized regardless of this setting.
+    # extra-user-agents:
+    #   - "orca_desktop"
     # Cache upstream web search results per session so replayed Codex web_search_call items
     # that omit results still retain search results in later turns.
     web-search-result-cache:
@@ -874,8 +669,10 @@ upstream:
     # Why: the upstream smuggles `server_is_overloaded` rejections *inside* an HTTP 200 stream,
     # right after those handshake events, instead of returning 503 on the wire. Buffering them
     # keeps the downstream response headers uncommitted long enough to transparently retry on
-    # another credential. Only overload/rate-limit rejections trigger failover; every other terminal
-    # failure is still delivered in-stream exactly as before. One pre-existing behaviour is worth
+    # another credential. Only overload/rate-limit rejections and structured billing quota exhaustion
+    # (`insufficient_quota` / `credit_balance_exhausted`) trigger failover while the bootstrap window
+    # is still uncommitted; every other terminal failure, and any error after output/tool events commit
+    # the stream, is still delivered in-stream with no replay. One pre-existing behaviour is worth
     # knowing, because this option makes the window it lives in much longer: if the stream ends while
     # the bootstrap is still holding, the attempt ends instead of the error reaching the client, and
     # whether another credential is then tried depends on how it ended. A clean end with no terminal
@@ -952,14 +749,24 @@ upstream:
     tool-search: false
 
     # When true, inject Anthropic server-side refusal fallbacks on cloaked Claude requests
-    # when the request body does not already specify fallbacks (claude-opus-5-5 -> claude-opus-4-8,
-    # claude-fable-5-1 -> claude-opus-5). Default false never opts requests into cross-model
-    # fallback unless the caller or requests.payload rules explicitly provide fallbacks.
+    # when the request body does not already specify fallbacks:
+    #   claude-opus-5-5 and claude-opus-5-6 -> claude-opus-4-8
+    #   claude-fable-5-1 -> claude-opus-5
+    # Default false never opts requests into cross-model fallback unless the caller or
+    # requests.payload rules explicitly provide fallbacks.
     # When fallback occurs, translated OpenAI Chat Completions and Responses payloads report
     # the actual serving model and attach structured fallback metadata (choices[0].delta.fallback /
     # choices[0].message.fallback and fallbacks for Chat; response.fallback and response.fallbacks
     # for Responses).
     server-side-fallback: false
+
+    # Compress request bodies of 4096 bytes or more sent to https://api.anthropic.com
+    # with gzip, matching Claude Code; gzip is the only request encoding Anthropic
+    # accepts (zstd is rejected with 400, br with 415). Custom base URLs (Kimi,
+    # gateways) are never compressed, and payloads that do not shrink stay plaintext.
+    # A 415, or a 400 whose error names the encoding, is retried once uncompressed.
+    # Default: false.
+    upstream-request-compression: false
 
     # Days to retain the cloaked currentDate pin per session in in-memory mode
     # (server.kv-store.disabled: true without Home), so an idle gap or a credential
@@ -975,6 +782,17 @@ upstream:
     # Default false keeps the per-client "auto" behavior (cloak only non-Claude-Code clients).
     # API-key overrides use api-keys.claude[].keys[].cloak.mode.
     disable-claude-cloak-mode: false
+
+    # Optional provider-wide defaults for cloaked Claude requests (inherited by OAuth credentials
+    # and cloaked API-key profiles; per-credential auth attributes and api-keys.claude[].keys[].cloak
+    # override these values). Defaults remain unchanged when omitted.
+    # cloak:
+    #   entrypoint: "cli"              # "cli" (default, interactive CLI) or "sdk-cli" (non-interactive claude -p / Agent SDK CLI;
+    #                                  # switches identity text, cc_entrypoint, User-Agent suffix, and cli-only betas together)
+    #   system-prompt-prefix: ""       # optional inline extra top-level system text (or JSON array of text blocks) inserted after billing & identity
+    #   system-prompt-prefix-file: ""  # optional file path loaded when system-prompt-prefix is empty
+    #   cache-ttl: ""                  # optional default prompt cache TTL for cloaked requests: "5m" or "1h" (empty keeps default: 1h on OAuth/CLI profiles)
+    #   caller-system-as-reminder: false # optional: place cloaked caller system prompt in first user message as <system-reminder> to preserve turn-1->turn-2 prompt cache
 
     # When true, return original model IDs in Anthropic model list responses instead of cloaked IDs.
     disable-cloaking-model-list: false
@@ -1000,7 +818,7 @@ upstream:
     # the same exact software baseline rather than learning newer client versions (unless the
     # credential resolves to cloak_mode: never, which preserves the confirmed caller's headers).
     # header-defaults:
-    #   user-agent: "claude-cli/2.1.321 (external, cli)"
+    #   user-agent: "claude-cli/2.1.354 (external, cli)"
     #   package-version: "0.128.0"
     #   runtime-version: "v26.12.1"
     #   os: "MacOS"
@@ -1030,6 +848,15 @@ upstream:
     # When true, inject the native x_search tool when the request does not declare it.
     # The injected tool is also added to tool_choice.allowed_tools when applicable.
     inject-x-search: false
+
+  meta:
+    # Upstream HTTP/1.1 keep-alive connection pool for all Meta OAuth and meta-api-key credentials,
+    # matching the official Muse Code CLI wire transport (ALPN=[http/1.1], HTTP/1.1).
+    # Defaults to enabled: false (short-lived HTTP/1.1 connections).
+    connection-pool:
+      enabled: false
+      idle-conn-timeout: "60s"   # default 60s (under Meta edge ~70s idle close), capped at 600s
+      max-idle-conns-per-host: 2 # default 2, capped at 100 (<= 0 disables idle pooling)
 
 # API-key upstreams are separate from access.api-keys (client authentication).
 # Each provider contains named groups: one base-url, shared settings, and a keys list.
@@ -1068,6 +895,7 @@ upstream:
 #           action: "stop"     # "stop" (return error, no cooling), "stop-and-cooldown" (return error and cool down),
 #                              # "continue" (try next credential, no cooling), "continue-and-cooldown" (try next credential and cool down)
 #       base-url: "https://generativelanguage.googleapis.com"
+#       allow-vertex-signatures: false # optional: preserve Vertex bare-Tink thought signatures for Vertex-backed relays serving AI Studio paths
 #       headers:
 #         X-Custom-Header: "custom-value"
 #         # Values starting with "$" dynamically copy the header value from downstream client requests.
@@ -1127,6 +955,7 @@ upstream:
 #             - "invalid_argument"
 #           action: "continue"
 #       base-url: "https://generativelanguage.googleapis.com"
+#       allow-vertex-signatures: false # optional: preserve Vertex bare-Tink thought signatures for Vertex-backed relays
 #       headers:
 #         X-Custom-Header: "custom-value"
 #         # Values starting with "$" dynamically copy the header value from downstream client requests.
@@ -1149,148 +978,21 @@ upstream:
 #
 #   # Vertex API keys (Vertex-compatible endpoints, base-url is optional)
 #
-# Default headers for Claude API requests. Update only after measuring a new Claude Code release.
-# Unconfirmed clients use this CLI baseline. Verified native Claude Code CLI, sdk-cli,
-# and VSCode requests preserve their measured entrypoint and software shape only when the
-# Claude Code version, package version, and runtime version exactly match this configured
-# baseline; unmeasured versions fall back to it. In legacy mode, timeout is a fallback and
-# verified native OS/arch values remain client-supplied. When stabilize-device-profile is
-# enabled, OS/arch are pinned to the values below and cached profiles remain constrained to
-# the same exact software baseline rather than learning newer client versions.
-# claude-header-defaults:
-#   user-agent: "claude-cli/2.1.258 (external, cli)"
-#   package-version: "0.112.1"
-#   runtime-version: "v26.3.0"
-#   os: "MacOS"
-#   arch: "arm64"
-#   timeout: "600"
-#   timezone: "Asia/Singapore"  # fallback IANA timezone for cloaked currentDate; a credential JSON "timezone" takes priority
-#   stabilize-device-profile: false  # optional, default false; set true to enable per-auth/API-key fingerprint pinning
-
-# Default headers for Codex OAuth model requests.
-# These apply only to file-backed/OAuth Codex requests, not codex-api-key entries.
-# `user-agent` applies to HTTP and websocket requests and takes precedence over the
-# client User-Agent; enabled cloaking overrides it with the built-in identity.
-# `beta-features` fills a missing websocket header only.
-# codex-header-defaults:
-#   user-agent: "codex_cli_rs/0.114.0 (Mac OS 14.2.0; x86_64) vscode/1.111.0"
-#   beta-features: "multi_agent"
-
-# OpenAI compatibility providers
-# openai-compatibility:
-#   - name: "openrouter" # The name of the provider; it will be used in the user agent and other places.
-#     disabled: false # optional: set to true to disable this provider without removing it
-#     prefix: "test" # optional: require calls like "test/kimi-k2" to target this provider's credentials
-#     base-url: "https://openrouter.ai/api/v1" # The base URL of the provider.
-#     support-prompt-cache-key: false # optional: derive prompt_cache_key for requests from all input protocols
-#     nim-compat: false # optional: NVIDIA hosted NIM workarounds (non-stream tool calls, eager Claude message_start, thinking via chat_template_kwargs)
-#     disable-cooling: false # optional provider override: true disables cooling, false enables it; omit to inherit global
-#     request-retry: 3 # optional per-provider override; 0 disables additional rounds; omit or set < 0 to inherit global
-#     request-scoped-errors: # optional: custom rules to classify upstream errors by status and body patterns
-#       - status: 400
-#         match:
-#           - "maximum_context_length"
-#           - "context_length_exceeded"
-#         match-regexr:
-#           - "maximum_context_length$"
-#           - "^context_length_exceeded"
-#         action: "stop" # "stop", "stop-and-cooldown", "continue", "continue-and-cooldown"
-#     headers:
-#       X-Custom-Header: "custom-value"
-#       # Values starting with "$" dynamically copy the header value from downstream client requests.
-#       # If the client did not send the specified header, the header is omitted.
-#       # X-Claude-Code-Session-Id: "$ABC" # copies client's "ABC" header
-#     api-key-entries:
-#       - api-key: "sk-or-v1-...b780"
-#         weight: 5 # optional: weighted-round-robin share; omitted defaults to 1; maximum 1,000,000
-#         proxy-url: "socks5://proxy.example.com:1080" # optional: per-key proxy override
-#         # proxy-url: "direct" # optional: explicit direct connect for this credential
-#       - api-key: "sk-or-v1-...b781" # without proxy-url
-#     models: # The models supported by the provider.
-#       - name: "moonshotai/kimi-k2:free" # The actual model name.
-#         alias: "kimi-k2"               # The alias used in the API.
-#         display-name: "Kimi K2"         # optional catalog display name
-#         max-context-length: 1048576    # optional: override Codex client context window metadata
-#         image: false                   # optional: set true to allow this model on /v1/images/generations and /v1/images/edits (not chat/responses image input)
-#         input-modalities: [text, image] # optional: declare /v1/chat/completions and /v1/responses multimodal input for Codex clients. Use [text] for upstreams that reject multimodal tool result content.
-#         output-modalities: [text]       # optional: declare output modalities when known
-#         is-compat: false                # optional: preserve Claude thinking blocks for compatible upstreams
-#         thinking:                      # optional: omit to default to levels ["low","medium","high"]
-#           levels: ["low", "medium", "high"]
-#       # You may repeat the same alias to build an internal model pool.
-#       # The client still sees only one alias in the model list.
-#       # Requests to that alias will round-robin across the upstream names below,
-#       # and if the chosen upstream fails before producing output, the request will
-#       # continue with the next upstream model in the same alias pool.
-#       - name: "deepseek-v3.1"
-#         alias: "claude-opus-4.66"
-#       - name: "glm-5"
-#         alias: "claude-opus-4.66"
-#       - name: "kimi-k2.5"
-#         alias: "claude-opus-4.66"
-
-# Vertex API keys (Vertex-compatible endpoints, base-url is optional)
-# vertex-api-key:
-#   - api-key: "vk-123..."                        # x-goog-api-key header
-#     weight: 5                                    # optional: weighted-round-robin share; omitted defaults to 1; maximum 1,000,000
-#     prefix: "test"                              # optional: require calls like "test/vertex-pro" to target this credential
-#     disable-cooling: false                       # optional override: true disables cooling, false enables it; omit to inherit global
-#     request-retry: 3                             # optional per-auth override; 0 disables additional rounds; omit or set < 0 to inherit global
-#     base-url: "https://example.com/api"         # optional, e.g. https://zenmux.ai/api; falls back to Google Vertex when omitted
-#     proxy-url: "socks5://proxy.example.com:1080" # optional per-key proxy override
-#     # proxy-url: "direct" # optional: explicit direct connect for this credential
-#     headers:
-#       X-Custom-Header: "custom-value"
-#       # Values starting with "$" dynamically copy the header value from downstream client requests.
-#       # If the client did not send the specified header, the header is omitted.
-#       # X-Claude-Code-Session-Id: "$ABC" # copies client's "ABC" header
-#     models:                                     # optional: map aliases to upstream model names
-#       - name: "gemini-2.5-flash"                # upstream model name
-#         alias: "vertex-flash"                   # client-visible alias
-#         display-name: "Vertex Flash"            # optional catalog display name
-#         thinking:                                # optional: exact thinking capability for this configured model
-#           levels: ["high", "medium", "low", "none", "auto"]
-#       - name: "gemini-2.5-pro"
-#         alias: "vertex-pro"
-#     excluded-models:                            # optional: models to exclude from listing
-#       - "imagen-3.0-generate-002"
-#       - "imagen-*"
-
-# Global OAuth model name aliases (per channel)
-# These aliases rename model IDs for both model listing and request routing.
-# Supported channels: vertex, aistudio, antigravity, claude, codex, kimi, xai, meta.
-# NOTE: Aliases do not apply to gemini-api-key, interactions-api-key, decisions-api-key, codex-api-key, xai-api-key, meta-api-key, claude-api-key, openai-compatibility, or vertex-api-key.
-# NOTE: Because aliases affect the merged /v1 model list and merged request routing, overlapping
-# client-visible names can become ambiguous across providers. For strict backend pinning, use
-# unique aliases/prefixes or avoid overlapping names.
-# You can repeat the same name with different aliases to expose multiple client model names.
-# Optional per-entry fields:
-#   fork: true                  # keep the upstream model and also expose the alias as a separate client-visible model
-#   display-name: "Model Name" # override the human-readable name shown in model catalogs
-#   force-mapping: true         # rewrite upstream response model fields back to the client-visible alias (example below uses antigravity only)
-# Per-auth OAuth aliases can also be stored in an OAuth auth JSON file as "model_aliases".
-# Legacy "model-aliases" credentials remain supported and are normalized at load time.
-# They apply only to that selected auth and take precedence over global aliases for the same client-visible alias.
-# Per-auth aliases always keep the original model available. Mapping A to B routes B to A
-# even when B is a native model. Requests for A and unrelated models keep their original routes.
-# Example auth JSON:
-# {
-#   "type": "codex",
-#   "email": "user@example.com",
-#   "model_aliases": [
-#     {"name": "gpt-5.3-codex-spark", "alias": "gpt-5.5"},
-#     {"name": "gpt-5.3-codex-spark", "alias": "gpt-5.4"}
-#   ]
-# }
-# oauth-model-alias:
 #   vertex:
 #     - name: vertex-1
 #       prefix: "test"                              # optional: require calls like "test/vertex-pro" to target this credential
 #       disable-cooling: false                       # optional override: true disables cooling, false enables it; omit to inherit global
 #       request-retry: 3                             # optional per-auth override; 0 disables additional rounds; omit or set < 0 to inherit global
+#       request-scoped-errors:                       # optional: custom rules to classify upstream errors by status and body patterns
+#         - status: 400
+#           match:
+#             - "invalid_argument"
+#           action: "stop"
 #       base-url: "https://example.com/api"         # optional, e.g. https://zenmux.ai/api; falls back to Google Vertex when omitted
 #       proxy-url: "socks5://proxy.example.com:1080" # optional per-key proxy override
 #       # proxy-url: "direct" # optional: explicit direct connect for this credential
+#       # stream-function-call-arguments: true      # optional (default false): Vertex streamGenerateContent argument deltas for Responses and native Gemini.
+#                                                  # For service accounts, set "stream_function_call_arguments": true at the root of the auth JSON file.
 #       # interactions: true                        # optional: opt into native Vertex Interactions API routing (/v1beta1/interactions). For service account JSON files under auths/, add "interactions": true at the root of the file.
 #       headers:
 #         X-Custom-Header: "custom-value"
@@ -1305,6 +1007,7 @@ upstream:
 #             levels: ["high", "medium", "low", "none", "auto"]
 #         - name: "gemini-2.5-pro"
 #           alias: "vertex-pro"
+#           max-context-length: 400000 # optional: override Codex client context window metadata
 #       excluded-models:                            # optional: models to exclude from listing
 #         - "imagen-3.0-generate-002"
 #         - "imagen-*"
@@ -1318,6 +1021,7 @@ upstream:
 #     - name: codex-1
 #       prefix: "test" # optional: require calls like "test/gpt-5-codex" to target this credential
 #       disable-cooling: false # optional override: true disables cooling, false enables it; omit to inherit global
+#       disable-image-generation: "chat" # optional override (false, true, "chat", "passthrough"); omit to inherit global multimedia.disable-image-generation (also supported per key)
 #       request-retry: 3 # optional per-auth override; 0 disables additional rounds; omit or set < 0 to inherit global
 #       request-scoped-errors: # optional: custom rules to classify upstream errors by status and body patterns
 #         - status: 400
@@ -1370,7 +1074,8 @@ upstream:
 #           #   enabled: false                # opt this key out while the group stays pooled
 #           disable-codex-cloaking: false # optional: true disables cloaking; OAuth provider settings do not apply here
 #           alpha-search: false # optional: allow this key to serve /v1/alpha/search via base-url + /alpha/search
-#           websockets: false # optional: use the Codex upstream WebSocket transport
+#           websockets: false # optional: use the Codex upstream WebSocket transport for downstream WebSocket requests
+#           http-to-websockets: false # optional: convert downstream HTTP requests to the Codex upstream WebSocket transport
 #
 #   # Claude API keys
 #
@@ -1419,8 +1124,9 @@ upstream:
 #                                          # "always": cloak every unconfirmed client; confirmed native Claude Code still passes through
 #                                          # "never" / "uncloak": never apply cloaking; on non-CLI API keys, also strip incoming Claude Code identity/billing attribution
 #             # This "cloak" block applies to this api-keys.claude key entry only. For Claude OAuth
-#             # credentials, set the same options in the auth/token JSON file via "cloak_mode" /
-#             # "cloak_strict_mode" / "cloak_sensitive_words" / "cloak_cache_user_id".
+#             # credentials, set shared defaults under upstream.claude.cloak (including system-prompt-prefix-file)
+#             # or per-credential options in the auth/token JSON file via "cloak_mode" / "cloak_strict_mode" /
+#             # "cloak_sensitive_words" / "cloak_cache_user_id" / "cloak_entrypoint" / "cloak_system_prompt_prefix" / "cloak_cache_ttl".
 #             # upstream.claude.disable-claude-cloak-mode is the shared default; this key can override it.
 #             strict-mode: false           # false (default): legacy-model whitelist uses a user system-reminder;
 #                                          # all other and future models use messages[].role=system
@@ -1434,6 +1140,11 @@ upstream:
 #               - pattern: '(?m)^You are omp[^\n]*\n?'
 #                 replacement: ""
 #             cache-user-id: true          # optional: default is false; set true to reuse cached user_id per API key instead of generating a random one each request
+#             entrypoint: "cli"            # optional: "cli" (default) or "sdk-cli" (switches identity text, cc_entrypoint, User-Agent suffix, and cli-only betas together)
+#             system-prompt-prefix: ""     # optional: extra top-level system text (or JSON array of text blocks) inserted after billing & identity
+#             system-prompt-prefix-file: "" # optional: file path loaded when system-prompt-prefix is empty
+#             cache-ttl: ""                # optional: default prompt cache TTL for cloaked requests ("5m" or "1h"; empty keeps default)
+#             caller-system-as-reminder: false # optional: override upstream.claude.cloak.caller-system-as-reminder for this credential
 #             # Every custom tool on a cloaked OAuth request automatically uses a caller-stable opaque mcp__<server>__<tool> alias.
 #
 #           # fingerprint-profile (optional, top-level on this api-keys.claude key entry; not a cloak sub-field):
@@ -1560,7 +1271,6 @@ upstream:
 #       prefix: "test" # optional: require calls like "test/kimi-k2" to target this provider's credentials
 #       base-url: "https://openrouter.ai/api/v1" # The base URL of the provider.
 #       support-prompt-cache-key: false # optional: derive prompt_cache_key for requests from all input protocols
-#       nim-compat: false # optional: NVIDIA hosted NIM workarounds (non-stream tool calls, eager Claude message_start, thinking via chat_template_kwargs)
 #       disable-cooling: false # optional provider override: true disables cooling, false enables it; omit to inherit global
 #       request-retry: 3 # optional per-provider override; 0 disables additional rounds; omit or set < 0 to inherit global
 #       request-scoped-errors: # optional: custom rules to classify upstream errors by status and body patterns
@@ -1608,6 +1318,8 @@ upstream:
 #           alias: "claude-opus-4.66"
 #         - name: "kimi-k2.5"
 #           alias: "claude-opus-4.66"
+
+# END API KEY EXAMPLES
 
 # All provider request-scoped-errors rules match status first. Body match and
 # match-regexr filters are optional; omit or leave both blank to match that status
@@ -1745,7 +1457,7 @@ oauth:
 
   # OAuth provider model settings (per channel)
   # Allows overriding model-level capabilities (such as context window) for OAuth credentials.
-  # Supported channels include vertex, aistudio, antigravity, claude, codex, kimi, xai, meta, and copilot.
+  # Supported channels include vertex, aistudio, antigravity, claude, codex, kimi, xai, meta, copilot, and devin.
   # settings:
   #   copilot:
   #     - name: "copilot/gpt-5.3-codex" # canonical source ID, shared by its aliases
@@ -1853,7 +1565,22 @@ oauth:
     #   oauth-include-create-api-key: true
 
     # Codex provider behavior.
+    # Per-account transport flags belong in the OAuth JSON file, not in this section:
+    # "websockets": true for downstream WebSockets, "http_to_websockets": true for HTTP.
     codex:
+      # Opt-in account-level identifier convergence for Codex OAuth Responses requests (HTTP/SSE/WebSocket).
+      # off: preserve existing behavior; device: share one installation ID per account.
+      # session: share installation/session IDs, keeping a stable thread per original client session.
+      # full: share installation/session/thread IDs. Concurrent conversations still remain isolated locally.
+      # Takes precedence over identity-confuse for OAuth, but does not change UA/Originator cloaking.
+      # This is not a guarantee about upstream quotas, risk controls, or model quality; evaluate before use.
+      # Existing WebSocket connections retain their handshake headers until they reconnect.
+      fingerprint-mode: off
+      # When true, and routing.strategy is fill-first or routing.session-affinity is true,
+      # remap Codex prompt_cache_key and installation identity per selected auth.
+      # Some superstitious users believe request tracking identifiers can be used
+      # as evidence for TOS enforcement bans; this option only satisfies those odd concerns.
+      identity-confuse: false
       # Terminate and relay Codex Live WebRTC audio and DataChannel traffic in this process.
       # This requires inbound UDP reachability. Keep disabled to preserve direct media behavior.
       # On Solaris and illumos, leave this disabled: in-process media relay is unsupported.
@@ -1887,9 +1614,12 @@ oauth:
       signin-with-chatgpt-identifier: "CLIProxyAPI"
 
       # Default headers for Codex OAuth model requests.
-      # These are used only for file-backed/OAuth Codex requests when the client
-      # does not send the header. `user-agent` applies to HTTP and websocket requests;
-      # `beta-features` only applies to websocket requests. They do not apply to api-keys.codex entries.
+      # These are used only for file-backed/OAuth Codex requests and do not apply to
+      # api-keys.codex entries. `user-agent` applies to HTTP/SSE and websocket requests;
+      # it overrides the built-in cloaking User-Agent while cloaking remains enabled
+      # (Originator and downstream header masking stay enforced), and takes precedence
+      # over client headers when cloaking is disabled. `beta-features` only applies to
+      # websocket requests when the client does not send the header.
       # header-defaults:
       #   user-agent: "codex_cli_rs/0.114.0 (Mac OS 14.2.0; x86_64) vscode/1.111.0"
       #   beta-features: "multi_agent"
@@ -1912,6 +1642,23 @@ oauth:
       #   max-idle-conns-per-host: 2  # max idle connections per host per credential (default: 2; <= 0 disables idle pooling)
       # tos-pause-window: "0"         # optional: pool-wide protective pause after the first 403 TOS_VIOLATION
                                     # (default "0" = disabled; set a positive duration such as "6h" to enable pool-wide pause)
+      # aicode-endpoint-mode: "v1internal" # optional: upstream inference protocol ("v1internal" | "auto" | "v1alpha")
+                                         # (default "v1internal"; "auto" also requires an upstream migration or endpoint flag, not just auth/aicode scope)
+                                         # ("v1alpha" prefers the v1alpha directory; authentication, permission, location, and quota denials never trigger directory fallback)
+                                         # (overridden by USE_AICODE=true|false)
+      # Administrators can set ANTIGRAVITY_MODEL_ENDPOINT_URL for v1internal or AICODE_ENDPOINT_URL for v1alpha.
+      # These are trusted service-wide origins. Endpoint URLs in credential metadata are not used.
+      # skip-refresh-on-tos-violation: false # optional: when true, skip periodic background OAuth /token refresh for Antigravity
+                                             # credentials suspended with 403 TOS_VIOLATION to avoid flagged accounts refreshing over shared proxy IPs
+                                             # (default false preserves self-healing refresh; explicit manual force-refresh still works)
+      # refresh-mode: proactive                 # lazy refreshes on demand instead of in the background
+      # refresh-lead: 5m                        # optional lead before token expiry
+      # gzip-request-min-bytes: -1              # -1 disables compression; 0 considers every generation body
+      # preserve-stream-usage-metadata: false   # preserve intermediate usage in upstream SSE frames
+      # user-agent-platform: darwin/arm64       # host or an explicit Go OS/architecture pair
+      # strict-hub-envelope: false              # generate session-scoped Hub request IDs
+      # Set connection-pool.reuse-within-turn to true to reuse one connection across legs without cross-turn pooling.
+      # Set connection-pool.share-with-probes to true to share an enabled credential pool with discovery.
       # Use credits as a last resort after free-tier Claude quota is exhausted.
       antigravity-credits: true
 
@@ -1925,8 +1672,19 @@ oauth:
       # When false (default), only checks R/E prefix + base64 + first byte 0x12.
       # signature-bypass-strict: false
 
+    # Google AI Ultra OAuth settings.
+    # Disabled until client-id, client-secret, and client-version are all configured.
+    # google-ultra:
+    #   client-id: ""
+    #   client-secret: ""
+    #   client-version: ""
+
     # Devin provider behavior.
     # devin:
+    #   # When true, scope Devin daily/weekly usage quota cooldowns to the requested model rather
+    #   # than cooling down the entire credential across all sibling models (allows unmetered/free
+    #   # models to keep serving when metered quota is exhausted). Default: false.
+    #   model-level-cooling: false
     #   sensitive-words:             # optional: words to remove matching lines in system prompts
     #     - "API"
     #     - "proxy"
@@ -1938,6 +1696,10 @@ oauth:
 
 # Image and video behavior.
 multimedia:
+  # Experimental: stage MP4 files in memory for Codex OAuth video reads.
+  # Requires authenticated callers. See docs/codex-video.md before enabling.
+  codex-video: false
+
   # disable-image-generation supports: false (default), true, "chat", or "passthrough".
   # - true: disable image_generation everywhere (also returns 404 for /v1/images/generations and /v1/images/edits).
   # - "chat": disable image_generation injection on non-images endpoints, but keep /v1/images/generations and /v1/images/edits enabled.

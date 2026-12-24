@@ -119,6 +119,37 @@ func TestApplyManagerConfigUpdatesSessionRebindPolicy(t *testing.T) {
 	}
 }
 
+func TestApplyManagerConfigUpdatesAdaptiveSelectorConfig(t *testing.T) {
+	usage.UnregisterNamedPlugin(adaptiveUsagePluginName)
+	t.Cleanup(func() { unregisterAdaptiveUsagePlugin() })
+	initialConfig := internalconfig.AdaptiveRoutingConfig{TopK: 3}
+	initialState := normalizedRoutingRuntimeState(&internalconfig.Config{Routing: internalconfig.RoutingConfig{
+		Strategy: "adaptive",
+		Adaptive: initialConfig,
+	}})
+	initialSelector := coreauth.NewAdaptiveSelector(initialConfig)
+	usage.RegisterNamedPlugin(adaptiveUsagePluginName, initialSelector)
+	service := &Service{
+		coreManager:         coreauth.NewManager(nil, initialSelector, nil),
+		appliedRoutingState: &initialState,
+	}
+	updatedConfig := internalconfig.AdaptiveRoutingConfig{TopK: 9, EWMAAlpha: 0.5}
+	commit := configCommit{cfg: &internalconfig.Config{Routing: internalconfig.RoutingConfig{
+		Strategy: "adaptive",
+		Adaptive: updatedConfig,
+	}}}
+	if !service.applyManagerConfig(context.Background(), commit) {
+		t.Fatal("applyManagerConfig failed")
+	}
+	updatedSelector, ok := service.coreManager.Selector().(*coreauth.AdaptiveSelector)
+	if !ok || updatedSelector == initialSelector {
+		t.Fatalf("selector = %T (%p), want a replaced *AdaptiveSelector", service.coreManager.Selector(), service.coreManager.Selector())
+	}
+	if got := updatedSelector.Config(); got.TopK != 9 || got.EWMAAlpha != 0.5 {
+		t.Fatalf("adaptive selector config = %+v, want %+v", got, updatedConfig)
+	}
+}
+
 func TestApplyManagerConfigIgnoresUnusedAdaptiveAndTTL(t *testing.T) {
 	initial := &trackingStoppableSelector{}
 	state := routingRuntimeState{

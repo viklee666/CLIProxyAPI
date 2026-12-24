@@ -5,8 +5,9 @@ import (
 	"net/http"
 
 	"github.com/gin-gonic/gin"
-	decisionprotocol "github.com/router-for-me/CLIProxyAPI/v7/internal/decisions"
-	"github.com/router-for-me/CLIProxyAPI/v7/sdk/api/handlers"
+	decisionprotocol "github.com/router-for-me/CLIProxyAPI/v8/internal/decisions"
+	"github.com/router-for-me/CLIProxyAPI/v8/sdk/api/handlers"
+	sdktranslator "github.com/router-for-me/CLIProxyAPI/v8/sdk/translator"
 )
 
 type APIHandler struct {
@@ -18,7 +19,12 @@ func NewAPIHandler(base *handlers.BaseAPIHandler, protocol string) *APIHandler {
 	return &APIHandler{BaseAPIHandler: base, protocol: protocol}
 }
 
-func (h *APIHandler) HandlerType() string { return decisionprotocol.Format(h.protocol) }
+func (h *APIHandler) HandlerType() string {
+	if h.protocol == decisionprotocol.OpenAI {
+		return sdktranslator.FormatOpenAIDecisions.String()
+	}
+	return decisionprotocol.Format(h.protocol)
+}
 
 // Models are published through the shared /v1/models catalog.
 func (h *APIHandler) Models() []map[string]any { return nil }
@@ -38,9 +44,13 @@ func (h *APIHandler) Decisions(c *gin.Context) {
 	defer cancel(nil)
 	c.Header("Content-Type", "application/json")
 	stopKeepAlive := h.StartNonStreamingKeepAlive(c, ctx)
+	forcedProvider := decisionprotocol.Provider(h.protocol)
+	if h.protocol == decisionprotocol.OpenAI {
+		forcedProvider = ""
+	}
 	resp, errMsg := h.ExecuteProtocolWithAuthManager(ctx, handlers.ProtocolExecutionRequest{
 		EntryProtocol: h.HandlerType(), ExitProtocol: h.HandlerType(),
-		ForcedProvider: decisionprotocol.Provider(h.protocol), Model: model,
+		ForcedProvider: forcedProvider, Model: model,
 		Body: body, Headers: c.Request.Header, Query: c.Request.URL.Query(),
 	})
 	stopKeepAlive()

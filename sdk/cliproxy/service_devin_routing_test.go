@@ -77,8 +77,8 @@ func TestDevinPublishedModelRoutes(t *testing.T) {
 		},
 		{
 			name: "forced prefix and per-auth alias override", forced: true,
-			listed:   []string{prefixedAlias, "team/" + baseSource},
-			rejected: []string{alias, source, "team/" + source, baseSource, "team/hidden"},
+			listed:   []string{prefixedAlias, "team/" + baseSource, "team/" + source},
+			rejected: []string{alias, source, baseSource, "team/hidden"},
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

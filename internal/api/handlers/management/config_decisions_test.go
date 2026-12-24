@@ -8,9 +8,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/MoeForge/moego/ojson"
 	"github.com/gin-gonic/gin"
-	"github.com/router-for-me/CLIProxyAPI/v7/internal/config"
-	"github.com/tidwall/gjson"
+	"github.com/router-for-me/CLIProxyAPI/v8/internal/config"
 )
 
 func TestDecisionsManagementCRUD(t *testing.T) {
@@ -74,7 +74,7 @@ func TestDecisionsManagementCRUD(t *testing.T) {
 		t.Fatalf("put: %d %s", put.Code, put.Body.String())
 	}
 	list = call(http.MethodGet, "/decisions-api-key", "", h.GetDecisionsKeys)
-	if gjson.GetBytes(list.Body.Bytes(), "decisions-api-key.#").Int() != 2 {
+	if ojson.GetBytes(list.Body.Bytes(), "decisions-api-key.#").Int() != 2 {
 		t.Fatalf("list: %s", list.Body.String())
 	}
 }
