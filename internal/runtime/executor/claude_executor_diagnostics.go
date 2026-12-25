@@ -153,7 +153,7 @@ func observeClaudeStreamJSONPayload(payload []byte, hasDataPrefix bool, messageI
 	}
 }
 
-func observeClaudeSSEEvent(rawEvent []byte, messageID *string, completed *bool, streamErr *error) {
+func observeClaudeSSEEvent(rawEvent []byte, messageID *string, completed *bool, streamErr *error) []byte {
 	var dataLines [][]byte
 	for _, line := range bytes.Split(rawEvent, []byte("\n")) {
 		trimmed := bytes.TrimSpace(line)
@@ -170,11 +170,11 @@ func observeClaudeSSEEvent(rawEvent []byte, messageID *string, completed *bool, 
 		if bytes.HasPrefix(trimmed, []byte("{")) && ojson.ValidBytes(trimmed) {
 			observeClaudeStreamJSONPayload(trimmed, false, messageID, completed)
 		}
-		return
+		return nil
 	}
 	joined := bytes.TrimSpace(bytes.Join(dataLines, []byte("\n")))
 	if !ojson.ValidBytes(joined) {
-		return
+		return nil
 	}
 	observeClaudeStreamJSONPayload(joined, true, messageID, completed)
 	if streamErr != nil && *streamErr == nil {
@@ -184,6 +184,7 @@ func observeClaudeSSEEvent(rawEvent []byte, messageID *string, completed *bool, 
 			*streamErr = statusErr{code: 400, msg: refusalMsg}
 		}
 	}
+	return joined
 }
 
 func claudeMessageIDFromSSE(data []byte) string {

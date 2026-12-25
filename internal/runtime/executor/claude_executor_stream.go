@@ -445,20 +445,27 @@ func (e *ClaudeExecutor) ExecuteStream(ctx context.Context, auth *cliproxyauth.A
 			var upstreamMessageID string
 			var upstreamStreamErr error
 			upstreamCompleted := false
-			flushEvent := func() bool {
-				if event.Len() == 0 {
-					return true
-				}
-				observeClaudeSSEEvent(event.Bytes(), &upstreamMessageID, &upstreamCompleted, &upstreamStreamErr)
-				streamUsage.ObserveClaudeSSEEvent(event.Bytes())
-				cloned := bytes.Clone(event.Bytes())
-				event.Reset()
+			var preamble helps.ClaudeStreamPreamble
+			if auth != nil && !cliproxyexecutor.RequestScopedRetriesDisabled(ctx) && !cliproxyexecutor.RequiredUpstreamWebsocket(ctx) {
+				preamble.Match = auth.StreamRetryMatcher(e.cfg)
+			}
+			send := func(payload []byte) bool {
 				select {
-				case out <- cliproxyexecutor.StreamChunk{Payload: cloned}:
+				case out <- cliproxyexecutor.StreamChunk{Payload: payload}:
 					return true
 				case <-ctx.Done():
 					return false
 				}
+			}
+			flushEvent := func() bool {
+				if event.Len() == 0 {
+					return true
+				}
+				data := observeClaudeSSEEvent(event.Bytes(), &upstreamMessageID, &upstreamCompleted, &upstreamStreamErr)
+				streamUsage.ObserveClaudeSSEEvent(event.Bytes())
+				cloned := bytes.Clone(event.Bytes())
+				event.Reset()
+				return preamble.Forward(cloned, data, upstreamStreamErr, send)
 			}
 			for scanner.Scan() {
 				line := scanner.Bytes()
@@ -500,6 +507,11 @@ func (e *ClaudeExecutor) ExecuteStream(ctx context.Context, auth *cliproxyauth.A
 					errScan = statusErr{code: http.StatusBadGateway, msg: "upstream stream closed before message_stop"}
 				}
 				if errScan != nil {
+					// Keep the original stream on unmatched read errors or premature EOF.
+					if preamble.Match != nil && !preamble.Match(errScan) && !preamble.Release(send) {
+						emitCancellation(ctx.Err())
+						return
+					}
 					errScan = wrapClaudeFastRequestError(fastRequest, httpResp.StatusCode, errScan)
 					helps.RecordAPIResponseError(ctx, e.cfg, errScan)
 					streamUsage.PublishFailure(ctx, reporter, errScan)
