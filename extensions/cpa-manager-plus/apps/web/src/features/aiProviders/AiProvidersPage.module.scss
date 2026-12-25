@@ -75,7 +75,7 @@
   }
 }
 
-// 字段行样式：标签 + 值
+// Field label and value
 .fieldRow {
   display: flex;
   flex-wrap: wrap;
@@ -104,7 +104,7 @@
   font-family: 'Monaco', 'Menlo', 'Consolas', 'Ubuntu Mono', monospace;
 }
 
-// 模型标签容器
+// Model tags
 .modelTagList {
   display: flex;
   flex-wrap: wrap;
@@ -115,7 +115,7 @@
   max-width: 100%;
 }
 
-// 单个模型标签
+// Individual model tag
 .modelTag {
   display: inline-flex;
   align-items: center;
@@ -157,7 +157,7 @@
   }
 }
 
-// OpenAI 模型发现（二级界面）
+// OpenAI model discovery
 .modelDiscoveryList {
   display: flex;
   flex-direction: column;
@@ -269,7 +269,7 @@
   line-height: 1.4;
 }
 
-// 状态监测栏
+// Status monitor
 .statusBar {
   display: grid;
   grid-template-columns: minmax(0, 1fr) max-content;
@@ -334,7 +334,7 @@
   pointer-events: none;
   color: var(--text-primary);
 
-  // 小箭头
+  // Tooltip arrow
   &::after {
     content: '';
     position: absolute;
@@ -356,7 +356,7 @@
   }
 }
 
-// 防止左右溢出
+// Prevent horizontal overflow
 .statusTooltipLeft {
   left: 0;
   transform: translateX(0);
@@ -450,30 +450,90 @@
 // Model Config Section - Unified Layout
 // ============================================
 
-.openaiEditForm {
-  display: flex;
-  flex-direction: column;
-  gap: $spacing-md;
-
-  :global(.form-group) {
-    margin-bottom: 0;
-  }
-
-  .modelConfigSection {
-    margin-bottom: 0;
-  }
-
-  :global(.status-badge) {
-    margin-bottom: 0;
-    align-self: flex-start;
-  }
-}
-
 .sectionHint {
   margin: 0;
   font-size: 13px;
   line-height: 1.5;
   color: var(--text-secondary);
+}
+
+.errorRule {
+  border: 1px solid var(--border-color);
+  border-radius: $radius-md;
+  container-type: inline-size;
+
+  fieldset.ruleFields {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: $spacing-md;
+    padding: $spacing-md;
+    border: none;
+    min-width: 0;
+    margin: 0;
+    align-items: start;
+
+    :global(.form-group) {
+      margin-bottom: 0;
+    }
+
+    textarea {
+      display: block;
+      margin-top: 6px;
+    }
+
+    > button {
+      grid-column: 1 / -1;
+      justify-self: end;
+    }
+
+    @container (max-width: 510px) {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+}
+
+.ruleSummary {
+  @include button-reset;
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-height: 46px;
+  border-radius: $radius-md;
+  gap: 10px;
+  padding: 10px 12px;
+  font-size: 13px;
+  color: var(--text-secondary);
+
+  &:hover,
+  &[aria-expanded='true'] {
+    background: var(--surface-subtle);
+  }
+
+  &[aria-expanded='true'] svg {
+    transform: rotate(180deg);
+  }
+
+  &[aria-invalid='true'] {
+    color: var(--danger-color);
+  }
+
+  strong {
+    color: var(--text-primary);
+    font-variant-numeric: tabular-nums;
+  }
+
+  svg {
+    flex-shrink: 0;
+  }
+}
+
+.ruleMatch {
+  flex: 1;
+  text-align: start;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .openaiModelsContent {
@@ -516,7 +576,7 @@
 }
 
 .modelConfigSection {
-  margin-bottom: $spacing-md;
+  margin-bottom: 0;
   display: flex;
   flex-direction: column;
   gap: $spacing-sm;
@@ -567,24 +627,6 @@
   grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) auto;
   gap: $spacing-sm;
   align-items: center;
-
-  @include mobile {
-    grid-template-columns: minmax(0, 1fr) auto;
-    row-gap: $spacing-xs;
-
-    > :nth-child(2) {
-      display: none;
-    }
-
-    > :nth-child(3) {
-      grid-column: 1 / 3;
-    }
-
-    > :nth-child(4) {
-      grid-column: 2 / 3;
-      grid-row: 1 / 2;
-    }
-  }
 }
 
 .modelInputField {
@@ -632,9 +674,9 @@
 }
 
 .modelTestPanel {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  align-items: center;
   gap: $spacing-md;
   margin-top: 0;
   padding: $spacing-sm $spacing-md;
@@ -642,9 +684,8 @@
   border-radius: $radius-md;
   background: var(--surface-subtle);
 
-  @include mobile {
-    flex-direction: column;
-    align-items: stretch;
+  @container (max-width: 680px) {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 
@@ -670,48 +711,22 @@
 
 .modelTestControls {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: flex-end;
-  gap: $spacing-xs;
-  flex: 1;
+  gap: $spacing-sm;
   min-width: 0;
 
-  @include mobile {
-    justify-content: flex-start;
+  .openaiTestSelect {
+    flex: 1 1 200px;
+    min-width: 0;
+    max-width: 100%;
   }
 }
 
 // ============================================
 // Key Entry Styles - Table Design
 // ============================================
-
-.keyEntriesSection {
-  margin-bottom: 0;
-  display: flex;
-  flex-direction: column;
-  gap: $spacing-sm;
-}
-
-.keyEntriesHeader {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  margin-bottom: 0;
-}
-
-.keyEntriesTitle {
-  display: block;
-  margin: 0;
-  font-weight: 600;
-  color: var(--text-primary);
-  line-height: 1.5;
-}
-
-.keyEntriesHint {
-  font-size: 13px;
-  line-height: 1.5;
-  color: var(--text-secondary);
-}
 
 .keyEntriesList {
   display: flex;
@@ -728,46 +743,47 @@
 }
 
 .keyEntriesCount {
-  font-size: 13px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  margin-left: $spacing-sm;
+  padding: 2px 7px;
+  border-radius: $radius-full;
+  background: var(--surface-subtle-strong);
   font-weight: 600;
   color: var(--text-secondary);
 }
 
 .keyTableShell {
-  overflow-x: auto;
+  min-width: 0;
   border-radius: $radius-md;
 }
 
-// 表头
-.keyTableHeader {
+.keyTableHeader,
+.keyTableRow {
   display: grid;
-  grid-template-columns: 46px 56px minmax(220px, 1.4fr) minmax(200px, 1.1fr) 180px;
+  grid-template-columns: 30px 50px minmax(0, 1.2fr) minmax(0, 1fr) 218px;
+  align-items: center;
   gap: $spacing-sm;
-  min-width: 760px;
-  padding: 10px $spacing-md;
-  background: var(--surface-subtle-strong);
+  padding: 10px 12px;
   border: 1px solid var(--border-subtle);
+}
+
+.keyTableHeader {
+  background: var(--surface-subtle-strong);
   border-bottom: none;
   border-radius: $radius-md $radius-md 0 0;
   font-size: 12px;
   font-weight: 600;
   color: var(--text-secondary);
-  text-transform: none;
-  align-items: center;
   text-align: center;
 }
 
-// 数据行
 .keyTableRow {
-  display: grid;
-  grid-template-columns: 46px 56px minmax(220px, 1.4fr) minmax(200px, 1.1fr) 180px;
-  gap: $spacing-sm;
-  min-width: 760px;
-  padding: 10px $spacing-md;
-  background: var(--surface-subtle);
-  border: 1px solid var(--border-subtle);
-  border-top: none;
-  align-items: center;
+  background: var(--bg-primary);
+
+  & + & {
+    border-top: none;
+  }
 
   &:last-child {
     border-radius: 0 0 $radius-md $radius-md;
@@ -778,7 +794,65 @@
   }
 }
 
-// 列定义
+.keyPolicyButton {
+  @include button-reset;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 32px;
+  padding-inline: 6px;
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 500;
+
+  &:hover,
+  &[aria-expanded='true'],
+  &[data-configured='true'] {
+    color: var(--primary-active);
+  }
+
+  &[aria-expanded='true'] svg {
+    transform: rotate(180deg);
+  }
+
+  &[aria-invalid='true'] {
+    color: var(--danger-color);
+  }
+}
+
+.keyPolicy:not([hidden]) {
+  grid-column: 1 / -1;
+  display: grid;
+  gap: $spacing-sm;
+  padding: $spacing-sm 0;
+}
+
+@container (max-width: 680px) {
+  .keyTableHeader {
+    display: none;
+  }
+
+  .keyTableRow {
+    grid-template-columns: auto auto minmax(0, 1fr);
+    padding: 10px;
+
+    .keyTableHeader + & {
+      border-radius: $radius-md $radius-md 0 0;
+    }
+
+    .keyTableColKey,
+    .keyTableColProxy {
+      grid-column: 1 / -1;
+    }
+
+    .keyTableColAction {
+      grid-area: 1 / 3;
+      justify-content: flex-end;
+      flex-wrap: wrap;
+    }
+  }
+}
+
 .keyTableColIndex {
   display: flex;
   align-items: center;
@@ -852,7 +926,7 @@
   padding: 8px 10px;
   font-size: 14px;
   min-height: 38px;
-  text-align: center;
+  text-align: left;
 }
 
 .addKeyButton {
@@ -860,20 +934,9 @@
   margin-top: 0;
 }
 
-.openaiTestSelect {
-  flex: 1 1 260px;
-  min-width: 180px;
-  max-width: 380px;
-
-  @include mobile {
-    min-width: 0;
-    max-width: none;
-  }
-}
-
 .modelTestAllButton {
-  white-space: nowrap;
-  flex-shrink: 0;
+  max-width: 100%;
+  white-space: normal;
 }
 
 .statusIconSpin {
@@ -889,7 +952,7 @@
   }
 }
 
-// 暗色主题适配
+// Dark theme
 :global([data-theme='dark']) {
   .modelTag {
     background: rgba($primary-color, 0.1);
@@ -928,5 +991,4 @@
     background: rgba($error-color, 0.24);
     color: #f1b0a6;
   }
-
 }

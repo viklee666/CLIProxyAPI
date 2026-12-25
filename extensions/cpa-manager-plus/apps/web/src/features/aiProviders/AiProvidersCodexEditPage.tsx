@@ -6,8 +6,13 @@ import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { CodexServiceTierInput } from '@/components/providers/CodexServiceTierInput';
 import { CodexCloakingSelect } from '@/components/providers/CodexCloakingSelect';
+import { ProviderEditor, ProviderSection } from '@/components/providers/ProviderEditor';
 import { RequestLimitsInput } from '@/components/providers/RequestLimitsInput';
-import { requestLimits, requestLimitsChanged, validRequestLimits } from '@/components/providers/requestLimits';
+import {
+  requestLimits,
+  requestLimitsChanged,
+  validRequestLimits,
+} from '@/components/providers/requestLimits';
 import { HeaderInputList } from '@/components/ui/HeaderInputList';
 import { ModelInputList } from '@/components/ui/ModelInputList';
 import { Modal } from '@/components/ui/Modal';
@@ -315,7 +320,13 @@ export function AiProvidersCodexEditPage() {
   });
 
   const canSave =
-    validRequestLimits(form) && !disableControls && !saving && !loading && !invalidIndexParam && !invalidIndex && !isTesting;
+    validRequestLimits(form) &&
+    !disableControls &&
+    !saving &&
+    !loading &&
+    !invalidIndexParam &&
+    !invalidIndex &&
+    !isTesting;
 
   const discoveredModelsFiltered = useMemo(() => {
     const filter = modelDiscoverySearch.trim().toLowerCase();
@@ -749,353 +760,388 @@ export function AiProvidersCodexEditPage() {
         {invalidIndexParam || invalidIndex ? (
           <div className="hint">{t('common.invalid_provider_index')}</div>
         ) : (
-          <>
-            <Input
-              label={t('ai_providers.remark_name_label')}
-              placeholder={t('ai_providers.remark_name_placeholder')}
-              hint={t('ai_providers.remark_name_hint')}
-              value={form.name ?? ''}
-              onChange={(e) => setForm((prev) => ({ ...prev, name: e.target.value }))}
-              disabled={disableControls || saving}
-            />
-            <Input
-              label={t('ai_providers.codex_add_modal_key_label')}
-              value={form.apiKey}
-              onChange={(e) => setForm((prev) => ({ ...prev, apiKey: e.target.value }))}
-              disabled={disableControls || saving}
-            />
-            <CodexServiceTierInput fast={form.forceFast} ultrafast={form.forceUltrafast} onFastChange={(forceFast) => setForm((prev) => ({ ...prev, forceFast }))} onUltrafastChange={(forceUltrafast) => setForm((prev) => ({ ...prev, forceUltrafast }))} disabled={disableControls || saving} />
-            <RequestLimitsInput value={form} onChange={(limits) => setForm((prev) => ({ ...prev, ...limits }))} disabled={disableControls || saving} />
-            <Input
-              label={t('ai_providers.priority_label')}
-              hint={t('ai_providers.priority_hint')}
-              type="number"
-              step={1}
-              value={form.priority ?? ''}
-              onChange={(e) => {
-                const raw = e.target.value;
-                const parsed = raw.trim() === '' ? undefined : Number(raw);
-                setForm((prev) => ({
-                  ...prev,
-                  priority: parsed !== undefined && Number.isFinite(parsed) ? parsed : undefined,
-                }));
-              }}
-              disabled={disableControls || saving}
-            />
-            <Input
-              label={t('ai_providers.prefix_label')}
-              placeholder={t('ai_providers.prefix_placeholder')}
-              value={form.prefix ?? ''}
-              onChange={(e) => setForm((prev) => ({ ...prev, prefix: e.target.value }))}
-              hint={t('ai_providers.prefix_hint')}
-              disabled={disableControls || saving}
-            />
-            <Input
-              label={t('ai_providers.codex_add_modal_url_label')}
-              value={form.baseUrl ?? ''}
-              onChange={(e) => setForm((prev) => ({ ...prev, baseUrl: e.target.value }))}
-              disabled={disableControls || saving}
-            />
-            <CodexCloakingSelect
-              value={form.codexCloaking}
-              onChange={(codexCloaking) => setForm((prev) => ({ ...prev, codexCloaking }))}
-              disabled={disableControls || saving}
-            />
-            <div className="form-group">
-              <label>{t('ai_providers.codex_websockets_label')}</label>
-              <ToggleSwitch
-                checked={Boolean(form.websockets)}
-                onChange={(value) => setForm((prev) => ({ ...prev, websockets: value }))}
+          <ProviderEditor form={form} models={form.modelEntries}>
+            <ProviderSection tab="connection">
+              <Input
+                label={t('ai_providers.remark_name_label')}
+                placeholder={t('ai_providers.remark_name_placeholder')}
+                hint={t('ai_providers.remark_name_hint')}
+                value={form.name ?? ''}
+                onChange={(e) => setForm((prev) => ({ ...prev, name: e.target.value }))}
                 disabled={disableControls || saving}
-                ariaLabel={t('ai_providers.codex_websockets_label')}
               />
-              <div className="hint">{t('ai_providers.codex_websockets_hint')}</div>
-            </div>
-            <div className="form-group">
-              <label>{t('ai_providers.disable_cooling_label')}</label>
-              <ToggleSwitch
-                checked={Boolean(form.disableCooling)}
-                onChange={(value) => setForm((prev) => ({ ...prev, disableCooling: value }))}
+              <Input
+                label={t('ai_providers.codex_add_modal_key_label')}
+                value={form.apiKey}
+                onChange={(e) => setForm((prev) => ({ ...prev, apiKey: e.target.value }))}
                 disabled={disableControls || saving}
-                ariaLabel={t('ai_providers.disable_cooling_label')}
               />
-              <div className="hint">{t('ai_providers.disable_cooling_hint')}</div>
-            </div>
-            <Input
-              label={t('ai_providers.codex_add_modal_proxy_label')}
-              value={form.proxyUrl ?? ''}
-              onChange={(e) => setForm((prev) => ({ ...prev, proxyUrl: e.target.value }))}
-              disabled={disableControls || saving}
-            />
-            <HeaderInputList
-              entries={form.headers}
-              onChange={(entries) => setForm((prev) => ({ ...prev, headers: entries }))}
-              addLabel={t('common.custom_headers_add')}
-              keyPlaceholder={t('common.custom_headers_key_placeholder')}
-              valuePlaceholder={t('common.custom_headers_value_placeholder')}
-              removeButtonTitle={t('common.delete')}
-              removeButtonAriaLabel={t('common.delete')}
-              disabled={disableControls || saving}
-            />
-
-            <div className={styles.modelConfigSection}>
-              <div className={styles.modelConfigHeader}>
-                <label className={styles.modelConfigTitle}>
-                  {t('ai_providers.codex_models_label')}
-                </label>
-                <div className={styles.modelConfigToolbar}>
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    onClick={() =>
-                      setForm((prev) => ({
-                        ...prev,
-                        modelEntries: [...prev.modelEntries, { name: '', alias: '' }],
-                      }))
-                    }
-                    disabled={disableControls || saving}
-                  >
-                    {t('ai_providers.codex_models_add_btn')}
-                  </Button>
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    onClick={() => setModelDiscoveryOpen(true)}
-                    disabled={!canOpenModelDiscovery}
-                  >
-                    {t('ai_providers.codex_models_fetch_button')}
-                  </Button>
-                </div>
+              <Input
+                label={t('ai_providers.codex_add_modal_url_label')}
+                value={form.baseUrl ?? ''}
+                onChange={(e) => setForm((prev) => ({ ...prev, baseUrl: e.target.value }))}
+                disabled={disableControls || saving}
+              />
+            </ProviderSection>
+            <ProviderSection tab="advanced">
+              <CodexServiceTierInput
+                fast={form.forceFast}
+                ultrafast={form.forceUltrafast}
+                onFastChange={(forceFast) => setForm((prev) => ({ ...prev, forceFast }))}
+                onUltrafastChange={(forceUltrafast) =>
+                  setForm((prev) => ({ ...prev, forceUltrafast }))
+                }
+                disabled={disableControls || saving}
+              />
+            </ProviderSection>
+            <ProviderSection tab="policies">
+              <RequestLimitsInput
+                value={form}
+                onChange={(limits) => setForm((prev) => ({ ...prev, ...limits }))}
+                disabled={disableControls || saving}
+              />
+            </ProviderSection>
+            <ProviderSection tab="connection" paired>
+              <Input
+                label={t('ai_providers.priority_label')}
+                hint={t('ai_providers.priority_hint')}
+                type="number"
+                step={1}
+                value={form.priority ?? ''}
+                onChange={(e) => {
+                  const raw = e.target.value;
+                  const parsed = raw.trim() === '' ? undefined : Number(raw);
+                  setForm((prev) => ({
+                    ...prev,
+                    priority: parsed !== undefined && Number.isFinite(parsed) ? parsed : undefined,
+                  }));
+                }}
+                disabled={disableControls || saving}
+              />
+              <Input
+                label={t('ai_providers.prefix_label')}
+                placeholder={t('ai_providers.prefix_placeholder')}
+                value={form.prefix ?? ''}
+                onChange={(e) => setForm((prev) => ({ ...prev, prefix: e.target.value }))}
+                hint={t('ai_providers.prefix_hint')}
+                disabled={disableControls || saving}
+              />
+            </ProviderSection>
+            <ProviderSection tab="advanced">
+              <CodexCloakingSelect
+                value={form.codexCloaking}
+                onChange={(codexCloaking) => setForm((prev) => ({ ...prev, codexCloaking }))}
+                disabled={disableControls || saving}
+              />
+              <div className="form-group">
+                <label>{t('ai_providers.codex_websockets_label')}</label>
+                <ToggleSwitch
+                  checked={Boolean(form.websockets)}
+                  onChange={(value) => setForm((prev) => ({ ...prev, websockets: value }))}
+                  disabled={disableControls || saving}
+                  ariaLabel={t('ai_providers.codex_websockets_label')}
+                />
+                <div className="hint">{t('ai_providers.codex_websockets_hint')}</div>
               </div>
-              <div className={styles.sectionHint}>{t('ai_providers.codex_models_hint')}</div>
-
-              <ModelInputList
-                entries={form.modelEntries}
-                onChange={(entries) => setForm((prev) => ({ ...prev, modelEntries: entries }))}
-                namePlaceholder={t('common.model_name_placeholder')}
-                aliasPlaceholder={t('common.model_alias_placeholder')}
+            </ProviderSection>
+            <ProviderSection tab="policies">
+              <div className="form-group">
+                <label>{t('ai_providers.disable_cooling_label')}</label>
+                <ToggleSwitch
+                  checked={Boolean(form.disableCooling)}
+                  onChange={(value) => setForm((prev) => ({ ...prev, disableCooling: value }))}
+                  disabled={disableControls || saving}
+                  ariaLabel={t('ai_providers.disable_cooling_label')}
+                />
+                <div className="hint">{t('ai_providers.disable_cooling_hint')}</div>
+              </div>
+            </ProviderSection>
+            <ProviderSection tab="advanced">
+              <Input
+                label={t('ai_providers.codex_add_modal_proxy_label')}
+                value={form.proxyUrl ?? ''}
+                onChange={(e) => setForm((prev) => ({ ...prev, proxyUrl: e.target.value }))}
                 disabled={disableControls || saving}
-                hideAddButton
-                className={styles.modelInputList}
-                rowClassName={styles.modelInputRow}
-                inputClassName={styles.modelInputField}
-                removeButtonClassName={styles.modelRowRemoveButton}
+              />
+            </ProviderSection>
+            <ProviderSection tab="advanced" title={t('common.custom_headers_label')}>
+              <HeaderInputList
+                entries={form.headers}
+                onChange={(entries) => setForm((prev) => ({ ...prev, headers: entries }))}
+                addLabel={t('common.custom_headers_add')}
+                keyPlaceholder={t('common.custom_headers_key_placeholder')}
+                valuePlaceholder={t('common.custom_headers_value_placeholder')}
                 removeButtonTitle={t('common.delete')}
                 removeButtonAriaLabel={t('common.delete')}
-                showForceMapping
-                forceMappingLabel={t('ai_providers.force_mapping_label')}
-              />
-              <div className={styles.connectivityTestPanel}>
-                <div className="form-group">
-                  <label htmlFor="codex-connectivity-test-model">
-                    {t('ai_providers.codex_test_model_label')}
-                  </label>
-                  <input
-                    id="codex-connectivity-test-model"
-                    className="input"
-                    list="codex-connectivity-test-models"
-                    value={testModel}
-                    onChange={(event) => setTestModel(event.target.value)}
-                    placeholder={availableModels[0] || t('common.model_name_placeholder')}
-                    disabled={disableControls || saving || isTesting}
-                  />
-                  <datalist id="codex-connectivity-test-models">
-                    {modelSelectOptions.map((option) => (
-                      <option key={option.value} value={option.value}>
-                        {option.label}
-                      </option>
-                    ))}
-                  </datalist>
-                </div>
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  onClick={() => void runCodexConnectivityTest()}
-                  disabled={disableControls || saving || loading || isTesting}
-                  loading={isTesting}
-                >
-                  {t('ai_providers.codex_test_button')}
-                </Button>
-              </div>
-              {testStatus === 'success' ? (
-                <div className={styles.connectivitySuccess}>{testMessage}</div>
-              ) : testStatus === 'error' ? (
-                <div className={styles.connectivityError}>{testMessage}</div>
-              ) : testStatus === 'loading' ? (
-                <div className={styles.sectionHint}>{testMessage}</div>
-              ) : null}
-            </div>
-            <div className="form-group">
-              <label>{t('ai_providers.excluded_models_label')}</label>
-              <textarea
-                className="input"
-                placeholder={t('ai_providers.excluded_models_placeholder')}
-                value={form.excludedText}
-                onChange={(e) => setForm((prev) => ({ ...prev, excludedText: e.target.value }))}
-                rows={4}
                 disabled={disableControls || saving}
               />
-              <div className="hint">{t('ai_providers.excluded_models_hint')}</div>
-            </div>
-
-            <Modal
-              open={modelDiscoveryOpen}
-              title={t('ai_providers.codex_models_fetch_title')}
-              onClose={() => setModelDiscoveryOpen(false)}
-              width={720}
-              footer={
-                <>
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    onClick={() => setModelDiscoveryOpen(false)}
-                    disabled={modelDiscoveryFetching}
-                  >
-                    {t('common.cancel')}
-                  </Button>
-                  <Button
-                    size="sm"
-                    onClick={handleApplyDiscoveredModels}
-                    disabled={!canApplyModelDiscovery}
-                  >
-                    {t('ai_providers.codex_models_fetch_apply')}
-                  </Button>
-                </>
-              }
-            >
-              <div className={styles.openaiModelsContent}>
-                <div className={styles.sectionHint}>
-                  {t('ai_providers.codex_models_fetch_hint')}
-                </div>
-                <div className={styles.openaiModelsEndpointSection}>
-                  <label className={styles.openaiModelsEndpointLabel}>
-                    {t('ai_providers.codex_models_fetch_url_label')}
+            </ProviderSection>
+            <ProviderSection tab="models">
+              <div className={styles.modelConfigSection}>
+                <div className={styles.modelConfigHeader}>
+                  <label className={styles.modelConfigTitle}>
+                    {t('ai_providers.codex_models_label')}
                   </label>
-                  <div className={styles.openaiModelsEndpointControls}>
-                    <input
-                      className={`input ${styles.openaiModelsEndpointInput}`}
-                      readOnly
-                      value={modelDiscoveryEndpoint}
-                    />
+                  <div className={styles.modelConfigToolbar}>
                     <Button
                       variant="secondary"
                       size="sm"
-                      onClick={() => void fetchCodexModelDiscovery()}
-                      loading={modelDiscoveryFetching}
+                      onClick={() =>
+                        setForm((prev) => ({
+                          ...prev,
+                          modelEntries: [...prev.modelEntries, { name: '', alias: '' }],
+                        }))
+                      }
                       disabled={disableControls || saving}
                     >
-                      {t('ai_providers.codex_models_fetch_refresh')}
+                      {t('ai_providers.codex_models_add_btn')}
+                    </Button>
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      onClick={() => setModelDiscoveryOpen(true)}
+                      disabled={!canOpenModelDiscovery}
+                    >
+                      {t('ai_providers.codex_models_fetch_button')}
                     </Button>
                   </div>
                 </div>
-                <Input
-                  label={t('ai_providers.codex_models_search_label')}
-                  placeholder={t('ai_providers.codex_models_search_placeholder')}
-                  value={modelDiscoverySearch}
-                  onChange={(e) => setModelDiscoverySearch(e.target.value)}
-                  disabled={modelDiscoveryFetching}
+                <div className={styles.sectionHint}>{t('ai_providers.codex_models_hint')}</div>
+
+                <ModelInputList
+                  compact
+                  entries={form.modelEntries}
+                  onChange={(entries) => setForm((prev) => ({ ...prev, modelEntries: entries }))}
+                  namePlaceholder={t('common.model_name_placeholder')}
+                  aliasPlaceholder={t('common.model_alias_placeholder')}
+                  disabled={disableControls || saving}
+                  hideAddButton
+                  className={styles.modelInputList}
+                  rowClassName={styles.modelInputRow}
+                  inputClassName={styles.modelInputField}
+                  removeButtonClassName={styles.modelRowRemoveButton}
+                  removeButtonTitle={t('common.delete')}
+                  removeButtonAriaLabel={t('common.delete')}
+                  showForceMapping
+                  forceMappingLabel={t('ai_providers.force_mapping_label')}
                 />
-                {discoveredModels.length > 0 && (
-                  <div className={styles.modelDiscoveryToolbar}>
-                    <div className={styles.modelDiscoveryToolbarActions}>
+                <div className={styles.connectivityTestPanel}>
+                  <div className="form-group">
+                    <label htmlFor="codex-connectivity-test-model">
+                      {t('ai_providers.codex_test_model_label')}
+                    </label>
+                    <input
+                      id="codex-connectivity-test-model"
+                      className="input"
+                      list="codex-connectivity-test-models"
+                      value={testModel}
+                      onChange={(event) => setTestModel(event.target.value)}
+                      placeholder={availableModels[0] || t('common.model_name_placeholder')}
+                      disabled={disableControls || saving || isTesting}
+                    />
+                    <datalist id="codex-connectivity-test-models">
+                      {modelSelectOptions.map((option) => (
+                        <option key={option.value} value={option.value}>
+                          {option.label}
+                        </option>
+                      ))}
+                    </datalist>
+                  </div>
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => void runCodexConnectivityTest()}
+                    disabled={disableControls || saving || loading || isTesting}
+                    loading={isTesting}
+                  >
+                    {t('ai_providers.codex_test_button')}
+                  </Button>
+                </div>
+                {testStatus === 'success' ? (
+                  <div className={styles.connectivitySuccess}>{testMessage}</div>
+                ) : testStatus === 'error' ? (
+                  <div className={styles.connectivityError}>{testMessage}</div>
+                ) : testStatus === 'loading' ? (
+                  <div className={styles.sectionHint}>{testMessage}</div>
+                ) : null}
+              </div>
+              <div className="form-group">
+                <label>{t('ai_providers.excluded_models_label')}</label>
+                <textarea
+                  className="input"
+                  placeholder={t('ai_providers.excluded_models_placeholder')}
+                  value={form.excludedText}
+                  onChange={(e) => setForm((prev) => ({ ...prev, excludedText: e.target.value }))}
+                  rows={4}
+                  disabled={disableControls || saving}
+                />
+                <div className="hint">{t('ai_providers.excluded_models_hint')}</div>
+              </div>
+
+              <Modal
+                open={modelDiscoveryOpen}
+                title={t('ai_providers.codex_models_fetch_title')}
+                onClose={() => setModelDiscoveryOpen(false)}
+                width={720}
+                footer={
+                  <>
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      onClick={() => setModelDiscoveryOpen(false)}
+                      disabled={modelDiscoveryFetching}
+                    >
+                      {t('common.cancel')}
+                    </Button>
+                    <Button
+                      size="sm"
+                      onClick={handleApplyDiscoveredModels}
+                      disabled={!canApplyModelDiscovery}
+                    >
+                      {t('ai_providers.codex_models_fetch_apply')}
+                    </Button>
+                  </>
+                }
+              >
+                <div className={styles.openaiModelsContent}>
+                  <div className={styles.sectionHint}>
+                    {t('ai_providers.codex_models_fetch_hint')}
+                  </div>
+                  <div className={styles.openaiModelsEndpointSection}>
+                    <label className={styles.openaiModelsEndpointLabel}>
+                      {t('ai_providers.codex_models_fetch_url_label')}
+                    </label>
+                    <div className={styles.openaiModelsEndpointControls}>
+                      <input
+                        className={`input ${styles.openaiModelsEndpointInput}`}
+                        readOnly
+                        value={modelDiscoveryEndpoint}
+                      />
                       <Button
                         variant="secondary"
                         size="sm"
-                        onClick={handleSelectVisibleDiscoveredModels}
-                        disabled={
-                          disableControls ||
-                          saving ||
-                          modelDiscoveryFetching ||
-                          discoveredModelsFiltered.length === 0 ||
-                          allVisibleDiscoveredSelected
-                        }
+                        onClick={() => void fetchCodexModelDiscovery()}
+                        loading={modelDiscoveryFetching}
+                        disabled={disableControls || saving}
                       >
-                        {t('ai_providers.model_discovery_select_visible')}
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={handleClearDiscoveredModelSelection}
-                        disabled={
-                          disableControls ||
-                          saving ||
-                          modelDiscoveryFetching ||
-                          modelDiscoverySelected.size === 0
-                        }
-                      >
-                        {t('ai_providers.model_discovery_clear_selection')}
+                        {t('ai_providers.codex_models_fetch_refresh')}
                       </Button>
                     </div>
-                    <div className={styles.modelDiscoverySelectionSummary}>
-                      {t('ai_providers.model_discovery_selected_count', {
-                        count: modelDiscoverySelected.size,
-                      })}
-                    </div>
                   </div>
-                )}
-                {modelDiscoveryError && <div className="error-box">{modelDiscoveryError}</div>}
-                {modelDiscoveryFetching ? (
-                  <div className={styles.sectionHint}>
-                    {t('ai_providers.codex_models_fetch_loading')}
-                  </div>
-                ) : discoveredModels.length === 0 ? (
-                  <div className={styles.sectionHint}>
-                    {t('ai_providers.codex_models_fetch_empty')}
-                  </div>
-                ) : discoveredModelsFiltered.length === 0 ? (
-                  <div className={styles.sectionHint}>
-                    {t('ai_providers.codex_models_search_empty')}
-                  </div>
-                ) : (
-                  <div className={styles.modelDiscoveryList}>
-                    {discoveredModelsFiltered.map((model) => {
-                      const checked = modelDiscoverySelected.has(model.name);
-                      const alreadyConfigured = configuredModelNames.has(
-                        model.name.trim().toLowerCase()
-                      );
-                      return (
-                        <SelectionCheckbox
-                          key={model.name}
-                          checked={checked}
-                          onChange={() => toggleModelDiscoverySelection(model.name)}
+                  <Input
+                    label={t('ai_providers.codex_models_search_label')}
+                    placeholder={t('ai_providers.codex_models_search_placeholder')}
+                    value={modelDiscoverySearch}
+                    onChange={(e) => setModelDiscoverySearch(e.target.value)}
+                    disabled={modelDiscoveryFetching}
+                  />
+                  {discoveredModels.length > 0 && (
+                    <div className={styles.modelDiscoveryToolbar}>
+                      <div className={styles.modelDiscoveryToolbarActions}>
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          onClick={handleSelectVisibleDiscoveredModels}
                           disabled={
-                            disableControls || saving || modelDiscoveryFetching || alreadyConfigured
+                            disableControls ||
+                            saving ||
+                            modelDiscoveryFetching ||
+                            discoveredModelsFiltered.length === 0 ||
+                            allVisibleDiscoveredSelected
                           }
-                          ariaLabel={model.name}
-                          className={`${styles.modelDiscoveryRow} ${
-                            checked ? styles.modelDiscoveryRowSelected : ''
-                          }`}
-                          labelClassName={styles.modelDiscoverySelectionLabel}
-                          label={
-                            <div className={styles.modelDiscoveryMeta}>
-                              <div className={styles.modelDiscoveryName}>
-                                <div className={styles.modelDiscoveryNameText}>
-                                  {model.name}
-                                  {model.alias && (
-                                    <span className={styles.modelDiscoveryAlias}>
-                                      {model.alias}
+                        >
+                          {t('ai_providers.model_discovery_select_visible')}
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={handleClearDiscoveredModelSelection}
+                          disabled={
+                            disableControls ||
+                            saving ||
+                            modelDiscoveryFetching ||
+                            modelDiscoverySelected.size === 0
+                          }
+                        >
+                          {t('ai_providers.model_discovery_clear_selection')}
+                        </Button>
+                      </div>
+                      <div className={styles.modelDiscoverySelectionSummary}>
+                        {t('ai_providers.model_discovery_selected_count', {
+                          count: modelDiscoverySelected.size,
+                        })}
+                      </div>
+                    </div>
+                  )}
+                  {modelDiscoveryError && <div className="error-box">{modelDiscoveryError}</div>}
+                  {modelDiscoveryFetching ? (
+                    <div className={styles.sectionHint}>
+                      {t('ai_providers.codex_models_fetch_loading')}
+                    </div>
+                  ) : discoveredModels.length === 0 ? (
+                    <div className={styles.sectionHint}>
+                      {t('ai_providers.codex_models_fetch_empty')}
+                    </div>
+                  ) : discoveredModelsFiltered.length === 0 ? (
+                    <div className={styles.sectionHint}>
+                      {t('ai_providers.codex_models_search_empty')}
+                    </div>
+                  ) : (
+                    <div className={styles.modelDiscoveryList}>
+                      {discoveredModelsFiltered.map((model) => {
+                        const checked = modelDiscoverySelected.has(model.name);
+                        const alreadyConfigured = configuredModelNames.has(
+                          model.name.trim().toLowerCase()
+                        );
+                        return (
+                          <SelectionCheckbox
+                            key={model.name}
+                            checked={checked}
+                            onChange={() => toggleModelDiscoverySelection(model.name)}
+                            disabled={
+                              disableControls ||
+                              saving ||
+                              modelDiscoveryFetching ||
+                              alreadyConfigured
+                            }
+                            ariaLabel={model.name}
+                            className={`${styles.modelDiscoveryRow} ${
+                              checked ? styles.modelDiscoveryRowSelected : ''
+                            }`}
+                            labelClassName={styles.modelDiscoverySelectionLabel}
+                            label={
+                              <div className={styles.modelDiscoveryMeta}>
+                                <div className={styles.modelDiscoveryName}>
+                                  <div className={styles.modelDiscoveryNameText}>
+                                    {model.name}
+                                    {model.alias && (
+                                      <span className={styles.modelDiscoveryAlias}>
+                                        {model.alias}
+                                      </span>
+                                    )}
+                                  </div>
+                                  {alreadyConfigured && (
+                                    <span className={styles.modelDiscoveryAddedBadge}>
+                                      {t('ai_providers.model_discovery_already_added')}
                                     </span>
                                   )}
                                 </div>
-                                {alreadyConfigured && (
-                                  <span className={styles.modelDiscoveryAddedBadge}>
-                                    {t('ai_providers.model_discovery_already_added')}
-                                  </span>
+                                {model.description && (
+                                  <div className={styles.modelDiscoveryDesc}>
+                                    {model.description}
+                                  </div>
                                 )}
                               </div>
-                              {model.description && (
-                                <div className={styles.modelDiscoveryDesc}>{model.description}</div>
-                              )}
-                            </div>
-                          }
-                        />
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
-            </Modal>
-          </>
+                            }
+                          />
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              </Modal>
+            </ProviderSection>
+          </ProviderEditor>
         )}
       </Card>
     </SecondaryScreenShell>

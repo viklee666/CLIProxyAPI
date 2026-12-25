@@ -1,12 +1,18 @@
-import { CredentialErrorPolicyInput } from '@/components/providers/CredentialErrorPolicyInput';
+import { OpenAIKeyActions } from '../OpenAIKeyActions';
+import { ProviderEditor, ProviderSection } from '../ProviderEditor';
 import { validErrorPolicy } from '@/components/providers/credentialErrorPolicy';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useAppendedInput } from '@/hooks/useAppendedInput';
 import { Button } from '@/components/ui/Button';
 import { Drawer } from '@/components/ui/Drawer';
 import { Input } from '@/components/ui/Input';
 import { RequestLimitsInput } from '@/components/providers/RequestLimitsInput';
-import { requestLimits, requestLimitsChanged, validRequestLimits } from '@/components/providers/requestLimits';
+import {
+  requestLimits,
+  requestLimitsChanged,
+  validRequestLimits,
+} from '@/components/providers/requestLimits';
 import { Select } from '@/components/ui/Select';
 import { HeaderInputList } from '@/components/ui/HeaderInputList';
 import { ModelInputList } from '@/components/ui/ModelInputList';
@@ -99,7 +105,13 @@ const normalizeApiKeyEntries = (entries: ApiKeyEntry[]) =>
     const authIndex = normalizeAuthIndex(entry?.authIndex) ?? '';
     const headers = normalizeKeyHeaders(entry?.headers);
     if (!apiKey && !proxyUrl && !authIndex && headers.length === 0) return acc;
-    acc.push({ apiKey, proxyUrl, authIndex, headers, errorPolicy: JSON.stringify(entry.errorPolicy) });
+    acc.push({
+      apiKey,
+      proxyUrl,
+      authIndex,
+      headers,
+      errorPolicy: JSON.stringify(entry.errorPolicy),
+    });
     return acc;
   }, []);
 
@@ -206,6 +218,7 @@ export function OpenAIEditDrawer({
     () => form.modelEntries.map((e) => e.name.trim()).filter(Boolean),
     [form.modelEntries]
   );
+  const lastKeyInput = useAppendedInput(form.apiKeyEntries.length);
   const hasConfiguredModels = form.modelEntries.some((entry) => entry.name.trim());
   const hasTestableKeys = form.apiKeyEntries.some(
     (entry) => entry.apiKey?.trim() || normalizeAuthIndex(entry.authIndex)
@@ -286,7 +299,14 @@ export function OpenAIEditDrawer({
     }
   }, [availableModels, loaded, testModel]);
 
-  const canSave = form.apiKeyEntries.every((entry) => validErrorPolicy(entry.errorPolicy)) && validRequestLimits(form) && !disabled && !loading && !saving && !invalidIndex && !isTestingKeys;
+  const canSave =
+    form.apiKeyEntries.every((entry) => validErrorPolicy(entry.errorPolicy)) &&
+    validRequestLimits(form) &&
+    !disabled &&
+    !loading &&
+    !saving &&
+    !invalidIndex &&
+    !isTestingKeys;
 
   const isDirty = useMemo(() => {
     const normalizedPriority =
@@ -762,9 +782,10 @@ export function OpenAIEditDrawer({
     return (
       <div className={styles.keyEntriesList}>
         <div className={styles.keyEntriesToolbar}>
-          <span className={styles.keyEntriesCount}>
-            {t('ai_providers.openai_keys_count')}: {list.length}
-          </span>
+          <h3>
+            {t('ai_providers.openai_add_modal_keys_label')}
+            <span className={styles.keyEntriesCount}>{list.length}</span>
+          </h3>
           <Button
             variant="secondary"
             size="sm"
@@ -775,6 +796,7 @@ export function OpenAIEditDrawer({
             {t('ai_providers.openai_keys_add_btn')}
           </Button>
         </div>
+        <div className={styles.sectionHint}>{t('ai_providers.openai_keys_hint')}</div>
         <div className={styles.keyTableShell}>
           <div className={styles.keyTableHeader}>
             <div className={styles.keyTableColIndex}>#</div>
@@ -800,6 +822,8 @@ export function OpenAIEditDrawer({
                 <div className={styles.keyTableColKey}>
                   <input
                     type="text"
+                    ref={index === list.length - 1 ? lastKeyInput : undefined}
+                    aria-label={`${t('common.api_key')} ${index + 1}`}
                     value={entry.apiKey}
                     onChange={(e) => updateEntry(index, 'apiKey', e.target.value)}
                     disabled={saving || disabled || isTestingKeys}
@@ -810,6 +834,7 @@ export function OpenAIEditDrawer({
                 <div className={styles.keyTableColProxy}>
                   <input
                     type="text"
+                    aria-label={`${t('common.proxy_url')} ${index + 1}`}
                     value={entry.proxyUrl ?? ''}
                     onChange={(e) => updateEntry(index, 'proxyUrl', e.target.value)}
                     disabled={saving || disabled || isTestingKeys}
@@ -817,11 +842,18 @@ export function OpenAIEditDrawer({
                     placeholder={t('ai_providers.openai_proxy_placeholder')}
                   />
                 </div>
-                <div style={{ gridColumn: '1 / -1' }}>
-                  <div className="hint">{t('credential_policy.key_hint')}</div>
-                  <CredentialErrorPolicyInput value={entry.errorPolicy} onChange={(errorPolicy) => setForm((prev) => ({ ...prev, apiKeyEntries: prev.apiKeyEntries.map((key, i) => i === index ? { ...key, errorPolicy } : key) }))} disabled={saving || disabled || isTestingKeys} />
-                </div>
-                <div className={styles.keyTableColAction}>
+                <OpenAIKeyActions
+                  value={entry.errorPolicy}
+                  onChange={(errorPolicy) =>
+                    setForm((prev) => ({
+                      ...prev,
+                      apiKeyEntries: prev.apiKeyEntries.map((key, i) =>
+                        i === index ? { ...key, errorPolicy } : key
+                      ),
+                    }))
+                  }
+                  disabled={saving || disabled || isTestingKeys}
+                >
                   <Button
                     variant="secondary"
                     size="xs"
@@ -839,7 +871,7 @@ export function OpenAIEditDrawer({
                   >
                     {t('common.delete')}
                   </Button>
-                </div>
+                </OpenAIKeyActions>
               </div>
             );
           })}
@@ -871,14 +903,14 @@ export function OpenAIEditDrawer({
 
   return (
     <Drawer open={open} onClose={handleClose} width={820} footer={footer} title={title}>
-      <div className={styles.openaiEditForm}>
-        {error && <div className="error-box">{error}</div>}
-        {loading && <div className={styles.sectionHint}>{t('common.loading')}</div>}
-        {invalidIndex && (
-          <div className={styles.sectionHint}>{t('common.invalid_provider_index')}</div>
-        )}
-        {!loading && !invalidIndex && (
-          <>
+      {error && <div className="error-box">{error}</div>}
+      {loading && <div className={styles.sectionHint}>{t('common.loading')}</div>}
+      {invalidIndex && (
+        <div className={styles.sectionHint}>{t('common.invalid_provider_index')}</div>
+      )}
+      {!loading && !invalidIndex && (
+        <ProviderEditor form={form} models={form.modelEntries}>
+          <ProviderSection tab="connection" paired>
             <Input
               label={t('ai_providers.openai_add_modal_name_label')}
               value={form.name}
@@ -893,7 +925,16 @@ export function OpenAIEditDrawer({
               disabled={saving || disabled || isTestingKeys}
               required
             />
-            <RequestLimitsInput showErrorRules={false} value={form} onChange={(limits) => setForm((prev) => ({ ...prev, ...limits }))} disabled={disabled || saving} />
+          </ProviderSection>
+          <ProviderSection tab="policies">
+            <RequestLimitsInput
+              showErrorRules={false}
+              value={form}
+              onChange={(limits) => setForm((prev) => ({ ...prev, ...limits }))}
+              disabled={disabled || saving}
+            />
+          </ProviderSection>
+          <ProviderSection tab="connection" paired>
             <Input
               label={t('ai_providers.priority_label')}
               hint={t('ai_providers.priority_hint')}
@@ -918,6 +959,8 @@ export function OpenAIEditDrawer({
               hint={t('ai_providers.prefix_hint')}
               disabled={saving || disabled || isTestingKeys}
             />
+          </ProviderSection>
+          <ProviderSection tab="advanced" title={t('common.custom_headers_label')}>
             <HeaderInputList
               entries={form.headers}
               onChange={(entries) => setForm((prev) => ({ ...prev, headers: entries }))}
@@ -928,6 +971,8 @@ export function OpenAIEditDrawer({
               removeButtonAriaLabel={t('common.delete')}
               disabled={saving || disabled || isTestingKeys}
             />
+          </ProviderSection>
+          <ProviderSection tab="policies">
             <RequestScopedErrorsEditor
               value={form.requestScopedErrorsText}
               onChange={(requestScopedErrorsText) =>
@@ -945,6 +990,8 @@ export function OpenAIEditDrawer({
               />
               <div className="hint">{t('ai_providers.disable_cooling_hint')}</div>
             </div>
+          </ProviderSection>
+          <ProviderSection tab="advanced">
             <div className="form-group">
               <label>{t('ai_providers.nim_compat_label')}</label>
               <ToggleSwitch
@@ -955,17 +1002,9 @@ export function OpenAIEditDrawer({
               />
               <div className="hint">{t('ai_providers.nim_compat_hint')}</div>
             </div>
-
-            <div className={styles.keyEntriesSection}>
-              <div className={styles.keyEntriesHeader}>
-                <label className={styles.keyEntriesTitle}>
-                  {t('ai_providers.openai_add_modal_keys_label')}
-                </label>
-                <span className={styles.keyEntriesHint}>{t('ai_providers.openai_keys_hint')}</span>
-              </div>
-              {renderKeyEntries()}
-            </div>
-
+          </ProviderSection>
+          <ProviderSection tab="connection">{renderKeyEntries()}</ProviderSection>
+          <ProviderSection tab="models">
             <div className={styles.modelConfigSection}>
               <div className={styles.modelConfigHeader}>
                 <label className={styles.modelConfigTitle}>
@@ -999,6 +1038,7 @@ export function OpenAIEditDrawer({
               </div>
               <div className={styles.sectionHint}>{t('ai_providers.openai_models_hint')}</div>
               <ModelInputList
+                compact
                 entries={form.modelEntries}
                 onChange={(entries) => setForm((prev) => ({ ...prev, modelEntries: entries }))}
                 namePlaceholder={t('common.model_name_placeholder')}
@@ -1216,9 +1256,9 @@ export function OpenAIEditDrawer({
                 )}
               </div>
             </Modal>
-          </>
-        )}
-      </div>
+          </ProviderSection>
+        </ProviderEditor>
+      )}
     </Drawer>
   );
 }

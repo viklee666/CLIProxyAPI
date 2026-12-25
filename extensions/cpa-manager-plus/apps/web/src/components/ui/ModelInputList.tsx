@@ -1,6 +1,8 @@
-import { Fragment } from 'react';
+import { Fragment, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { useAppendedInput } from '@/hooks/useAppendedInput';
 import { Button } from './Button';
-import { IconX } from './icons';
+import { IconSlidersHorizontal, IconX } from './icons';
 import { ToggleSwitch } from './ToggleSwitch';
 import type { ModelEntry } from './modelInputListUtils';
 import styles from './ModelInputList.module.scss';
@@ -20,6 +22,7 @@ interface ModelInputListProps {
   removeButtonClassName?: string;
   removeButtonTitle?: string;
   removeButtonAriaLabel?: string;
+  compact?: boolean;
   showForceMapping?: boolean;
   showModalities?: boolean;
   showImage?: boolean;
@@ -52,6 +55,7 @@ export function ModelInputList({
   removeButtonClassName = '',
   removeButtonTitle = 'Remove',
   removeButtonAriaLabel = 'Remove',
+  compact = false,
   showForceMapping = false,
   showModalities = false,
   showImage = false,
@@ -62,7 +66,25 @@ export function ModelInputList({
   outputModalitiesPlaceholder = 'Output modalities: text, image',
   thinkingPlaceholder = 'Thinking JSON',
 }: ModelInputListProps) {
+  const { t } = useTranslation();
+  const [search, setSearch] = useState('');
+  const [editing, setEditing] = useState<number | null>(null);
+  const [expanded, setExpanded] = useState<number | null>(null);
   const currentEntries = entries.length ? entries : [{ name: '', alias: '' }];
+  const lastNameInput = useAppendedInput(currentEntries.length);
+  const hasOptions = showForceMapping || showModalities || showImage || showThinking;
+  const query = search.trim().toLowerCase();
+  // Keep original indices for all edits, including rows that stop matching while typing.
+  const visible = currentEntries
+    .map((entry, index) => ({ entry, index }))
+    .filter(
+      ({ entry, index }) =>
+        !query ||
+        index === editing ||
+        (!entry.name && !entry.alias) ||
+        entry.name.toLowerCase().includes(query) ||
+        entry.alias.toLowerCase().includes(query)
+    );
   const containerClassName = ['header-input-list', className].filter(Boolean).join(' ');
   const inputClassNames = ['input', inputClassName].filter(Boolean).join(' ');
   const rowClassNames = ['header-input-row', rowClassName].filter(Boolean).join(' ');
@@ -91,16 +113,34 @@ export function ModelInputList({
 
   const removeEntry = (index: number) => {
     const next = currentEntries.filter((_, idx) => idx !== index);
+    setEditing(null);
+    setExpanded(null);
     onChange(next.length ? next : [{ name: '', alias: '' }]);
   };
 
   return (
     <div className={containerClassName}>
-      {currentEntries.map((entry, index) => (
+      {compact && (currentEntries.length >= 8 || search) && (
+        <input
+          type="search"
+          className="input"
+          aria-label={t('ai_providers.editor.filter_models')}
+          placeholder={t('ai_providers.editor.filter_models')}
+          value={search}
+          onChange={(event) => {
+            setEditing(null);
+            setSearch(event.target.value);
+          }}
+        />
+      )}
+      {!visible.length && <div className="hint">{t('ai_providers.editor.no_matches')}</div>}
+      {visible.map(({ entry, index }) => (
         <Fragment key={index}>
-          <div className={rowClassNames}>
+          <div className={rowClassNames} onFocus={query ? () => setEditing(index) : undefined}>
             <input
               className={inputClassNames}
+              ref={compact && index === currentEntries.length - 1 ? lastNameInput : undefined}
+              aria-label={namePlaceholder}
               placeholder={namePlaceholder}
               value={entry.name}
               onChange={(e) => updateEntry(index, 'name', e.target.value)}
@@ -109,25 +149,47 @@ export function ModelInputList({
             <span className="header-separator">→</span>
             <input
               className={inputClassNames}
+              aria-label={aliasPlaceholder}
               placeholder={aliasPlaceholder}
               value={entry.alias}
               onChange={(e) => updateEntry(index, 'alias', e.target.value)}
               disabled={disabled}
             />
-            <Button
-              variant="ghost"
-              size="xs"
-              iconOnly
-              onClick={() => removeEntry(index)}
-              disabled={disabled || currentEntries.length <= 1}
-              className={removeButtonClassName}
-              title={removeButtonTitle}
-              aria-label={removeButtonAriaLabel}
-            >
-              <IconX size={14} />
-            </Button>
+            <div className={styles.actions}>
+              {compact && hasOptions && (
+                <button
+                  type="button"
+                  className={styles.optionsButton}
+                  data-configured={Boolean(
+                    entry.forceMapping ||
+                    entry.image ||
+                    entry.inputModalities?.length ||
+                    entry.outputModalities?.length ||
+                    entry.thinking
+                  )}
+                  aria-expanded={expanded === index}
+                  title={t('ai_providers.editor.model_options')}
+                  aria-label={`${t('ai_providers.editor.model_options')} ${entry.name || index + 1}`}
+                  onClick={() => setExpanded(expanded === index ? null : index)}
+                >
+                  <IconSlidersHorizontal size={16} aria-hidden />
+                </button>
+              )}
+              <Button
+                variant="ghost"
+                size="xs"
+                iconOnly
+                onClick={() => removeEntry(index)}
+                disabled={disabled || currentEntries.length <= 1}
+                className={removeButtonClassName}
+                title={removeButtonTitle}
+                aria-label={removeButtonAriaLabel}
+              >
+                <IconX size={14} />
+              </Button>
+            </div>
           </div>
-          {(showForceMapping || showModalities || showImage || showThinking) && (
+          {hasOptions && (!compact || expanded === index) && (
             <div className={styles.advancedRow}>
               {showForceMapping && (
                 <ToggleSwitch
@@ -152,9 +214,7 @@ export function ModelInputList({
                   <input
                     className={inputClassNames}
                     placeholder={inputModalitiesPlaceholder}
-                    value={
-                      entry.inputModalitiesDraft ?? (entry.inputModalities ?? []).join(', ')
-                    }
+                    value={entry.inputModalitiesDraft ?? (entry.inputModalities ?? []).join(', ')}
                     aria-label={inputModalitiesPlaceholder}
                     onChange={(event) => {
                       const inputModalitiesDraft = event.target.value;
@@ -168,9 +228,7 @@ export function ModelInputList({
                   <input
                     className={inputClassNames}
                     placeholder={outputModalitiesPlaceholder}
-                    value={
-                      entry.outputModalitiesDraft ?? (entry.outputModalities ?? []).join(', ')
-                    }
+                    value={entry.outputModalitiesDraft ?? (entry.outputModalities ?? []).join(', ')}
                     aria-label={outputModalitiesPlaceholder}
                     onChange={(event) => {
                       const outputModalitiesDraft = event.target.value;
@@ -187,7 +245,9 @@ export function ModelInputList({
                 <textarea
                   className={inputClassNames}
                   placeholder={thinkingPlaceholder}
-                  value={entry.thinkingDraft ?? (entry.thinking ? JSON.stringify(entry.thinking) : '')}
+                  value={
+                    entry.thinkingDraft ?? (entry.thinking ? JSON.stringify(entry.thinking) : '')
+                  }
                   aria-label={thinkingPlaceholder}
                   onChange={(event) => {
                     const thinkingDraft = event.target.value;
@@ -198,9 +258,10 @@ export function ModelInputList({
                     } else {
                       try {
                         const parsed: unknown = JSON.parse(trimmed);
-                        thinking = parsed && typeof parsed === 'object' && !Array.isArray(parsed)
-                          ? (parsed as Record<string, unknown>)
-                          : undefined;
+                        thinking =
+                          parsed && typeof parsed === 'object' && !Array.isArray(parsed)
+                            ? (parsed as Record<string, unknown>)
+                            : undefined;
                       } catch {
                         // Preserve the draft so the page can report a validation error on save.
                       }

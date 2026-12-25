@@ -11,6 +11,7 @@ import {
   modelsToEntries,
   type ModelEntry,
 } from '@/components/ui/modelInputListUtils';
+import { ProviderEditor, ProviderSection } from '../ProviderEditor';
 import { RequestLimitsInput } from '@/components/providers/RequestLimitsInput';
 import { validRequestLimits } from '@/components/providers/requestLimits';
 import { excludedModelsToText, parseExcludedModels } from '@/components/providers/utils';
@@ -18,7 +19,6 @@ import { providersApi } from '@/services/api';
 import { useConfigStore, useNotificationStore } from '@/stores';
 import type { DecisionsKeyConfig, DecisionsProtocol } from '@/types';
 import { buildHeaderObject, headersToEntries, type HeaderEntry } from '@/utils/headers';
-import styles from '@/features/aiProviders/AiProvidersPage.module.scss';
 
 interface Props {
   open: boolean;
@@ -146,6 +146,7 @@ export function DecisionsEditDrawer({ open, editIndex, disabled, onClose, onSave
   return (
     <Drawer
       open={open}
+      width={820}
       onClose={close}
       title={t(
         editIndex === null
@@ -164,113 +165,127 @@ export function DecisionsEditDrawer({ open, editIndex, disabled, onClose, onSave
         </>
       }
     >
-      <div className={styles.content}>
-        {error && <div className="error-box">{error}</div>}
-        <Input
-          label={t('ai_providers.remark_name_label')}
-          value={form.name ?? ''}
-          onChange={(event) => patch({ name: event.target.value })}
-          disabled={locked}
-        />
-        <div className="form-group">
-          <label>{t('ai_providers.decisions_protocol', { defaultValue: 'Protocol' })}</label>
-          <Select
-            value={form.protocol}
-            options={[
-              { value: 'openai', label: 'OpenAI Decisions' },
-              { value: 'typesafe', label: 'TypeSafe / Jev System One' },
-              { value: 'gemini', label: 'Google Gemini Decisions' },
-            ]}
-            onChange={(value) =>
-              patch({
-                protocol: value as DecisionsProtocol,
-                authType: value === 'gemini' ? 'api-key' : 'bearer',
-              })
-            }
+      {error && <div className="error-box">{error}</div>}
+      <ProviderEditor form={form} models={models} modelsRequired>
+        <ProviderSection tab="connection" paired>
+          <Input
+            label={t('ai_providers.remark_name_label')}
+            value={form.name ?? ''}
+            onChange={(event) => patch({ name: event.target.value })}
             disabled={locked}
           />
-        </div>
-        <Input
-          label="Base URL"
-          placeholder={placeholders[form.protocol]}
-          value={form.baseUrl ?? ''}
-          onChange={(event) => patch({ baseUrl: event.target.value })}
-          disabled={locked}
-        />
-        <Input
-          label={
-            form.protocol === 'gemini' && form.authType === 'bearer'
-              ? t('ai_providers.decisions_access_token', {
-                  defaultValue: 'Google Cloud access token',
-                })
-              : 'API Key'
-          }
-          type="password"
-          value={form.apiKey}
-          onChange={(event) => patch({ apiKey: event.target.value })}
-          disabled={locked}
-        />
-        {form.protocol === 'gemini' && (
           <div className="form-group">
-            <label>
-              {t('ai_providers.decisions_auth_type', { defaultValue: 'Authentication' })}
-            </label>
+            <label>{t('ai_providers.decisions_protocol', { defaultValue: 'Protocol' })}</label>
             <Select
-              value={form.authType ?? 'api-key'}
+              value={form.protocol}
               options={[
-                { value: 'bearer', label: t('ai_providers.decisions_auth_bearer') },
-                { value: 'api-key', label: t('ai_providers.decisions_auth_api_key') },
+                { value: 'openai', label: 'OpenAI Decisions' },
+                { value: 'typesafe', label: 'TypeSafe / Jev System One' },
+                { value: 'gemini', label: 'Google Gemini Decisions' },
               ]}
-              onChange={(value) => patch({ authType: value as 'bearer' | 'api-key' })}
+              onChange={(value) =>
+                patch({
+                  protocol: value as DecisionsProtocol,
+                  authType: value === 'gemini' ? 'api-key' : 'bearer',
+                })
+              }
               disabled={locked}
             />
           </div>
-        )}
-        <Input
-          label={t('ai_providers.priority_label', { defaultValue: 'Priority' })}
-          type="number"
-          value={form.priority ?? 0}
-          onChange={(event) => patch({ priority: Number(event.target.value) })}
-          disabled={locked}
-        />
-        <Input
-          label={t('ai_providers.prefix_label', { defaultValue: 'Model prefix' })}
-          value={form.prefix ?? ''}
-          onChange={(event) => patch({ prefix: event.target.value })}
-          disabled={locked}
-        />
-        <Input
-          label={t('ai_providers.gemini_add_modal_proxy_label')}
-          value={form.proxyUrl ?? ''}
-          onChange={(event) => patch({ proxyUrl: event.target.value })}
-          disabled={locked}
-        />
-        <RequestLimitsInput value={form} onChange={patch} disabled={locked} />
-        <div className="form-group">
-          <label>{t('ai_providers.decisions_models_label')}</label>
-          <ModelInputList
-            entries={models}
-            onChange={setModels}
-            addLabel={t('common.add')}
+        </ProviderSection>
+        <ProviderSection tab="connection">
+          <Input
+            label="Base URL"
+            placeholder={placeholders[form.protocol]}
+            value={form.baseUrl ?? ''}
+            onChange={(event) => patch({ baseUrl: event.target.value })}
             disabled={locked}
           />
-        </div>
-        <div className="form-group">
-          <label>{t('common.custom_headers_label')}</label>
+          <Input
+            label={
+              form.protocol === 'gemini' && form.authType === 'bearer'
+                ? t('ai_providers.decisions_access_token', {
+                    defaultValue: 'Google Cloud access token',
+                  })
+                : 'API Key'
+            }
+            type="password"
+            value={form.apiKey}
+            onChange={(event) => patch({ apiKey: event.target.value })}
+            disabled={locked}
+          />
+          {form.protocol === 'gemini' && (
+            <div className="form-group">
+              <label>
+                {t('ai_providers.decisions_auth_type', { defaultValue: 'Authentication' })}
+              </label>
+              <Select
+                value={form.authType ?? 'api-key'}
+                options={[
+                  { value: 'bearer', label: t('ai_providers.decisions_auth_bearer') },
+                  { value: 'api-key', label: t('ai_providers.decisions_auth_api_key') },
+                ]}
+                onChange={(value) => patch({ authType: value as 'bearer' | 'api-key' })}
+                disabled={locked}
+              />
+            </div>
+          )}
+        </ProviderSection>
+        <ProviderSection tab="connection" paired>
+          <Input
+            label={t('ai_providers.priority_label', { defaultValue: 'Priority' })}
+            type="number"
+            value={form.priority ?? 0}
+            onChange={(event) => patch({ priority: Number(event.target.value) })}
+            disabled={locked}
+          />
+          <Input
+            label={t('ai_providers.prefix_label', { defaultValue: 'Model prefix' })}
+            value={form.prefix ?? ''}
+            onChange={(event) => patch({ prefix: event.target.value })}
+            disabled={locked}
+          />
+        </ProviderSection>
+        <ProviderSection tab="advanced">
+          <Input
+            label={t('ai_providers.gemini_add_modal_proxy_label')}
+            value={form.proxyUrl ?? ''}
+            onChange={(event) => patch({ proxyUrl: event.target.value })}
+            disabled={locked}
+          />
+        </ProviderSection>
+        <ProviderSection tab="policies">
+          <RequestLimitsInput value={form} onChange={patch} disabled={locked} />
+        </ProviderSection>
+        <ProviderSection tab="models">
+          <div className="form-group">
+            <label>{t('ai_providers.decisions_models_label')}</label>
+            <ModelInputList
+              compact
+              entries={models}
+              onChange={setModels}
+              addLabel={t('common.add')}
+              disabled={locked}
+            />
+          </div>
+        </ProviderSection>
+        <ProviderSection tab="advanced" title={t('common.custom_headers_label')}>
           <HeaderInputList
             entries={headers}
             onChange={setHeaders}
             addLabel={t('common.add')}
             disabled={locked}
           />
-        </div>
-        <Input
-          label={t('ai_providers.excluded_models_label', { defaultValue: 'Excluded models' })}
-          value={excluded}
-          onChange={(event) => setExcluded(event.target.value)}
-          disabled={locked}
-        />
-      </div>
+        </ProviderSection>
+        <ProviderSection tab="models">
+          <Input
+            label={t('ai_providers.excluded_models_label', { defaultValue: 'Excluded models' })}
+            value={excluded}
+            onChange={(event) => setExcluded(event.target.value)}
+            disabled={locked}
+          />
+        </ProviderSection>
+      </ProviderEditor>
     </Drawer>
   );
 }

@@ -3,8 +3,13 @@ import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/Button';
 import { Drawer } from '@/components/ui/Drawer';
 import { Input } from '@/components/ui/Input';
+import { ProviderEditor, ProviderSection } from '../ProviderEditor';
 import { RequestLimitsInput } from '@/components/providers/RequestLimitsInput';
-import { requestLimits, requestLimitsChanged, validRequestLimits } from '@/components/providers/requestLimits';
+import {
+  requestLimits,
+  requestLimitsChanged,
+  validRequestLimits,
+} from '@/components/providers/requestLimits';
 import { HeaderInputList } from '@/components/ui/HeaderInputList';
 import { ModelInputList } from '@/components/ui/ModelInputList';
 import { providersApi } from '@/services/api';
@@ -282,12 +287,12 @@ export function VertexEditDrawer({
 
   return (
     <Drawer open={open} onClose={handleClose} width={820} footer={footer} title={title}>
-      <div className={styles.openaiEditForm}>
-        {error && <div className="error-box">{error}</div>}
-        {loading && <div className={styles.sectionHint}>{t('common.loading')}</div>}
-        {invalidIndex && <div className="hint">{t('common.invalid_provider_index')}</div>}
-        {!loading && !invalidIndex && (
-          <>
+      {error && <div className="error-box">{error}</div>}
+      {loading && <div className={styles.sectionHint}>{t('common.loading')}</div>}
+      {invalidIndex && <div className="hint">{t('common.invalid_provider_index')}</div>}
+      {!loading && !invalidIndex && (
+        <ProviderEditor form={form} models={form.modelEntries}>
+          <ProviderSection tab="connection">
             <Input
               label={t('ai_providers.remark_name_label')}
               placeholder={t('ai_providers.remark_name_placeholder')}
@@ -312,7 +317,15 @@ export function VertexEditDrawer({
               disabled={disabled || saving}
               required
             />
-            <RequestLimitsInput value={form} onChange={(limits) => setForm((prev) => ({ ...prev, ...limits }))} disabled={disabled || saving} />
+          </ProviderSection>
+          <ProviderSection tab="policies">
+            <RequestLimitsInput
+              value={form}
+              onChange={(limits) => setForm((prev) => ({ ...prev, ...limits }))}
+              disabled={disabled || saving}
+            />
+          </ProviderSection>
+          <ProviderSection tab="connection">
             <Input
               label={t('ai_providers.prefix_label')}
               placeholder={t('ai_providers.prefix_placeholder')}
@@ -321,6 +334,8 @@ export function VertexEditDrawer({
               hint={t('ai_providers.prefix_hint')}
               disabled={disabled || saving}
             />
+          </ProviderSection>
+          <ProviderSection tab="advanced">
             <Input
               label={t('ai_providers.vertex_add_modal_proxy_label')}
               placeholder={t('ai_providers.vertex_add_modal_proxy_placeholder')}
@@ -328,6 +343,8 @@ export function VertexEditDrawer({
               onChange={(e) => setForm((prev) => ({ ...prev, proxyUrl: e.target.value }))}
               disabled={disabled || saving}
             />
+          </ProviderSection>
+          <ProviderSection tab="advanced" title={t('common.custom_headers_label')}>
             <HeaderInputList
               entries={form.headers}
               onChange={(entries) => setForm((prev) => ({ ...prev, headers: entries }))}
@@ -338,9 +355,12 @@ export function VertexEditDrawer({
               removeButtonAriaLabel={t('common.delete')}
               disabled={disabled || saving}
             />
+          </ProviderSection>
+          <ProviderSection tab="models">
             <div className="form-group">
               <label>{t('ai_providers.vertex_models_label')}</label>
               <ModelInputList
+                compact
                 entries={form.modelEntries}
                 onChange={(entries) => setForm((prev) => ({ ...prev, modelEntries: entries }))}
                 addLabel={t('ai_providers.vertex_models_add_btn')}
@@ -363,9 +383,9 @@ export function VertexEditDrawer({
               />
               <div className="hint">{t('ai_providers.excluded_models_hint')}</div>
             </div>
-          </>
-        )}
-      </div>
+          </ProviderSection>
+        </ProviderEditor>
+      )}
     </Drawer>
   );
 }

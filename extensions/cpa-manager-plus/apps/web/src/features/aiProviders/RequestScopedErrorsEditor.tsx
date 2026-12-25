@@ -1,4 +1,5 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
+import { IconChevronDown } from '@/components/ui/icons';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
@@ -23,6 +24,7 @@ export function RequestScopedErrorsEditor({
   const { t } = useTranslation();
   const parsed = useMemo(() => parseRequestScopedErrors(value, false), [value]);
   const validationError = parseRequestScopedErrors(value).error;
+  const [expanded, setExpanded] = useState<number | null>(null);
   const rules = parsed.rules ?? [];
   const update = (index: number, patch: Partial<RequestScopedErrorRule>) =>
     onChange(
@@ -36,83 +38,116 @@ export function RequestScopedErrorsEditor({
       <label>{t('ai_providers.request_scoped_errors_label')}</label>
       <div className={styles.sectionHint}>{t('ai_providers.request_scoped_errors_hint')}</div>
       {rules.map((rule, index) => (
-        <fieldset key={index} disabled={disabled} className="form-group">
-          <legend>{t('ai_providers.error_rule_number', { number: index + 1 })}</legend>
-          <Input
-            label={t('ai_providers.error_rule_status')}
-            hint={t('ai_providers.error_rule_status_hint')}
-            type="number"
-            min={100}
-            max={599}
-            step={1}
-            value={rule.status ?? 429}
-            onChange={(event) =>
-              update(index, { status: event.target.value === '' ? 0 : Number(event.target.value) })
-            }
-          />
-          <div className="form-group">
-            <label>
-              {t('ai_providers.error_rule_match')}
-              <textarea
-                className="input"
-                rows={3}
-                value={(rule.match ?? []).join('\n')}
-                onChange={(event) => update(index, { match: event.target.value.split('\n') })}
-              />
-            </label>
-            <div className={styles.sectionHint}>{t('ai_providers.error_rule_match_hint')}</div>
-          </div>
-          <div className="form-group">
-            <label>
-              {t('ai_providers.error_rule_regex')}
-              <textarea
-                className="input"
-                rows={2}
-                value={(rule.matchRegexr ?? []).join('\n')}
-                onChange={(event) => update(index, { matchRegexr: event.target.value.split('\n') })}
-                spellCheck={false}
-              />
-            </label>
-          </div>
-          <Input
-            label={t('ai_providers.error_rule_retry_count')}
-            hint={t('ai_providers.error_rule_retry_hint')}
-            type="number"
-            min={0}
-            step={1}
-            value={rule.retryCount ?? 0}
-            onChange={(event) => update(index, { retryCount: Number(event.target.value) })}
-          />
-          <Input
-            label={t('ai_providers.error_rule_retry_interval')}
-            type="number"
-            min={0}
-            step={1}
-            value={rule.retryIntervalSeconds ?? 0}
-            onChange={(event) => update(index, { retryIntervalSeconds: Number(event.target.value) })}
-          />
-          <div className="form-group">
-            <label>{t('ai_providers.error_rule_action')}</label>
-            <Select
-              value={rule.action ?? 'stop'}
-              options={actions.map((action) => ({
-                value: action,
-                label: t(`ai_providers.error_rule_action_${action}`),
-              }))}
-              onChange={(action) => update(index, { action })}
-              disabled={disabled}
-              ariaLabel={t('ai_providers.error_rule_action')}
-            />
-          </div>
-          <Button
-            variant="danger"
-            size="sm"
-            onClick={() => onChange(formatRequestScopedErrors(rules.filter((_, i) => i !== index)))}
-            disabled={disabled}
+        <div key={index} className={styles.errorRule}>
+          <button
+            type="button"
+            className={styles.ruleSummary}
+            aria-expanded={expanded === index}
+            aria-invalid={Boolean(
+              validationError && parseRequestScopedErrors(formatRequestScopedErrors([rule])).error
+            )}
+            onClick={() => setExpanded(expanded === index ? null : index)}
           >
-            {t('ai_providers.error_rule_remove')}
-          </Button>
-        </fieldset>
+            <span>{t('ai_providers.error_rule_number', { number: index + 1 })}</span>
+            <strong>{rule.status ?? '—'}</strong>
+            <span className={styles.ruleMatch}>
+              {rule.match?.join(', ') || rule.matchRegexr?.join(', ')}
+            </span>
+            <span>{t(`ai_providers.error_rule_action_${rule.action ?? 'stop'}`)}</span>
+            <IconChevronDown size={16} aria-hidden />
+          </button>
+          {expanded === index && (
+            <fieldset
+              disabled={disabled}
+              className={styles.ruleFields}
+              aria-label={t('ai_providers.error_rule_number', { number: index + 1 })}
+            >
+              <Input
+                label={t('ai_providers.error_rule_status')}
+                hint={t('ai_providers.error_rule_status_hint')}
+                type="number"
+                min={100}
+                max={599}
+                step={1}
+                value={rule.status ?? 429}
+                onChange={(event) =>
+                  update(index, {
+                    status: event.target.value === '' ? 0 : Number(event.target.value),
+                  })
+                }
+              />
+              <div className="form-group">
+                <label>{t('ai_providers.error_rule_action')}</label>
+                <Select
+                  value={rule.action ?? 'stop'}
+                  options={actions.map((action) => ({
+                    value: action,
+                    label: t(`ai_providers.error_rule_action_${action}`),
+                  }))}
+                  onChange={(action) => update(index, { action })}
+                  disabled={disabled}
+                  ariaLabel={t('ai_providers.error_rule_action')}
+                />
+              </div>
+              <div className="form-group">
+                <label>
+                  {t('ai_providers.error_rule_match')}
+                  <textarea
+                    className="input"
+                    rows={3}
+                    value={(rule.match ?? []).join('\n')}
+                    onChange={(event) => update(index, { match: event.target.value.split('\n') })}
+                  />
+                </label>
+                <div className={styles.sectionHint}>{t('ai_providers.error_rule_match_hint')}</div>
+              </div>
+              <div className="form-group">
+                <label>
+                  {t('ai_providers.error_rule_regex')}
+                  <textarea
+                    className="input"
+                    rows={2}
+                    value={(rule.matchRegexr ?? []).join('\n')}
+                    onChange={(event) =>
+                      update(index, { matchRegexr: event.target.value.split('\n') })
+                    }
+                    spellCheck={false}
+                  />
+                </label>
+              </div>
+              <Input
+                label={t('ai_providers.error_rule_retry_count')}
+                hint={t('ai_providers.error_rule_retry_hint')}
+                type="number"
+                min={0}
+                step={1}
+                value={rule.retryCount ?? 0}
+                onChange={(event) => update(index, { retryCount: Number(event.target.value) })}
+              />
+              <Input
+                label={t('ai_providers.error_rule_retry_interval')}
+                type="number"
+                min={0}
+                step={1}
+                value={rule.retryIntervalSeconds ?? 0}
+                onChange={(event) =>
+                  update(index, { retryIntervalSeconds: Number(event.target.value) })
+                }
+              />
+              <Button
+                variant="danger"
+                size="sm"
+                onClick={() => {
+                  setExpanded(null);
+                  onChange(formatRequestScopedErrors(rules.filter((_, i) => i !== index)));
+                }}
+                disabled={disabled}
+              >
+                {t('ai_providers.error_rule_remove')}
+              </Button>
+            </fieldset>
+          )}
+        </div>
       ))}
       {validationError ? (
         <div className="error-box" role="alert">
@@ -123,11 +158,12 @@ export function RequestScopedErrorsEditor({
         variant="secondary"
         size="sm"
         disabled={disabled || Boolean(parsed.error)}
-        onClick={() =>
+        onClick={() => {
+          setExpanded(rules.length);
           onChange(
             formatRequestScopedErrors([...rules, { status: 429, action: 'continue-and-cooldown' }])
-          )
-        }
+          );
+        }}
       >
         {t('ai_providers.error_rule_add')}
       </Button>

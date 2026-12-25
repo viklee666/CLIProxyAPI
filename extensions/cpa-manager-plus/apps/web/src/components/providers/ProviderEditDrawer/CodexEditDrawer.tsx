@@ -5,8 +5,13 @@ import { Drawer } from '@/components/ui/Drawer';
 import { Input } from '@/components/ui/Input';
 import { CodexServiceTierInput } from '@/components/providers/CodexServiceTierInput';
 import { CodexCloakingSelect } from '@/components/providers/CodexCloakingSelect';
+import { ProviderEditor, ProviderSection } from '../ProviderEditor';
 import { RequestLimitsInput } from '@/components/providers/RequestLimitsInput';
-import { requestLimits, requestLimitsChanged, validRequestLimits } from '@/components/providers/requestLimits';
+import {
+  requestLimits,
+  requestLimitsChanged,
+  validRequestLimits,
+} from '@/components/providers/requestLimits';
 import { Select } from '@/components/ui/Select';
 import { HeaderInputList } from '@/components/ui/HeaderInputList';
 import { ModelInputList } from '@/components/ui/ModelInputList';
@@ -197,7 +202,8 @@ export function CodexEditDrawer({
     setTestMessage('');
   }, [open, loaded, initialData]);
 
-  const canSave = validRequestLimits(form) && !disabled && !saving && !loading && !invalidIndex && !isTesting;
+  const canSave =
+    validRequestLimits(form) && !disabled && !saving && !loading && !invalidIndex && !isTesting;
 
   const isDirty = useMemo(() => {
     const normalizedPriority =
@@ -605,12 +611,12 @@ export function CodexEditDrawer({
 
   return (
     <Drawer open={open} onClose={handleClose} width={820} footer={footer} title={title}>
-      <div className={styles.openaiEditForm}>
-        {error && <div className="error-box">{error}</div>}
-        {loading && <div className={styles.sectionHint}>{t('common.loading')}</div>}
-        {invalidIndex && <div className="hint">{t('common.invalid_provider_index')}</div>}
-        {!loading && !invalidIndex && (
-          <>
+      {error && <div className="error-box">{error}</div>}
+      {loading && <div className={styles.sectionHint}>{t('common.loading')}</div>}
+      {invalidIndex && <div className="hint">{t('common.invalid_provider_index')}</div>}
+      {!loading && !invalidIndex && (
+        <ProviderEditor form={form} models={form.modelEntries}>
+          <ProviderSection tab="connection">
             <Input
               label={t('ai_providers.remark_name_label')}
               placeholder={t('ai_providers.remark_name_placeholder')}
@@ -633,8 +639,26 @@ export function CodexEditDrawer({
               disabled={disabled || saving}
               required
             />
-            <CodexServiceTierInput fast={form.forceFast} ultrafast={form.forceUltrafast} onFastChange={(forceFast) => setForm((prev) => ({ ...prev, forceFast }))} onUltrafastChange={(forceUltrafast) => setForm((prev) => ({ ...prev, forceUltrafast }))} disabled={disabled || saving} />
-            <RequestLimitsInput value={form} onChange={(limits) => setForm((prev) => ({ ...prev, ...limits }))} disabled={disabled || saving} />
+          </ProviderSection>
+          <ProviderSection tab="advanced">
+            <CodexServiceTierInput
+              fast={form.forceFast}
+              ultrafast={form.forceUltrafast}
+              onFastChange={(forceFast) => setForm((prev) => ({ ...prev, forceFast }))}
+              onUltrafastChange={(forceUltrafast) =>
+                setForm((prev) => ({ ...prev, forceUltrafast }))
+              }
+              disabled={disabled || saving}
+            />
+          </ProviderSection>
+          <ProviderSection tab="policies">
+            <RequestLimitsInput
+              value={form}
+              onChange={(limits) => setForm((prev) => ({ ...prev, ...limits }))}
+              disabled={disabled || saving}
+            />
+          </ProviderSection>
+          <ProviderSection tab="connection" paired>
             <Input
               label={t('ai_providers.priority_label')}
               hint={t('ai_providers.priority_hint')}
@@ -659,12 +683,16 @@ export function CodexEditDrawer({
               hint={t('ai_providers.prefix_hint')}
               disabled={disabled || saving}
             />
+          </ProviderSection>
+          <ProviderSection tab="advanced">
             <Input
               label={t('ai_providers.codex_add_modal_proxy_label')}
               value={form.proxyUrl ?? ''}
               onChange={(e) => setForm((prev) => ({ ...prev, proxyUrl: e.target.value }))}
               disabled={disabled || saving}
             />
+          </ProviderSection>
+          <ProviderSection tab="advanced" title={t('common.custom_headers_label')}>
             <HeaderInputList
               entries={form.headers}
               onChange={(entries) => setForm((prev) => ({ ...prev, headers: entries }))}
@@ -675,7 +703,8 @@ export function CodexEditDrawer({
               removeButtonAriaLabel={t('common.delete')}
               disabled={disabled || saving}
             />
-
+          </ProviderSection>
+          <ProviderSection tab="models">
             <div className={styles.modelConfigSection}>
               <div className={styles.modelConfigHeader}>
                 <label className={styles.modelConfigTitle}>
@@ -707,6 +736,7 @@ export function CodexEditDrawer({
               </div>
               <div className={styles.sectionHint}>{t('ai_providers.codex_models_hint')}</div>
               <ModelInputList
+                compact
                 entries={form.modelEntries}
                 onChange={(entries) => setForm((prev) => ({ ...prev, modelEntries: entries }))}
                 namePlaceholder={t('common.model_name_placeholder')}
@@ -786,7 +816,8 @@ export function CodexEditDrawer({
                 </div>
               )}
             </div>
-
+          </ProviderSection>
+          <ProviderSection tab="advanced">
             <CodexCloakingSelect
               value={form.codexCloaking}
               onChange={(codexCloaking) => setForm((prev) => ({ ...prev, codexCloaking }))}
@@ -802,7 +833,8 @@ export function CodexEditDrawer({
               />
               <div className="hint">{t('ai_providers.codex_websockets_hint')}</div>
             </div>
-
+          </ProviderSection>
+          <ProviderSection tab="policies">
             <div className="form-group">
               <label>{t('ai_providers.disable_cooling_label')}</label>
               <ToggleSwitch
@@ -813,7 +845,8 @@ export function CodexEditDrawer({
               />
               <div className="hint">{t('ai_providers.disable_cooling_hint')}</div>
             </div>
-
+          </ProviderSection>
+          <ProviderSection tab="models">
             <div className="form-group">
               <label>{t('ai_providers.excluded_models_label')}</label>
               <textarea
@@ -963,9 +996,9 @@ export function CodexEditDrawer({
                 )}
               </div>
             </Modal>
-          </>
-        )}
-      </div>
+          </ProviderSection>
+        </ProviderEditor>
+      )}
     </Drawer>
   );
 }

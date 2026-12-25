@@ -1,4 +1,6 @@
 .content {
+  // Leave room for the sticky title in SecondaryScreenShell.
+  --provider-editor-top: 48px;
   width: 100%;
   max-width: 960px;
   margin: 0 auto;

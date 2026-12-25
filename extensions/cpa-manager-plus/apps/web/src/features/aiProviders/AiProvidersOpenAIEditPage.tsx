@@ -4,7 +4,8 @@ import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { HeaderInputList } from '@/components/ui/HeaderInputList';
-import { CredentialErrorPolicyInput } from '@/components/providers/CredentialErrorPolicyInput';
+import { OpenAIKeyActions } from '@/components/providers/OpenAIKeyActions';
+import { ProviderEditor, ProviderSection } from '@/components/providers/ProviderEditor';
 import { Input } from '@/components/ui/Input';
 import { RequestLimitsInput } from '@/components/providers/RequestLimitsInput';
 import { validRequestLimits } from '@/components/providers/requestLimits';
@@ -13,6 +14,7 @@ import { Select } from '@/components/ui/Select';
 import { ToggleSwitch } from '@/components/ui/ToggleSwitch';
 import { SecondaryScreenShell } from '@/components/common/SecondaryScreenShell';
 import { OpenAIKeyTestStatusIndicator } from '@/components/providers';
+import { useAppendedInput } from '@/hooks/useAppendedInput';
 import { useEdgeSwipeBack } from '@/hooks/useEdgeSwipeBack';
 import { useNotificationStore } from '@/stores';
 import { apiCallApi, getApiCallErrorMessage } from '@/services/api';
@@ -84,12 +86,14 @@ export function AiProvidersOpenAIEditPage() {
   }, [handleBack]);
 
   const canSave =
-    validRequestLimits(form) && !disableControls &&
+    validRequestLimits(form) &&
+    !disableControls &&
     !loading &&
     !saving &&
     !invalidIndexParam &&
     !invalidIndex &&
     !isTestingKeys;
+  const lastKeyInput = useAppendedInput(form.apiKeyEntries.length);
   const hasConfiguredModels = form.modelEntries.some((entry) => entry.name.trim());
   const hasTestableKeys = form.apiKeyEntries.some(
     (entry) => entry.apiKey?.trim() || normalizeAuthIndex(entry.authIndex)
@@ -374,9 +378,10 @@ export function AiProvidersOpenAIEditPage() {
     return (
       <div className={styles.keyEntriesList}>
         <div className={styles.keyEntriesToolbar}>
-          <span className={styles.keyEntriesCount}>
-            {t('ai_providers.openai_keys_count')}: {list.length}
-          </span>
+          <h3>
+            {t('ai_providers.openai_add_modal_keys_label')}
+            <span className={styles.keyEntriesCount}>{list.length}</span>
+          </h3>
           <Button
             variant="secondary"
             size="sm"
@@ -387,6 +392,7 @@ export function AiProvidersOpenAIEditPage() {
             {t('ai_providers.openai_keys_add_btn')}
           </Button>
         </div>
+        <div className={styles.sectionHint}>{t('ai_providers.openai_keys_hint')}</div>
         <div className={styles.keyTableShell}>
           {/* Table header */}
           <div className={styles.keyTableHeader}>
@@ -421,6 +427,8 @@ export function AiProvidersOpenAIEditPage() {
                 <div className={styles.keyTableColKey}>
                   <input
                     type="text"
+                    ref={index === list.length - 1 ? lastKeyInput : undefined}
+                    aria-label={`${t('common.api_key')} ${index + 1}`}
                     value={entry.apiKey}
                     onChange={(e) => updateEntry(index, 'apiKey', e.target.value)}
                     disabled={saving || disableControls || isTestingKeys}
@@ -433,6 +441,7 @@ export function AiProvidersOpenAIEditPage() {
                 <div className={styles.keyTableColProxy}>
                   <input
                     type="text"
+                    aria-label={`${t('common.proxy_url')} ${index + 1}`}
                     value={entry.proxyUrl ?? ''}
                     onChange={(e) => updateEntry(index, 'proxyUrl', e.target.value)}
                     disabled={saving || disableControls || isTestingKeys}
@@ -441,12 +450,18 @@ export function AiProvidersOpenAIEditPage() {
                   />
                 </div>
 
-                <div style={{ gridColumn: '1 / -1' }}>
-                  <div className="hint">{t('credential_policy.key_hint')}</div>
-                  <CredentialErrorPolicyInput value={entry.errorPolicy} onChange={(errorPolicy) => setForm((prev) => ({ ...prev, apiKeyEntries: prev.apiKeyEntries.map((key, i) => i === index ? { ...key, errorPolicy } : key) }))} disabled={saving || disableControls || isTestingKeys} />
-                </div>
-                {/* Action buttons */}
-                <div className={styles.keyTableColAction}>
+                <OpenAIKeyActions
+                  value={entry.errorPolicy}
+                  onChange={(errorPolicy) =>
+                    setForm((prev) => ({
+                      ...prev,
+                      apiKeyEntries: prev.apiKeyEntries.map((key, i) =>
+                        i === index ? { ...key, errorPolicy } : key
+                      ),
+                    }))
+                  }
+                  disabled={saving || disableControls || isTestingKeys}
+                >
                   <Button
                     variant="secondary"
                     size="xs"
@@ -464,7 +479,7 @@ export function AiProvidersOpenAIEditPage() {
                   >
                     {t('common.delete')}
                   </Button>
-                </div>
+                </OpenAIKeyActions>
               </div>
             );
           })}
@@ -511,219 +526,232 @@ export function AiProvidersOpenAIEditPage() {
         {invalidIndexParam || invalidIndex ? (
           <div className={styles.sectionHint}>{t('common.invalid_provider_index')}</div>
         ) : (
-          <div className={styles.openaiEditForm}>
-            <Input
-              label={t('ai_providers.openai_add_modal_name_label')}
-              value={form.name}
-              onChange={(e) => setForm((prev) => ({ ...prev, name: e.target.value }))}
-              disabled={saving || disableControls || isTestingKeys}
-            />
-            <RequestLimitsInput showErrorRules={false} value={form} onChange={(limits) => setForm((prev) => ({ ...prev, ...limits }))} disabled={disableControls || saving} />
-            <Input
-              label={t('ai_providers.priority_label')}
-              hint={t('ai_providers.priority_hint')}
-              type="number"
-              step={1}
-              value={form.priority ?? ''}
-              onChange={(e) => {
-                const raw = e.target.value;
-                const parsed = raw.trim() === '' ? undefined : Number(raw);
-                setForm((prev) => ({
-                  ...prev,
-                  priority: parsed !== undefined && Number.isFinite(parsed) ? parsed : undefined,
-                }));
-              }}
-              disabled={saving || disableControls || isTestingKeys}
-            />
-            <Input
-              label={t('ai_providers.prefix_label')}
-              placeholder={t('ai_providers.prefix_placeholder')}
-              value={form.prefix ?? ''}
-              onChange={(e) => setForm((prev) => ({ ...prev, prefix: e.target.value }))}
-              hint={t('ai_providers.prefix_hint')}
-              disabled={saving || disableControls || isTestingKeys}
-            />
-            <Input
-              label={t('ai_providers.openai_add_modal_url_label')}
-              value={form.baseUrl}
-              onChange={(e) => setForm((prev) => ({ ...prev, baseUrl: e.target.value }))}
-              disabled={saving || disableControls || isTestingKeys}
-            />
-
-            <HeaderInputList
-              entries={form.headers}
-              onChange={(entries) => setForm((prev) => ({ ...prev, headers: entries }))}
-              addLabel={t('common.custom_headers_add')}
-              keyPlaceholder={t('common.custom_headers_key_placeholder')}
-              valuePlaceholder={t('common.custom_headers_value_placeholder')}
-              removeButtonTitle={t('common.delete')}
-              removeButtonAriaLabel={t('common.delete')}
-              disabled={saving || disableControls || isTestingKeys}
-            />
-            <div className="form-group">
-              <label>{t('ai_providers.disable_cooling_label')}</label>
-              <ToggleSwitch
-                checked={Boolean(form.disableCooling)}
-                onChange={(value) => setForm((prev) => ({ ...prev, disableCooling: value }))}
+          <ProviderEditor form={form} models={form.modelEntries}>
+            <ProviderSection tab="connection" paired>
+              <Input
+                label={t('ai_providers.openai_add_modal_name_label')}
+                value={form.name}
+                onChange={(e) => setForm((prev) => ({ ...prev, name: e.target.value }))}
                 disabled={saving || disableControls || isTestingKeys}
-                ariaLabel={t('ai_providers.disable_cooling_label')}
               />
-              <div className="hint">{t('ai_providers.disable_cooling_hint')}</div>
-            </div>
-            <div className="form-group">
-              <label>{t('ai_providers.nim_compat_label')}</label>
-              <ToggleSwitch
-                checked={Boolean(form.nimCompat)}
-                onChange={(value) => setForm((prev) => ({ ...prev, nimCompat: value }))}
+              <Input
+                label={t('ai_providers.openai_add_modal_url_label')}
+                value={form.baseUrl}
+                onChange={(e) => setForm((prev) => ({ ...prev, baseUrl: e.target.value }))}
                 disabled={saving || disableControls || isTestingKeys}
-                ariaLabel={t('ai_providers.nim_compat_label')}
               />
-              <div className="hint">{t('ai_providers.nim_compat_hint')}</div>
-            </div>
-
-            <RequestScopedErrorsEditor
-              value={form.requestScopedErrorsText}
-              onChange={(requestScopedErrorsText) =>
-                setForm((prev) => ({ ...prev, requestScopedErrorsText }))
-              }
-              disabled={saving || disableControls || isTestingKeys}
-            />
-
-            {/* Model configuration */}
-            <div className={styles.modelConfigSection}>
-              {/* Title row */}
-              <div className={styles.modelConfigHeader}>
-                <label className={styles.modelConfigTitle}>
-                  {hasIndexParam
-                    ? t('ai_providers.openai_edit_modal_models_label')
-                    : t('ai_providers.openai_add_modal_models_label')}
-                </label>
-                <div className={styles.modelConfigToolbar}>
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    onClick={() =>
-                      setForm((prev) => ({
-                        ...prev,
-                        modelEntries: [...prev.modelEntries, { name: '', alias: '' }],
-                      }))
-                    }
-                    disabled={saving || disableControls || isTestingKeys}
-                  >
-                    {t('ai_providers.openai_models_add_btn')}
-                  </Button>
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    onClick={openOpenaiModelDiscovery}
-                    disabled={saving || disableControls || isTestingKeys}
-                  >
-                    {t('ai_providers.openai_models_fetch_button')}
-                  </Button>
-                </div>
-              </div>
-
-              {/* Hint */}
-              <div className={styles.sectionHint}>{t('ai_providers.openai_models_hint')}</div>
-
-              {/* Model list */}
-              <ModelInputList
-                entries={form.modelEntries}
-                onChange={(entries) => setForm((prev) => ({ ...prev, modelEntries: entries }))}
-                namePlaceholder={t('common.model_name_placeholder')}
-                aliasPlaceholder={t('common.model_alias_placeholder')}
+            </ProviderSection>
+            <ProviderSection tab="policies">
+              <RequestLimitsInput
+                showErrorRules={false}
+                value={form}
+                onChange={(limits) => setForm((prev) => ({ ...prev, ...limits }))}
+                disabled={disableControls || saving}
+              />
+            </ProviderSection>
+            <ProviderSection tab="connection" paired>
+              <Input
+                label={t('ai_providers.priority_label')}
+                hint={t('ai_providers.priority_hint')}
+                type="number"
+                step={1}
+                value={form.priority ?? ''}
+                onChange={(e) => {
+                  const raw = e.target.value;
+                  const parsed = raw.trim() === '' ? undefined : Number(raw);
+                  setForm((prev) => ({
+                    ...prev,
+                    priority: parsed !== undefined && Number.isFinite(parsed) ? parsed : undefined,
+                  }));
+                }}
                 disabled={saving || disableControls || isTestingKeys}
-                hideAddButton
-                className={styles.modelInputList}
-                rowClassName={styles.modelInputRow}
-                inputClassName={styles.modelInputField}
-                removeButtonClassName={styles.modelRowRemoveButton}
+              />
+              <Input
+                label={t('ai_providers.prefix_label')}
+                placeholder={t('ai_providers.prefix_placeholder')}
+                value={form.prefix ?? ''}
+                onChange={(e) => setForm((prev) => ({ ...prev, prefix: e.target.value }))}
+                hint={t('ai_providers.prefix_hint')}
+                disabled={saving || disableControls || isTestingKeys}
+              />
+            </ProviderSection>
+            <ProviderSection tab="advanced" title={t('common.custom_headers_label')}>
+              <HeaderInputList
+                entries={form.headers}
+                onChange={(entries) => setForm((prev) => ({ ...prev, headers: entries }))}
+                addLabel={t('common.custom_headers_add')}
+                keyPlaceholder={t('common.custom_headers_key_placeholder')}
+                valuePlaceholder={t('common.custom_headers_value_placeholder')}
                 removeButtonTitle={t('common.delete')}
                 removeButtonAriaLabel={t('common.delete')}
-                showForceMapping
-                showModalities
-                forceMappingLabel={t('ai_providers.force_mapping_label')}
-                inputModalitiesPlaceholder={t('ai_providers.input_modalities_placeholder')}
-                outputModalitiesPlaceholder={t('ai_providers.output_modalities_placeholder')}
+                disabled={saving || disableControls || isTestingKeys}
               />
-
-              {/* Connectivity test */}
-              <div className={styles.modelTestPanel}>
-                <div className={styles.modelTestMeta}>
-                  <label className={styles.modelTestLabel}>
-                    {t('ai_providers.openai_test_title')}
+            </ProviderSection>
+            <ProviderSection tab="policies">
+              <div className="form-group">
+                <label>{t('ai_providers.disable_cooling_label')}</label>
+                <ToggleSwitch
+                  checked={Boolean(form.disableCooling)}
+                  onChange={(value) => setForm((prev) => ({ ...prev, disableCooling: value }))}
+                  disabled={saving || disableControls || isTestingKeys}
+                  ariaLabel={t('ai_providers.disable_cooling_label')}
+                />
+                <div className="hint">{t('ai_providers.disable_cooling_hint')}</div>
+              </div>
+            </ProviderSection>
+            <ProviderSection tab="advanced">
+              <div className="form-group">
+                <label>{t('ai_providers.nim_compat_label')}</label>
+                <ToggleSwitch
+                  checked={Boolean(form.nimCompat)}
+                  onChange={(value) => setForm((prev) => ({ ...prev, nimCompat: value }))}
+                  disabled={saving || disableControls || isTestingKeys}
+                  ariaLabel={t('ai_providers.nim_compat_label')}
+                />
+                <div className="hint">{t('ai_providers.nim_compat_hint')}</div>
+              </div>
+            </ProviderSection>
+            <ProviderSection tab="policies">
+              <RequestScopedErrorsEditor
+                value={form.requestScopedErrorsText}
+                onChange={(requestScopedErrorsText) =>
+                  setForm((prev) => ({ ...prev, requestScopedErrorsText }))
+                }
+                disabled={saving || disableControls || isTestingKeys}
+              />
+            </ProviderSection>
+            <ProviderSection tab="models">
+              <div className={styles.modelConfigSection}>
+                {/* Title row */}
+                <div className={styles.modelConfigHeader}>
+                  <label className={styles.modelConfigTitle}>
+                    {hasIndexParam
+                      ? t('ai_providers.openai_edit_modal_models_label')
+                      : t('ai_providers.openai_add_modal_models_label')}
                   </label>
-                  <span className={styles.modelTestHint}>{t('ai_providers.openai_test_hint')}</span>
+                  <div className={styles.modelConfigToolbar}>
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      onClick={() =>
+                        setForm((prev) => ({
+                          ...prev,
+                          modelEntries: [...prev.modelEntries, { name: '', alias: '' }],
+                        }))
+                      }
+                      disabled={saving || disableControls || isTestingKeys}
+                    >
+                      {t('ai_providers.openai_models_add_btn')}
+                    </Button>
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      onClick={openOpenaiModelDiscovery}
+                      disabled={saving || disableControls || isTestingKeys}
+                    >
+                      {t('ai_providers.openai_models_fetch_button')}
+                    </Button>
+                  </div>
                 </div>
-                <div className={styles.modelTestControls}>
-                  <Select
-                    value={testModel}
-                    options={modelSelectOptions}
-                    onChange={(value) => {
-                      setTestModel(value);
-                      setTestStatus('idle');
-                      setTestMessage('');
-                    }}
-                    placeholder={
-                      availableModels.length
-                        ? t('ai_providers.openai_test_select_placeholder')
-                        : t('ai_providers.openai_test_select_empty')
-                    }
-                    className={styles.openaiTestSelect}
-                    ariaLabel={t('ai_providers.openai_test_title')}
-                    disabled={
-                      saving ||
-                      disableControls ||
-                      isTestingKeys ||
-                      testStatus === 'loading' ||
-                      availableModels.length === 0
-                    }
-                  />
-                  <Button
-                    variant={testStatus === 'error' ? 'danger' : 'secondary'}
-                    size="sm"
-                    onClick={() => void testAllKeys()}
-                    loading={testStatus === 'loading'}
-                    disabled={
-                      saving ||
-                      disableControls ||
-                      isTestingKeys ||
-                      testStatus === 'loading' ||
-                      !hasConfiguredModels ||
-                      !hasTestableKeys
-                    }
-                    title={t('ai_providers.openai_test_all_hint')}
-                    className={styles.modelTestAllButton}
-                  >
-                    {t('ai_providers.openai_test_all_action')}
-                  </Button>
-                </div>
-              </div>
-              {testMessage && (
-                <div
-                  className={`status-badge ${
-                    testStatus === 'error'
-                      ? 'error'
-                      : testStatus === 'success'
-                        ? 'success'
-                        : 'muted'
-                  }`}
-                >
-                  {testMessage}
-                </div>
-              )}
-            </div>
 
-            <div className={styles.keyEntriesSection}>
-              <div className={styles.keyEntriesHeader}>
-                <label className={styles.keyEntriesTitle}>
-                  {t('ai_providers.openai_add_modal_keys_label')}
-                </label>
-                <span className={styles.keyEntriesHint}>{t('ai_providers.openai_keys_hint')}</span>
+                {/* Hint */}
+                <div className={styles.sectionHint}>{t('ai_providers.openai_models_hint')}</div>
+
+                {/* Model list */}
+                <ModelInputList
+                  compact
+                  entries={form.modelEntries}
+                  onChange={(entries) => setForm((prev) => ({ ...prev, modelEntries: entries }))}
+                  namePlaceholder={t('common.model_name_placeholder')}
+                  aliasPlaceholder={t('common.model_alias_placeholder')}
+                  disabled={saving || disableControls || isTestingKeys}
+                  hideAddButton
+                  className={styles.modelInputList}
+                  rowClassName={styles.modelInputRow}
+                  inputClassName={styles.modelInputField}
+                  removeButtonClassName={styles.modelRowRemoveButton}
+                  removeButtonTitle={t('common.delete')}
+                  removeButtonAriaLabel={t('common.delete')}
+                  showForceMapping
+                  showModalities
+                  forceMappingLabel={t('ai_providers.force_mapping_label')}
+                  inputModalitiesPlaceholder={t('ai_providers.input_modalities_placeholder')}
+                  outputModalitiesPlaceholder={t('ai_providers.output_modalities_placeholder')}
+                />
+
+                {/* Connectivity test */}
+                <div className={styles.modelTestPanel}>
+                  <div className={styles.modelTestMeta}>
+                    <label className={styles.modelTestLabel}>
+                      {t('ai_providers.openai_test_title')}
+                    </label>
+                    <span className={styles.modelTestHint}>
+                      {t('ai_providers.openai_test_hint')}
+                    </span>
+                  </div>
+                  <div className={styles.modelTestControls}>
+                    <Select
+                      value={testModel}
+                      options={modelSelectOptions}
+                      onChange={(value) => {
+                        setTestModel(value);
+                        setTestStatus('idle');
+                        setTestMessage('');
+                      }}
+                      placeholder={
+                        availableModels.length
+                          ? t('ai_providers.openai_test_select_placeholder')
+                          : t('ai_providers.openai_test_select_empty')
+                      }
+                      className={styles.openaiTestSelect}
+                      ariaLabel={t('ai_providers.openai_test_title')}
+                      disabled={
+                        saving ||
+                        disableControls ||
+                        isTestingKeys ||
+                        testStatus === 'loading' ||
+                        availableModels.length === 0
+                      }
+                    />
+                    <Button
+                      variant={testStatus === 'error' ? 'danger' : 'secondary'}
+                      size="sm"
+                      onClick={() => void testAllKeys()}
+                      loading={testStatus === 'loading'}
+                      disabled={
+                        saving ||
+                        disableControls ||
+                        isTestingKeys ||
+                        testStatus === 'loading' ||
+                        !hasConfiguredModels ||
+                        !hasTestableKeys
+                      }
+                      title={t('ai_providers.openai_test_all_hint')}
+                      className={styles.modelTestAllButton}
+                    >
+                      {t('ai_providers.openai_test_all_action')}
+                    </Button>
+                  </div>
+                </div>
+                {testMessage && (
+                  <div
+                    className={`status-badge ${
+                      testStatus === 'error'
+                        ? 'error'
+                        : testStatus === 'success'
+                          ? 'success'
+                          : 'muted'
+                    }`}
+                  >
+                    {testMessage}
+                  </div>
+                )}
               </div>
+            </ProviderSection>
+            <ProviderSection tab="connection">
               {renderKeyEntries(form.apiKeyEntries)}
-            </div>
-          </div>
+            </ProviderSection>
+          </ProviderEditor>
         )}
       </Card>
     </SecondaryScreenShell>

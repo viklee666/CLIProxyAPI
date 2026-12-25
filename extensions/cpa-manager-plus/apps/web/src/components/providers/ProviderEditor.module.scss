@@ -1,0 +1,232 @@
+@use '@/styles/variables.scss' as *;
+
+@media (max-width: $breakpoint-mobile) {
+  // Keep the bottom sheet and its tab bar in place when switching to a shorter panel.
+  :global([role='dialog']):has(.editor) {
+    height: calc(100dvh - 48px);
+  }
+}
+
+.editor {
+  min-width: 0;
+  font-size: 14px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  container-type: inline-size;
+  scroll-margin-top: calc(var(--provider-editor-top, 0px) + #{$spacing-md});
+
+  :global(.error-box) + & {
+    margin-top: $spacing-lg;
+  }
+
+  :global(.status-badge) {
+    margin-bottom: 0;
+    align-self: flex-start;
+    white-space: normal;
+  }
+
+  :global(.form-group) {
+    min-width: 0;
+    gap: 6px;
+    margin: 0;
+  }
+
+  :is(input, button, textarea) {
+    scroll-margin-top: calc(var(--provider-editor-top, 0px) + 80px);
+    scroll-margin-bottom: calc(var(--secondary-shell-floating-action-height, 0px) + 16px);
+  }
+
+  :global(.input) {
+    min-width: 0;
+    font-size: 14px;
+    padding-block: 9px;
+  }
+
+  :global(.hint) {
+    font-size: 12px;
+    line-height: 1.55;
+    color: var(--text-secondary);
+    margin: 0;
+  }
+
+  fieldset {
+    min-width: 0;
+    display: grid;
+    gap: 12px;
+    padding: $spacing-md;
+    margin: 0;
+    border: 1px solid var(--border-color);
+    border-radius: $radius-lg;
+  }
+
+  legend {
+    padding-inline: 6px;
+    font-weight: 600;
+    color: var(--text-primary);
+  }
+
+  :global(.form-group):has(> label:first-child + label > input[type='checkbox']) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    column-gap: $spacing-md;
+
+    > label:has(input[type='checkbox']) {
+      grid-column: 2;
+      grid-row: 1;
+    }
+
+    > :global(.hint) {
+      grid-column: 1 / -1;
+    }
+  }
+
+  fieldset :global(.form-group):has(> label > input[type='checkbox']) {
+    gap: 12px;
+  }
+
+  :global(.form-group) > button,
+  fieldset > button {
+    width: fit-content;
+  }
+
+  [role='alert'] {
+    color: var(--danger-color);
+  }
+
+  label > input[type='checkbox'] + span {
+    flex-shrink: 0;
+  }
+
+  fieldset label:has(> input[type='checkbox']) {
+    justify-content: space-between;
+    flex-direction: row-reverse;
+    font-weight: 500;
+  }
+
+  .limits {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 20px;
+  }
+
+  .limitsFields {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 245px), 1fr));
+    align-items: start;
+    gap: $spacing-md;
+  }
+}
+
+.navigation {
+  position: sticky;
+  top: var(--provider-editor-top, 0px);
+  z-index: 3;
+  background: var(--bg-primary);
+  backdrop-filter: blur(12px);
+  padding-bottom: $spacing-md;
+}
+
+.tabs [role='tab'] {
+  padding: 6px 4px;
+  min-height: 38px;
+  white-space: normal;
+
+  &:focus-visible {
+    outline: 2px solid var(--primary-color);
+    outline-offset: -2px;
+  }
+}
+
+.tabLabel {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-width: 0;
+
+  svg {
+    flex-shrink: 0;
+  }
+}
+
+.count,
+.invalid {
+  display: inline-grid;
+  place-items: center;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  min-width: 18px;
+  min-height: 18px;
+  padding: 0 5px;
+  border-radius: 99px;
+  background: color-mix(in srgb, currentColor 10%, transparent);
+}
+
+.invalid {
+  color: var(--danger-color);
+}
+
+.panel:not([hidden]),
+.section,
+.paired {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: $spacing-md;
+  align-items: start;
+
+  h3 {
+    font-size: 14px;
+    font-weight: 600;
+    margin: 0;
+  }
+}
+
+.panel:not([hidden]) {
+  gap: 20px;
+  padding: $spacing-xs 0 $spacing-md;
+}
+
+.paired {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+@container (max-width: 560px) {
+  .paired {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .tabs [role='tab'] {
+    font-size: 12px;
+    padding-inline: 1px;
+  }
+
+  .tabLabel {
+    gap: 3px;
+    flex-wrap: wrap;
+
+    svg {
+      display: none;
+    }
+  }
+
+  .editor :global(.header-input-list .header-input-row) {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 6px;
+    padding-block: $spacing-sm;
+    border-bottom: 1px solid var(--border-subtle);
+
+    > :global(.header-separator) {
+      display: none;
+    }
+
+    > input {
+      grid-column: 1;
+    }
+
+    > :last-child {
+      grid-row: 1 / 3;
+      grid-column: 2;
+    }
+  }
+}
