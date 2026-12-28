@@ -11,9 +11,11 @@ import (
 // requestScopedRetryBudget is shared by stream startup and bootstrap so changing
 // the error delivery mechanism cannot restart the configured retry budget.
 type requestScopedRetryBudget struct {
-	used    int
-	limit   int
-	started bool
+	model     string
+	ephemeral bool
+	used      int
+	limit     int
+	started   bool
 }
 
 // Keep raw gateway bodies in upstream diagnostics only. A failed turn must
@@ -34,9 +36,38 @@ func logScopedRetry(ctx context.Context, auth *Auth, err error, decision string,
 	}).Infof("request-scoped upstream retry status=%d retry=%d/%d", statusCodeFromError(err), used, limit)
 }
 
-// retryRequestScopedError delays credential accounting and failover until the
-// matching rule's same-credential attempts finish. Unmatched errors retain the
-// normal handling path. Cancellation never penalizes the credential.
+// A failed attempt is a scheduling sample even if the next one succeeds. Only
+// the final outcome may change availability, run hooks or move session bindings.
+func (m *Manager) recordScopedRetryFailure(auth *Auth, model string, err error) {
+	if auth == nil || auth.ID == "" {
+		return
+	}
+	result := Result{
+		AuthID: auth.ID, Provider: auth.Provider, Model: model, Error: resultErrorFromError(err),
+		CredentialVersion: auth.CredentialVersion, RegistrationEpoch: auth.RegistrationEpoch,
+	}
+	if isCanceledResult(result.Error) || antigravityTargetRejected(result) {
+		return
+	}
+	result.captureConfiguredAccountID(auth)
+	var snapshot *Auth
+	release := m.lockAuthMutation(auth.ID)
+	m.mu.Lock()
+	if current := m.auths[auth.ID]; current != nil && !isStaleExecutionResult(result, current) {
+		current.recordRecentRequest(time.Now(), false)
+		current.Failed++
+		snapshot = current.Clone()
+	}
+	m.mu.Unlock()
+	release()
+	if snapshot != nil {
+		m.observeAdaptiveResult(result)
+		m.publishErrorEvent(result, snapshot)
+	}
+}
+
+// Only failures consumed by this loop are counted here. The caller handles
+// unmatched, disabled and exhausted errors through its normal result path.
 func (m *Manager) retryRequestScopedError(ctx context.Context, auth *Auth, err error, budget *requestScopedRetryBudget, attempt func(context.Context) error) error {
 	for err != nil {
 		if errCancel := requestCancellation(ctx, err); errCancel != nil {
@@ -60,6 +91,9 @@ func (m *Manager) retryRequestScopedError(ctx context.Context, auth *Auth, err e
 		if budget.used >= budget.limit {
 			logScopedRetry(ctx, auth, err, "exhausted", budget.used, budget.limit)
 			return err
+		}
+		if !budget.ephemeral {
+			m.recordScopedRetryFailure(auth, budget.model, err)
 		}
 		if rule.RetryIntervalSeconds > 0 {
 			// Saturate before conversion to avoid duration overflow from external config.

@@ -187,18 +187,21 @@ func codexWebsocketTurnTransportError(err error) error {
 	if errors.As(err, &status) && status.StatusCode() != 0 {
 		return err
 	}
-	var closeErr *websocket.CloseError
-	if errors.As(err, &closeErr) {
-		if closeErr.Code != websocket.CloseAbnormalClosure {
-			return err
-		}
-	} else if !errors.Is(err, io.EOF) && !errors.Is(err, io.ErrUnexpectedEOF) &&
-		!errors.Is(err, net.ErrClosed) && !errors.Is(err, io.ErrClosedPipe) &&
-		!errors.Is(err, syscall.ECONNRESET) && !errors.Is(err, syscall.ECONNABORTED) &&
-		!errors.Is(err, syscall.EPIPE) {
+	if !isCodexTransportLoss(err) {
 		return err
 	}
 	return &cliproxyexecutor.UpstreamWebsocketTurnError{Cause: err}
+}
+
+func isCodexTransportLoss(err error) bool {
+	var closeErr *websocket.CloseError
+	if errors.As(err, &closeErr) {
+		return closeErr.Code == websocket.CloseAbnormalClosure
+	}
+	return errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) ||
+		errors.Is(err, net.ErrClosed) || errors.Is(err, io.ErrClosedPipe) ||
+		errors.Is(err, syscall.ECONNRESET) || errors.Is(err, syscall.ECONNABORTED) ||
+		errors.Is(err, syscall.EPIPE)
 }
 
 // codexWebsocketTurnEventID lets a lost turn's error carry the create's event_id.

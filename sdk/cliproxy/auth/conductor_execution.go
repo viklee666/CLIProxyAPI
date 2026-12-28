@@ -2304,7 +2304,7 @@ func (m *Manager) executeMixedOnce(ctx context.Context, providers []string, req 
 			startExec := time.Now()
 			attemptStart := startExec
 			var preRefreshExecErr error
-			var scopedRetryBudget requestScopedRetryBudget
+			scopedRetryBudget := requestScopedRetryBudget{model: resultModel}
 			var resp cliproxyexecutor.Response
 			errExec := errIntercept
 			if errExec == nil {
@@ -2742,7 +2742,7 @@ func (m *Manager) executeCountMixedOnce(ctx context.Context, providers []string,
 			startExec := time.Now()
 			attemptStart := startExec
 			var preRefreshExecErr error
-			var scopedRetryBudget requestScopedRetryBudget
+			scopedRetryBudget := requestScopedRetryBudget{model: resultModel}
 			var resp cliproxyexecutor.Response
 			errExec := errIntercept
 			if errExec == nil {

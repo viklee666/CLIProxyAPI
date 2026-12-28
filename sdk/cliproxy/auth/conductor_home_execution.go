@@ -410,7 +410,7 @@ func (m *Manager) executeHomeOnce(ctx context.Context, providers []string, req c
 			continue
 		}
 		var refusedErr error
-		var scopedRetryBudget requestScopedRetryBudget
+		scopedRetryBudget := requestScopedRetryBudget{ephemeral: true}
 		restoreModel := restoreExecutionModel && selection.ExecutorPlugin == ""
 		for _, upstreamModel := range models {
 			execCtx = m.newUpstreamAttemptContext(execCtx)

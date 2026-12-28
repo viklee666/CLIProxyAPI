@@ -2,6 +2,7 @@ package executor
 
 import (
 	"bytes"
+	"context"
 	"net/http"
 	"sort"
 	"strconv"
@@ -18,6 +19,10 @@ const codexIncompleteStreamMessage = "stream error: stream disconnected before c
 
 type codexIncompleteStreamError struct {
 	statusErr
+}
+
+func newCodexPreOutputError() statusErr {
+	return statusErr{code: http.StatusBadGateway, msg: "upstream stream closed before first payload"}
 }
 
 func newCodexIncompleteStreamError() codexIncompleteStreamError {
@@ -780,52 +785,66 @@ const codexBootstrapMaxBufferedBytes = 1 << 20
 // Beyond the handshake preamble the list covers what upstream interleaves before the first token:
 // keepalive heartbeats, and the *.added frames that announce an item or part with no content yet.
 func isCodexBootstrapBufferableEvent(eventType string, payload []byte) bool {
-	// An empty data: frame is the SSE heartbeat idiom and carries nothing at all, which is how the
-	// websocket loop already treats an empty message. Without this it would fall through to the
-	// default and release the stream, turning the feature off for any upstream that sends one.
+	return codexBootstrapCommitReason(eventType, payload) == ""
+}
+
+// Return only fixed labels, never upstream text, in retry diagnostics.
+func codexBootstrapCommitReason(eventType string, payload []byte) string {
 	if len(bytes.TrimSpace(payload)) == 0 {
-		return true
+		return ""
 	}
 	switch eventType {
-	// response.metadata carries prompt-moderation flags, not generated output. Upstream now sends it
-	// between response.in_progress and a server_is_overloaded rejection, so releasing on it leaked
-	// the rejection to the client instead of failing over (issue #6856).
-	case "response.created", "response.in_progress", "codex.rate_limits", "codex.response.metadata", "response.metadata", "keepalive":
-		return true
+	case "response.created", "response.in_progress":
+		response := ojson.GetBytesNoCopy(payload, "response")
+		output := response.Get("output")
+		if output.Exists() && output.Type != ojson.Null && (!output.IsArray() || output.Get("#").Int() != 0) {
+			return "initial_output"
+		}
+		if response.Get("output_text").String() != "" {
+			return "initial_output"
+		}
+		return ""
+	case "codex.rate_limits", "codex.response.metadata", "response.metadata", "keepalive", "ping", "heartbeat":
+		return ""
+	case "response.output_text.delta", "response.reasoning_text.delta", "response.reasoning_summary_text.delta", "response.refusal.delta":
+		// Missing, malformed and whitespace-only deltas are not known-empty.
+		if delta := ojson.GetBytesNoCopy(payload, "delta"); delta.Type == ojson.String && delta.Raw == `""` {
+			return ""
+		}
+		if eventType == "response.output_text.delta" || eventType == "response.refusal.delta" {
+			return "text"
+		}
+		return "reasoning"
 	case "response.output_item.added":
-		return isCodexBufferableOutputItem(payload)
-	case "response.content_part.added":
-		return isCodexEmptyPart(payload)
-	case "response.reasoning_summary_part.added":
-		return isCodexEmptyPart(payload)
+		item := ojson.GetBytesNoCopy(payload, "item")
+		switch item.Get("type").String() {
+		case "message":
+			if isCodexEmptyContentList(item.Get("content")) {
+				return ""
+			}
+			return "message_content"
+		case "reasoning":
+			if item.Get("encrypted_content").String() == "" && isCodexEmptyContentList(item.Get("summary")) && isCodexEmptyContentList(item.Get("content")) {
+				return ""
+			}
+			return "reasoning"
+		default:
+			// A tool may already be dispatched, even before its first argument.
+			return "tool_or_unknown_item"
+		}
+	case "response.content_part.added", "response.reasoning_summary_part.added", "response.reasoning_content_part.added":
+		if isCodexEmptyPart(payload) {
+			return ""
+		}
+		return "content_part"
 	default:
-		return false
+		return "other_event"
 	}
 }
 
-// isCodexBufferableOutputItem reports whether an announced output item is one the model produces by
-// itself and has not started producing, so nothing is running upstream yet. The emptiness checks
-// cover message and reasoning text, tool arguments, and encrypted reasoning. Every other item type
-// is released, which covers the server-side operations that may already have been dispatched - a
-// web_search_call is announced with status "in_progress" and its searching event follows
-// immediately, and failing the attempt over after one would run it again on another credential - and
-// errs the same way for anything else this list has not been taught about.
-func isCodexBufferableOutputItem(payload []byte) bool {
-	item := ojson.GetBytesNoCopy(payload, "item")
-	switch item.Get("type").String() {
-	case "message":
-		return isCodexEmptyContentList(item.Get("content"))
-	case "reasoning":
-		if item.Get("encrypted_content").String() != "" {
-			return false
-		}
-		return isCodexEmptyContentList(item.Get("summary")) && isCodexEmptyContentList(item.Get("content"))
-	case "function_call":
-		return item.Get("arguments").String() == ""
-	case "custom_tool_call":
-		return item.Get("input").String() == ""
-	default:
-		return false
+func logCodexBlockedRetry(ctx context.Context, match func(error) bool, err error, reason string) {
+	if match != nil && reason != "" && match(err) {
+		helps.LogWithRequestID(ctx).WithField("reason", reason).Info("codex stream committed; skipping configured retry")
 	}
 }
 
@@ -834,6 +853,9 @@ func isCodexBufferableOutputItem(payload []byte) bool {
 // carry content in a field this check cannot see - an output_audio entry keeps it in "audio" - so it
 // is treated as already produced.
 func isCodexEmptyContentList(list ojson.Result) bool {
+	if list.Exists() && list.Type != ojson.Null && !list.IsArray() {
+		return false
+	}
 	for _, entry := range list.Array() {
 		switch entry.Get("type").String() {
 		case "output_text", "summary_text", "text", "reasoning_text":

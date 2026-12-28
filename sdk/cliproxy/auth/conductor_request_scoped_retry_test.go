@@ -2,7 +2,6 @@ package auth
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -12,7 +11,9 @@ import (
 	"testing/synctest"
 	"time"
 
+	"github.com/MoeForge/moego/json"
 	internalconfig "github.com/router-for-me/CLIProxyAPI/v8/internal/config"
+	"github.com/router-for-me/CLIProxyAPI/v8/internal/redisqueue"
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/registry"
 	"github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/executionregistry"
 	cliproxyexecutor "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/executor"
@@ -227,6 +228,17 @@ func TestRequestScopedRetryExecution(t *testing.T) {
 						t.Fatalf("error=%v, want error=%v", err, wantError)
 					}
 					current, _ := m.GetByID(high.ID)
+					var failures int64
+					for _, bucket := range current.RecentRequestsSnapshot(time.Now()) {
+						failures += bucket.Failed
+					}
+					wantFailures := int64(3)
+					if action == "success" {
+						wantFailures--
+					}
+					if current.Failed != wantFailures || failures != wantFailures {
+						t.Fatalf("failed=%d recent=%d want=%d", current.Failed, failures, wantFailures)
+					}
 					state := current.ModelStates["retry-model"]
 					cooling := current.Unavailable || state != nil && state.Unavailable
 					if cooling != strings.HasSuffix(action, "cooldown") {
@@ -234,6 +246,61 @@ func TestRequestScopedRetryExecution(t *testing.T) {
 					}
 				})
 			}
+		}
+	}
+}
+
+func TestScopedRetryOnlyRecordsConsumedFailures(t *testing.T) {
+	withEnabledErrorQueue(t)
+	subscriber, unsubscribe := redisqueue.SubscribeErrors()
+	defer unsubscribe()
+	selector := NewAdaptiveSelector(internalconfig.AdaptiveRoutingConfig{})
+	m := NewManager(nil, selector, nil)
+	a, err := m.Register(WithSkipPersist(t.Context()), &Auth{
+		ID: t.Name(), Provider: "codex", Status: StatusActive,
+		Metadata: map[string]any{"request_scoped_errors": []internalconfig.RequestScopedErrorRule{{Status: 502, Action: "stop-and-cooldown", RetryCount: 1}}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	budget := requestScopedRetryBudget{model: "retry-model"}
+	failure := customStatusError{code: 502, msg: "gateway failure"}
+	err = m.retryRequestScopedError(t.Context(), a, failure, &budget, func(context.Context) error {
+		var event errorEvent
+		if errDecode := json.Unmarshal(requireErrorSubscriberPayload(t, subscriber), &event); errDecode != nil {
+			t.Fatal(errDecode)
+		}
+		if event.AuthID != a.ID || event.Model != budget.model || event.StatusCode != 502 || event.AuthStatus.Unavailable || event.AuthStatus.Disabled {
+			t.Fatalf("unexpected intermediate error event: %+v", event)
+		}
+		return failure
+	})
+	if statusCodeFromError(err) != 502 || budget.used != 1 {
+		t.Fatalf("unexpected retry result: %v, used=%d", err, budget.used)
+	}
+	current, _ := m.GetByID(a.ID)
+	scores := selector.Scores("codex", budget.model, []*Auth{current})
+	if current.Failed != 1 || current.LastError != nil || len(scores) != 1 || scores[0].OutcomeSamples != 1 || scores[0].ErrorRate != 1 {
+		t.Fatalf("expected only the consumed failure before final accounting: failed=%d scores=%+v", current.Failed, scores)
+	}
+	select {
+	case <-subscriber:
+		t.Fatal("exhausted error was published before terminal result handling")
+	default:
+	}
+}
+
+func TestStreamBootstrapPreservesCommitMarker(t *testing.T) {
+	for _, withPayload := range []bool{false, true} {
+		ch := make(chan cliproxyexecutor.StreamChunk, 2)
+		ch <- cliproxyexecutor.StreamChunk{Committed: true}
+		if withPayload {
+			ch <- cliproxyexecutor.StreamChunk{Payload: []byte("translated")}
+		}
+		close(ch)
+		buffered, closed, committed, err := readStreamBootstrapWithCommit(t.Context(), ch)
+		if !committed || withPayload && (closed || err != nil || len(buffered) != 1 || !buffered[0].Committed) || !withPayload && (!closed || statusCodeFromError(err) != 502) {
+			t.Fatalf("lost commit: payload=%v closed=%v committed=%v err=%v", withPayload, closed, committed, err)
 		}
 	}
 }

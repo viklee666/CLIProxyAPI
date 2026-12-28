@@ -39,7 +39,8 @@ func TestCodexScopedRetryResponsesEndpoint(t *testing.T) {
 			}))
 			defer server.Close()
 			cfg := &config.Config{CodexKey: []config.CodexKey{{APIKey: "test", BaseURL: server.URL, RequestScopedErrors: []config.RequestScopedErrorRule{{Status: 502, Action: "continue", RetryCount: 2}}}}}
-			manager := cliproxyauth.NewManager(nil, nil, nil)
+			selector := cliproxyauth.NewAdaptiveSelector(config.AdaptiveRoutingConfig{EWMAAlpha: 0.25})
+			manager := cliproxyauth.NewManager(nil, selector, nil)
 			manager.SetConfig(cfg)
 			manager.RegisterExecutor(NewCodexExecutor(cfg))
 			a := codexTestAuth(server.URL)
@@ -62,6 +63,18 @@ func TestCodexScopedRetryResponsesEndpoint(t *testing.T) {
 			if calls.Load() != 3 || strings.Contains(body, "failed-id") || strings.Contains(body, "private-gateway") || strings.Contains(body, "upstream_http2") {
 				t.Fatalf("attempts=%d status=%d body=%q", calls.Load(), out.Code, body)
 			}
+			var wantSuccess int64
+			if recoverLast {
+				wantSuccess = 1
+			}
+			current, _ := manager.GetByID(a.ID)
+			if current.Failed != 3-wantSuccess || current.Success != wantSuccess {
+				t.Fatalf("credential history failed=%d success=%d", current.Failed, current.Success)
+			}
+			scores := selector.Scores("codex", model, []*cliproxyauth.Auth{current})
+			if len(scores) != 1 || scores[0].OutcomeSamples != 3 || scores[0].SuccessRate != 0.25*float64(wantSuccess) {
+				t.Fatalf("expected one adaptive sample per upstream attempt: %+v", scores)
+			}
 			if recoverLast {
 				if out.Code != 200 || !strings.Contains(body, "response.completed") || strings.Contains(body, "response.failed") || strings.Contains(body, "event: error") {
 					t.Fatalf("status=%d body=%q", out.Code, body)
@@ -82,12 +95,20 @@ func TestCodexConfiguredStreamRetry(t *testing.T) {
 			wantSuccess bool
 		}{
 			{"handshake", 2, true},
+			{"empty_deltas", 2, true},
+			{"early_eof", 2, true},
+			{"empty_eof", 2, true},
+			{"reasoning", 1, false},
+			{"tool_start", 1, false},
+			{"unknown", 1, false},
+			{"initial_output", 1, false},
 			{"global_buffering", 2, true},
 			{"explicit_status", 2, true},
 			{"http_then_stream", 3, true},
 			{"exhausted", 3, false},
 			{"filtered", 1, false},
 			{"text", 1, false},
+			{"text_on_retry", 2, false},
 			{"untranslated_tool", 1, false},
 		} {
 			if transport != "http" && tc.name == "http_then_stream" || transport == "downstream_websocket" && tc.name == "untranslated_tool" {
@@ -106,12 +127,29 @@ func TestCodexConfiguredStreamRetry(t *testing.T) {
 					switch tc.name {
 					case "explicit_status":
 						terminal = strings.Replace(failure, `"type":"error"`, `"type":"error","status":502`, 1)
-					case "text":
-						frames = append(frames, codexOutputDeltaEvent)
+					case "empty_deltas":
+						frames = append(frames, `{"type":"ping"}`, `{"type":"response.reasoning_summary_text.delta","delta":""}`, `{"type":"response.output_text.delta","delta":""}`)
+					case "empty_eof":
+						frames = nil
+					case "reasoning":
+						frames = append(frames, `{"type":"response.reasoning_text.delta","delta":"idea"}`)
+					case "tool_start":
+						frames = append(frames, `{"type":"response.output_item.added","item":{"type":"function_call","arguments":""}}`)
+					case "unknown":
+						frames = append(frames, `{"type":"response.future_event"}`)
+					case "initial_output":
+						frames = []string{`{"type":"response.created","response":{"output":[{"type":"message","content":[{"type":"output_text","text":"hi"}]}]}}`}
+					case "text", "text_on_retry":
+						if attempt == tc.attempts {
+							frames = append(frames, codexOutputDeltaEvent)
+						}
 					case "untranslated_tool":
 						frames = append(frames, codexReleasingFrameCases()[1].frame)
 					}
-					frames = append(frames, terminal)
+					earlyClose := (tc.name == "early_eof" || tc.name == "empty_eof") && attempt == 1
+					if !earlyClose {
+						frames = append(frames, terminal)
+					}
 					if tc.wantSuccess && attempt == tc.attempts {
 						frames = []string{strings.ReplaceAll(codexCreatedEvent, "resp_1", "success-id"), codexOutputDeltaEvent, strings.ReplaceAll(codexCompletedEventBody, "resp_1", "success-id")}
 					}
@@ -136,7 +174,9 @@ func TestCodexConfiguredStreamRetry(t *testing.T) {
 							return
 						}
 					}
-					_, _, _ = conn.ReadMessage()
+					if !earlyClose {
+						_, _, _ = conn.ReadMessage()
+					}
 				}))
 				defer server.Close()
 				rule := config.RequestScopedErrorRule{Status: 502, Action: "continue", RetryCount: 2}
@@ -170,7 +210,8 @@ func TestCodexConfiguredStreamRetry(t *testing.T) {
 				if _, err := manager.Register(cliproxyauth.WithSkipPersist(ctx), a); err != nil {
 					t.Fatal(err)
 				}
-				result, err := manager.ExecuteStream(cliproxyexecutor.WithRequestRetryState(ctx), []string{"codex"}, req, opts)
+				ctx = cliproxyexecutor.WithRequestRetryState(ctx)
+				result, err := manager.ExecuteStream(ctx, []string{"codex"}, req, opts)
 				var data string
 				if result != nil {
 					data, err = drainChunks(result)
@@ -193,8 +234,10 @@ func TestCodexConfiguredStreamRetry(t *testing.T) {
 				if tc.name == "filtered" && !strings.Contains(data, "resp_1") {
 					t.Fatalf("unmatched error changed stream: %s", data)
 				}
-				if tc.name == "text" && !strings.Contains(data, "response.output_text.delta") {
-					t.Fatalf("lost output: %s", data)
+				if tc.name == "text" || tc.name == "text_on_retry" {
+					if strings.Count(data, `"type":"response.output_text.delta"`) != 1 || !cliproxyexecutor.RequestScopedRetriesDisabled(ctx) {
+						t.Fatalf("expected exactly one committed text delta: %s", data)
+					}
 				}
 				if tc.name != "filtered" && strings.Contains(err.Error(), "upstream_http2") {
 					t.Fatalf("raw gateway error leaked: %v", err)

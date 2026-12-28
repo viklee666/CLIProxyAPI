@@ -364,6 +364,7 @@ func (e *CodexWebsocketsExecutor) ExecuteStream(ctx context.Context, auth *clipr
 	bufferedBytes := 0
 	var initialChunks [][]byte
 	initialCommitted := false
+	var commitReason string
 	immediateTerminal := false
 	immediateIncomplete := false
 	// bootstrapTerminalErr holds a non-overload terminal failure seen while buffering. It is
@@ -390,8 +391,15 @@ func (e *CodexWebsocketsExecutor) ExecuteStream(ctx context.Context, auth *clipr
 			msgType, payload, errRead := readCodexWebsocketMessage(ctx, sess, conn, readCh)
 			if errRead != nil {
 				mappedErr := codexWebsocketTurnEventID(mapCodexWebsocketReadError(errRead), originalPayload)
+				gatewayErr := newCodexPreOutputError()
+				retryPending := retryMatches != nil && (ctx == nil || ctx.Err() == nil) &&
+					!cliproxyexecutor.IsUpstreamWebsocketTurnError(mappedErr) && isCodexTransportLoss(mappedErr) &&
+					(bootstrapTimeout <= 0 || nowCodexBootstrap().Sub(bootstrapStart) < bootstrapTimeout) && retryMatches(gatewayErr)
+				if retryPending {
+					mappedErr = gatewayErr
+				}
 				if sess != nil {
-					e.invalidateUpstreamConn(sess, conn, "read_error", mappedErr)
+					e.invalidateUpstreamConnWithNotify(sess, conn, "read_error", mappedErr, !retryPending)
 					sess.clearActive(conn, readCh)
 					unlockStreamSession()
 					if isEphemeralSession {
@@ -422,6 +430,7 @@ func (e *CodexWebsocketsExecutor) ExecuteStream(ctx context.Context, auth *clipr
 				if timeoutReached {
 					exhausted = "time budget"
 				}
+				commitReason = exhausted
 				helps.LogWithRequestID(ctx).Debugf("codex websockets executor: bootstrap %s exhausted after %d messages read / %v; this message will be released", exhausted, bufferedFrames, timeSinceStart)
 			}
 			if msgType != websocket.TextMessage {
@@ -569,6 +578,7 @@ func (e *CodexWebsocketsExecutor) ExecuteStream(ctx context.Context, auth *clipr
 
 			prepared.sessionReceipt.Observe(payload)
 			eventType := ojson.GetBytesNoCopy(payload, "type").String()
+			eventReason := codexBootstrapCommitReason(eventType, payload)
 			isTerminalEvent := eventType == "response.completed" || eventType == "response.done" || eventType == "response.incomplete" || eventType == "response.failed" || eventType == "error"
 			if helps.HasMeaningfulCodexOutputDelta(payload) {
 				sawOutputDelta = true
@@ -634,7 +644,7 @@ func (e *CodexWebsocketsExecutor) ExecuteStream(ctx context.Context, auth *clipr
 			// !isTerminalEvent is redundant against the closed allow-list, which admits no terminal
 			// type, and the empty-payload rule cannot fire on a payload already known non-empty. It
 			// stays as the guard a reader expects to find, and its SSE counterpart is !terminalSuccess.
-			if windowOpen && isCodexBootstrapBufferableEvent(eventType, payload) && !isTerminalEvent {
+			if windowOpen && eventReason == "" && !isTerminalEvent {
 				frameBytes := len(payload)
 				for i := range currentChunks {
 					frameBytes += len(currentChunks[i])
@@ -644,11 +654,15 @@ func (e *CodexWebsocketsExecutor) ExecuteStream(ctx context.Context, auth *clipr
 					bufferedChunks = append(bufferedChunks, currentChunks...)
 					continue
 				}
+				commitReason = "byte budget"
 				helps.LogWithRequestID(ctx).Debugf("codex websockets executor: bootstrap byte limit reached after %d messages / %d bytes, releasing stream without overload probing", bufferedFrames, bufferedBytes)
 			}
 
 			initialChunks = currentChunks
-			initialCommitted = protectCommit && !isCodexBootstrapBufferableEvent(eventType, payload)
+			initialCommitted = protectCommit && eventReason != ""
+			if initialCommitted {
+				commitReason = eventReason
+			}
 			if isTerminalEvent {
 				immediateTerminal = true
 				immediateIncomplete = eventType == "response.incomplete"
@@ -657,6 +671,9 @@ func (e *CodexWebsocketsExecutor) ExecuteStream(ctx context.Context, auth *clipr
 		}
 	}
 
+	if retryMatches != nil && commitReason != "" {
+		cliproxyexecutor.DisableRequestRetries(ctx)
+	}
 	chanCapacity := len(bufferedChunks) + len(initialChunks)
 	if bootstrapTerminalErr != nil || ((immediateIncomplete || initialCommitted) && len(initialChunks) == 0) {
 		chanCapacity++
@@ -751,6 +768,9 @@ func (e *CodexWebsocketsExecutor) ExecuteStream(ctx context.Context, auth *clipr
 		}()
 
 		send := func(chunk cliproxyexecutor.StreamChunk) bool {
+			if chunk.Err != nil {
+				logCodexBlockedRetry(ctx, retryMatches, chunk.Err, commitReason)
+			}
 			if ctx == nil {
 				out <- chunk
 				return true

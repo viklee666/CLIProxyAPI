@@ -205,7 +205,10 @@ func readStreamBootstrapWithCommit(ctx context.Context, ch <-chan cliproxyexecut
 			chunk, ok = <-ch
 		}
 		if !ok {
-			return nil, true, committed, nil
+			if committed {
+				return nil, true, true, &Error{HTTPStatus: http.StatusBadGateway, Code: "empty_stream", Message: "upstream stream closed after a committed operation"}
+			}
+			return nil, true, false, nil
 		}
 		committed = committed || chunk.Committed
 		if chunk.Err != nil {
@@ -220,6 +223,7 @@ func readStreamBootstrapWithCommit(ctx context.Context, ch <-chan cliproxyexecut
 		if sawIncomplete {
 			chunk.Incomplete = true
 		}
+		chunk.Committed = committed
 		return []cliproxyexecutor.StreamChunk{chunk}, false, committed, nil
 	}
 }
@@ -1193,7 +1197,7 @@ func (m *Manager) executeStreamWithModelPoolAndAttemptHook(ctx context.Context, 
 			onUpstreamAttempt(auth)
 		}
 		var preRefreshStreamErr error
-		var scopedRetryBudget requestScopedRetryBudget
+		scopedRetryBudget := requestScopedRetryBudget{model: resultModel, ephemeral: ephemeralResult}
 		attemptCtx := startAttempt(execCtx)
 		startStream := time.Now()
 		attemptStart := startStream

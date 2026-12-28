@@ -342,6 +342,7 @@ func (e *CodexExecutor) ExecuteStream(ctx context.Context, auth *cliproxyauth.Au
 	var bufferedChunks [][]byte
 	var initialChunks [][]byte
 	initialCommitted := false
+	var commitReason string
 	streamStarted := false
 	immediateTerminal := false
 	immediateIncomplete := false
@@ -362,6 +363,7 @@ func (e *CodexExecutor) ExecuteStream(ctx context.Context, auth *cliproxyauth.Au
 			line := scanner.Bytes()
 			if budgetExhausted {
 				helps.LogWithRequestID(ctx).Debugf("codex executor: bootstrap %s exhausted after %d lines / %d bytes / %v, releasing stream without overload probing", exhaustedReason, bufferedFrames, bufferedBytes, nowCodexBootstrap().Sub(bootstrapStart))
+				commitReason = exhaustedReason
 				initialChunks = nil
 				streamStarted = true
 				break
@@ -435,9 +437,8 @@ func (e *CodexExecutor) ExecuteStream(ctx context.Context, auth *cliproxyauth.Au
 					bootstrapTerminalErr = streamErr
 					break
 				}
-				if isCodexBootstrapBufferableEvent(eventType, data) {
-					isHandshake = true
-				}
+				commitReason = codexBootstrapCommitReason(eventType, data)
+				isHandshake = commitReason == ""
 				switch eventType {
 				case "response.output_item.done":
 					collectCodexOutputItemDone(data, outputItemsByIndex, &outputItemsFallback)
@@ -493,6 +494,7 @@ func (e *CodexExecutor) ExecuteStream(ctx context.Context, auth *cliproxyauth.Au
 				} else {
 					exhausted = "byte budget"
 				}
+				commitReason = exhausted
 				helps.LogWithRequestID(ctx).Debugf("codex executor: bootstrap %s exhausted after %d lines / %d bytes / %v, releasing stream without overload probing", exhausted, bufferedFrames, bufferedBytes, timeSinceStart)
 			}
 
@@ -508,34 +510,43 @@ func (e *CodexExecutor) ExecuteStream(ctx context.Context, auth *cliproxyauth.Au
 
 		if !streamStarted && bootstrapTerminalErr == nil {
 			closeBootstrapBody()
+			if ctx.Err() != nil {
+				return nil, ctx.Err()
+			}
+			// Match a pre-output transport loss as 502, but keep existing 408 rules
+			// for incomplete streams when a caller has explicitly configured them.
+			emptyErr := newCodexPreOutputError()
 			if errScan := scanner.Err(); errScan != nil {
-				// A cancelled downstream request must not be recorded as an upstream failure or
-				// penalise the credential; mirror the unbuffered goroutine's guard.
-				if ctx.Err() != nil {
-					return nil, ctx.Err()
+				if isCodexTransportLoss(errScan) && canRetryBootstrap(emptyErr) {
+					errScan = emptyErr
 				}
 				helps.RecordAPIResponseError(ctx, e.cfg, errScan)
 				reporter.PublishFailure(ctx, errScan)
 				return nil, errScan
 			}
-			if ctx.Err() != nil {
-				return nil, ctx.Err()
-			}
-			if len(bufferedChunks) == 0 && len(initialChunks) == 0 {
-				emptyErr := statusErr{code: http.StatusBadGateway, msg: "upstream stream closed before first payload"}
+			if len(bufferedChunks) == 0 {
 				helps.RecordAPIResponseError(ctx, e.cfg, emptyErr)
 				reporter.PublishFailure(ctx, emptyErr)
+				if canRetryBootstrap(emptyErr) {
+					return nil, emptyErr
+				}
 				closedCh := make(chan cliproxyexecutor.StreamChunk)
 				close(closedCh)
 				return &cliproxyexecutor.StreamResult{Headers: httpResp.Header.Clone(), Chunks: closedCh}, nil
 			}
-			streamErr := newCodexIncompleteStreamError()
+			var streamErr error = newCodexIncompleteStreamError()
+			if canRetryBootstrap(emptyErr) && !retryMatches(streamErr) {
+				streamErr = emptyErr
+			}
 			helps.RecordAPIResponseError(ctx, e.cfg, streamErr)
 			reporter.PublishFailure(ctx, streamErr)
 			return nil, streamErr
 		}
 	}
 
+	if retryMatches != nil && commitReason != "" {
+		cliproxyexecutor.DisableRequestRetries(ctx)
+	}
 	chanCapacity := len(bufferedChunks) + len(initialChunks)
 	if bootstrapTerminalErr != nil || ((immediateIncomplete || initialCommitted) && len(initialChunks) == 0) {
 		chanCapacity++
@@ -612,6 +623,7 @@ func (e *CodexExecutor) ExecuteStream(ctx context.Context, auth *cliproxyauth.Au
 						}
 						return
 					}
+					logCodexBlockedRetry(ctx, retryMatches, streamErr, commitReason)
 					helps.RecordAPIResponseError(ctx, e.cfg, streamErr)
 					reporter.PublishFailure(ctx, streamErr)
 					select {
@@ -625,6 +637,7 @@ func (e *CodexExecutor) ExecuteStream(ctx context.Context, auth *cliproxyauth.Au
 				}
 				if helps.IsCodexTerminalEmptyIncomplete(data, len(outputItemsByIndex)+len(outputItemsFallback), sawOutputDelta) {
 					streamErr := newCodexEmptyIncompleteStreamError()
+					logCodexBlockedRetry(ctx, retryMatches, streamErr, commitReason)
 					helps.RecordAPIResponseError(ctx, e.cfg, streamErr)
 					reporter.PublishFailure(ctx, streamErr)
 					select {
@@ -694,12 +707,13 @@ func (e *CodexExecutor) ExecuteStream(ctx context.Context, auth *cliproxyauth.Au
 			helps.RecordAPIResponseError(ctx, e.cfg, errScan)
 		}
 		if emittedCount == 0 {
-			emptyErr := statusErr{code: http.StatusBadGateway, msg: "upstream stream closed before first payload"}
+			emptyErr := newCodexPreOutputError()
 			helps.RecordAPIResponseError(ctx, e.cfg, emptyErr)
 			reporter.PublishFailure(ctx, emptyErr)
 			return
 		}
 		streamErr := newCodexIncompleteStreamError()
+		logCodexBlockedRetry(ctx, retryMatches, streamErr, commitReason)
 		helps.RecordAPIResponseError(ctx, e.cfg, streamErr)
 		reporter.PublishFailure(ctx, streamErr)
 		select {
