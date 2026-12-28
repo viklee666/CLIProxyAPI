@@ -4,12 +4,14 @@ import { useNavigate } from 'react-router-dom';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
+import { Select } from '@/components/ui/Select';
 import { useAuthStore, useNotificationStore, useThemeStore } from '@/stores';
 import {
   oauthApi,
   pluginsApi,
   type BuiltInOAuthProvider,
   type OAuthProvider,
+  type SIWCTarget,
 } from '@/services/api';
 import { vertexApi, type VertexImportResponse } from '@/services/api/vertex';
 import { copyToClipboard } from '@/utils/clipboard';
@@ -227,6 +229,10 @@ export function OAuthPage() {
   const supportsPlugin = useAuthStore((state) => state.supportsPlugin);
   const pluginOAuthAvailable = connectionStatus === 'connected' && supportsPlugin;
   const [states, setStates] = useState<Record<string, ProviderState>>({});
+  const [siwcState, setSIWCState] = useState<ProviderState>({});
+  const [siwcTargets, setSIWCTargets] = useState<SIWCTarget[]>([]);
+  const [siwcTargetName, setSIWCTargetName] = useState('');
+  const [siwcTargetsLoading, setSIWCTargetsLoading] = useState(false);
   const [pluginOAuthPlugins, setPluginOAuthPlugins] = useState<PluginListEntry[]>([]);
   const [vertexState, setVertexState] = useState<VertexImportState>({
     fileName: '',
@@ -304,6 +310,35 @@ export function OAuthPage() {
     };
   }, [apiBase, pluginOAuthAvailable]);
 
+  const clearSIWCTimer = useCallback(() => {
+    const timer = pollingTimers.current.siwc;
+    if (timer !== undefined) {
+      window.clearInterval(timer);
+      delete pollingTimers.current.siwc;
+    }
+  }, []);
+
+  const loadSIWCTargets = useCallback(async () => {
+    setSIWCTargetsLoading(true);
+    try {
+      const targets = await oauthApi.listSIWCTargets();
+      setSIWCTargets(targets);
+      setSIWCTargetName((current) =>
+        targets.some((target) => target.name === current) ? current : (targets[0]?.name ?? '')
+      );
+    } catch {
+      setSIWCTargets([]);
+      setSIWCTargetName('');
+    } finally {
+      setSIWCTargetsLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (connectionStatus !== 'connected') return;
+    void loadSIWCTargets();
+  }, [connectionStatus, loadSIWCTargets]);
+
   const getProviderDefinition = useCallback(
     (provider: OAuthProvider) => providers.find((item) => item.id === provider),
     [providers]
@@ -374,6 +409,9 @@ export function OAuthPage() {
       callbackStatus: undefined,
       callbackError: undefined,
     });
+    if (provider === 'codex') {
+      void loadSIWCTargets();
+    }
     successResetTimers.current[provider] = window.setTimeout(() => {
       resetProviderAttempt(provider);
     }, SUCCESS_RESET_DELAY_MS);
@@ -407,6 +445,111 @@ export function OAuthPage() {
       }
     }, 3000);
     pollingTimers.current[provider] = timer;
+  };
+
+  const startSIWCPolling = (state: string) => {
+    clearSIWCTimer();
+    const timer = window.setInterval(async () => {
+      try {
+        const res = await oauthApi.getAuthStatus(state);
+        if (res.status === 'ok') {
+          clearSIWCTimer();
+          setSIWCState({ status: 'success', polling: false });
+          showNotification(t('auth_login.siwc_oauth_status_success'), 'success');
+          void loadSIWCTargets();
+        } else if (res.status === 'error') {
+          clearSIWCTimer();
+          setSIWCState((previous) => ({
+            ...previous,
+            status: 'error',
+            error: res.error,
+            polling: false,
+          }));
+          showNotification(
+            `${t('auth_login.siwc_oauth_status_error')} ${res.error || ''}`,
+            'error'
+          );
+        }
+      } catch (err: unknown) {
+        clearSIWCTimer();
+        const message = getErrorMessage(err);
+        setSIWCState((previous) => ({
+          ...previous,
+          status: 'error',
+          error: message,
+          polling: false,
+        }));
+      }
+    }, 3000);
+    pollingTimers.current.siwc = timer;
+  };
+
+  const startSIWCAuth = async () => {
+    if (!siwcTargetName) {
+      showNotification(t('auth_login.siwc_target_required'), 'warning');
+      return;
+    }
+    clearSIWCTimer();
+    setSIWCState({ status: 'waiting', polling: true, callbackUrl: '' });
+    try {
+      const res = await oauthApi.startSIWCBind(siwcTargetName);
+      if (!res.state) {
+        const message = t('auth_login.missing_state');
+        setSIWCState({ status: 'error', error: message, polling: false });
+        showNotification(message, 'error');
+        return;
+      }
+      setSIWCState({
+        url: res.url,
+        state: res.state,
+        status: 'waiting',
+        polling: true,
+        callbackUrl: '',
+      });
+      startSIWCPolling(res.state);
+    } catch (err: unknown) {
+      const message = getErrorMessage(err);
+      setSIWCState({ status: 'error', error: message, polling: false });
+      showNotification(
+        `${t('auth_login.siwc_oauth_start_error')}${message ? ` ${message}` : ''}`,
+        'error'
+      );
+    }
+  };
+
+  const submitSIWCCallback = async () => {
+    const callbackUrl = (siwcState.callbackUrl || '').trim();
+    if (!callbackUrl) {
+      showNotification(t('auth_login.oauth_callback_required'), 'warning');
+      return;
+    }
+    setSIWCState((previous) => ({
+      ...previous,
+      callbackSubmitting: true,
+      callbackStatus: undefined,
+      callbackError: undefined,
+    }));
+    try {
+      await oauthApi.submitSIWCCallback(callbackUrl);
+      setSIWCState((previous) => ({
+        ...previous,
+        callbackSubmitting: false,
+        callbackStatus: 'success',
+      }));
+      showNotification(t('auth_login.oauth_callback_success'), 'success');
+    } catch (err: unknown) {
+      const message = getErrorMessage(err);
+      setSIWCState((previous) => ({
+        ...previous,
+        callbackSubmitting: false,
+        callbackStatus: 'error',
+        callbackError: message,
+      }));
+      showNotification(
+        `${t('auth_login.oauth_callback_error')} ${message || ''}`,
+        'error'
+      );
+    }
   };
 
   const startAuth = async (provider: OAuthProvider) => {
@@ -575,6 +718,131 @@ export function OAuthPage() {
   return (
     <div className={styles.container}>
       <div className={styles.content}>
+        <Card
+          title={
+            <span className={styles.cardTitle}>
+              <img src={iconCodex} alt="" className={styles.cardTitleIcon} />
+              {t('auth_login.siwc_oauth_title')}
+            </span>
+          }
+          extra={
+            <Button onClick={startSIWCAuth} loading={siwcState.polling}>
+              {t('auth_login.siwc_oauth_button')}
+            </Button>
+          }
+        >
+          <div className={styles.cardContent}>
+            <div className={styles.cardHint}>{t('auth_login.siwc_oauth_hint')}</div>
+            <Select
+              value={siwcTargetName}
+              options={siwcTargets.map((target) => ({
+                value: target.name,
+                label:
+                  typeof target.email === 'string' && target.email
+                    ? `${target.email} (${target.name})`
+                    : target.name,
+              }))}
+              onChange={setSIWCTargetName}
+              placeholder={
+                siwcTargetsLoading
+                  ? t('auth_login.siwc_targets_loading')
+                  : t('auth_login.siwc_target_placeholder')
+              }
+              disabled={siwcTargetsLoading || siwcTargets.length === 0 || siwcState.polling}
+              ariaLabel={t('auth_login.siwc_target_label')}
+            />
+            {siwcTargets.length === 0 && !siwcTargetsLoading && (
+              <div className={styles.cardHintSecondary}>{t('auth_login.siwc_no_targets')}</div>
+            )}
+            {siwcState.url && (
+              <div className={styles.authUrlBox}>
+                <div className={styles.authUrlLabel}>{t('auth_login.siwc_oauth_url_label')}</div>
+                <div className={styles.authUrlValue}>{siwcState.url}</div>
+                <div className={styles.authUrlActions}>
+                  <Button variant="secondary" size="sm" onClick={() => copyLink(siwcState.url)}>
+                    {t('auth_login.codex_copy_link')}
+                  </Button>
+                  <Button
+                    variant="primary"
+                    size="sm"
+                    onClick={() => window.open(siwcState.url, '_blank', 'noopener,noreferrer')}
+                  >
+                    {t('auth_login.codex_open_link')}
+                  </Button>
+                </div>
+              </div>
+            )}
+            {siwcState.url && (
+              <details
+                className={styles.callbackSection}
+                open={Boolean(siwcState.callbackUrl || siwcState.callbackStatus)}
+              >
+                <summary className={styles.callbackSummary}>
+                  {t('auth_login.siwc_callback_toggle')}
+                </summary>
+                <Input
+                  label={t('auth_login.oauth_callback_label')}
+                  hint={t('auth_login.siwc_callback_hint')}
+                  value={siwcState.callbackUrl || ''}
+                  onChange={(event) =>
+                    setSIWCState((previous) => ({
+                      ...previous,
+                      callbackUrl: event.target.value,
+                      callbackStatus: undefined,
+                      callbackError: undefined,
+                    }))
+                  }
+                  placeholder={t('auth_login.siwc_callback_placeholder')}
+                />
+                <div className={styles.callbackActions}>
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={submitSIWCCallback}
+                    loading={siwcState.callbackSubmitting}
+                  >
+                    {t('auth_login.oauth_callback_button')}
+                  </Button>
+                </div>
+                {siwcState.callbackStatus === 'success' && (
+                  <div className="status-badge success">
+                    {t('auth_login.oauth_callback_status_success')}
+                  </div>
+                )}
+                {siwcState.callbackStatus === 'error' && (
+                  <div className="status-badge error">
+                    {t('auth_login.oauth_callback_status_error')} {siwcState.callbackError || ''}
+                  </div>
+                )}
+              </details>
+            )}
+            {siwcState.status && (
+              <div
+                className={[
+                  'status-badge',
+                  siwcState.status === 'success' ? 'success' : '',
+                  siwcState.status === 'error' ? 'error' : '',
+                ]
+                  .filter(Boolean)
+                  .join(' ')}
+              >
+                {siwcState.status === 'success'
+                  ? t('auth_login.siwc_oauth_status_success')
+                  : siwcState.status === 'error'
+                    ? `${t('auth_login.siwc_oauth_status_error')} ${siwcState.error || ''}`
+                    : t('auth_login.siwc_oauth_status_waiting')}
+              </div>
+            )}
+            {siwcState.status === 'success' && (
+              <div className={styles.successActions}>
+                <Button variant="secondary" size="sm" onClick={() => navigate('/auth-files')}>
+                  {t('auth_login.view_auth_files')}
+                </Button>
+              </div>
+            )}
+          </div>
+        </Card>
+
         {providers.map((provider) => {
           const state = states[provider.id] || {};
           const canSubmitCallback = provider.supportsCallback && Boolean(state.url);
