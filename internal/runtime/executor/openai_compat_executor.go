@@ -1452,6 +1452,7 @@ type statusErr struct {
 	requestScoped                bool
 	requestStop                  bool
 	credentialScoped             bool
+	codexUsageQuota              bool
 	unauthorizedRefreshAttempted bool
 	alternateTokenUnauthorized   bool
 	unclassifiedUnauthorized     bool
@@ -1523,6 +1524,9 @@ func (e statusErr) TOSAppealMetadata() map[string]string {
 // violations or transient non-credential failures so MarkResult routes them
 // to the appropriate credential state handler.
 func (e statusErr) ErrorCode() string {
+	if e.codexUsageQuota {
+		return cliproxyauth.ErrorCodeCodexUsageQuota
+	}
 	if e.tosViolation {
 		return "tos_violation"
 	}

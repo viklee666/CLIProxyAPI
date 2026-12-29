@@ -234,6 +234,36 @@ func TestQuotaAutoDisableCandidateUsesReachedWindowResetWithoutReachedType(t *te
 	}
 }
 
+func TestQuotaAutoDisableCandidateUsesEnrichedProviderForWeeklyWindow(t *testing.T) {
+	now := time.Unix(1_700_000_000, 0)
+	weeklyReset := now.Add(7 * 24 * time.Hour)
+	event := usage.Event{
+		EventHash:            "evt-weekly-quota-enriched",
+		Failed:               true,
+		FailStatusCode:       http.StatusTooManyRequests,
+		AuthFileSnapshot:     "codex-auth.json",
+		AuthIndex:            "auth-1",
+		AuthProviderSnapshot: "codex",
+		ResponseMetadata: usage.ParseResponseHeaderMetadata(map[string]any{
+			"x-codex-primary-used-percent":        []any{"20"},
+			"x-codex-primary-reset-after-seconds": []any{"18000"},
+			"x-codex-primary-window-minutes":      []any{"300"},
+			"x-codex-secondary-used-percent":      []any{"100"},
+			"x-codex-secondary-reset-at":          []any{weeklyReset.UnixMilli()},
+			"x-codex-secondary-window-minutes":    []any{"10080"},
+		}, now),
+		HeaderErrorCode: "usage_limit_reached",
+	}
+
+	candidate, ok := quotaAutoDisableCandidateFromEvent(event, "http://cpa", "key", now)
+	if !ok {
+		t.Fatal("candidate not detected from enriched auth provider snapshot")
+	}
+	if candidate.Provider != "codex" || candidate.FileName != "codex-auth.json" || !candidate.ResetAt.Equal(weeklyReset) {
+		t.Fatalf("weekly quota candidate = %#v, want Codex reset at %s", candidate, weeklyReset)
+	}
+}
+
 func TestQuotaAutoDisableCandidateIgnoresUnreachedWindowResetWithoutRetryAfter(t *testing.T) {
 	now := time.Unix(1_700_000_000, 0)
 	event := usage.Event{

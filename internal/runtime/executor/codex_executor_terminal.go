@@ -399,9 +399,25 @@ func newCodexStatusErrWithCooling(statusCode int, body []byte, modelLevelCooling
 func codexQuotaErrorScope(body []byte, modelLevelCooling bool) (isUsageLimit bool, isAccountQuota bool, credentialScoped bool, transientCapacity bool) {
 	isUsageLimit = isCodexUsageLimitError(body)
 	isAccountQuota = isCodexAccountQuotaError(body)
-	credentialScoped = isAccountQuota || (isUsageLimit && !modelLevelCooling)
+	credentialScoped = isAccountQuota || isCodexPlanWindowQuotaError(body) || (isUsageLimit && !modelLevelCooling)
 	transientCapacity = !isUsageLimit && !isAccountQuota && isCodexTransientCapacityError(body)
 	return isUsageLimit, isAccountQuota, credentialScoped, transientCapacity
+}
+
+func isCodexPlanWindowQuotaError(errorBody []byte) bool {
+	if !isCodexUsageLimitError(errorBody) {
+		return false
+	}
+	for _, path := range []string{
+		"error.limit_window_minutes", "limit_window_minutes",
+		"body.error.limit_window_minutes", "response.error.limit_window_minutes",
+	} {
+		switch int(ojson.GetBytesNoCopy(errorBody, path).Int()) {
+		case 300, 10080:
+			return true
+		}
+	}
+	return false
 }
 
 func newCodexStatusErrWithHeadersAndCooling(statusCode int, headers http.Header, body []byte, modelLevelCooling bool) statusErr {
@@ -411,7 +427,13 @@ func newCodexStatusErrWithHeadersAndCooling(statusCode int, headers http.Header,
 		errCode = http.StatusTooManyRequests
 	}
 	body = classifyCodexStatusError(errCode, body)
-	err := statusErr{code: errCode, msg: string(body), credentialScoped: credentialScoped, transientRateLimit: transientCapacity && errCode == http.StatusTooManyRequests}
+	err := statusErr{
+		code:               errCode,
+		msg:                string(body),
+		credentialScoped:   credentialScoped,
+		codexUsageQuota:    isCodexPlanWindowQuotaError(body),
+		transientRateLimit: transientCapacity && errCode == http.StatusTooManyRequests,
+	}
 	// A usage_limit_reached body reset describes quota recovery and wins over
 	// the generic Retry-After header. Other 429s and recoverable transient
 	// upstream errors honour the upstream header so capacity rejections cool

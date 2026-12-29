@@ -1266,7 +1266,7 @@
     "quota_refresh_failed": "Failed to refresh quota for \"{{name}}\": {{message}}",
     "quota_cooldown_badge_codex": "Codex auto cooldown until {{recoverAt}}",
     "quota_cooldown_badge_xai": "xAI auto cooldown until {{recoverAt}}",
-    "quota_cooldown_badge_provider": "Auto cooldown until {{recoverAt}}",
+    "quota_cooldown_badge_provider": "{{provider}} auto cooldown until {{recoverAt}}",
     "quota_cooldown_source_codex": "Codex usage-limit request event",
     "quota_cooldown_source_xai": "xAI free-usage exhaustion request event",
     "quota_cooldown_source_provider": "Supported provider quota request event",

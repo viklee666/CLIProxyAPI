@@ -1226,7 +1226,7 @@
     "quota_refresh_failed": "Не удалось обновить квоту для \"{{name}}\": {{message}}",
     "quota_cooldown_badge_codex": "Автоохлаждение Codex до {{recoverAt}}",
     "quota_cooldown_badge_xai": "Автоохлаждение xAI до {{recoverAt}}",
-    "quota_cooldown_badge_provider": "Автоохлаждение до {{recoverAt}}",
+    "quota_cooldown_badge_provider": "Автоохлаждение {{provider}} до {{recoverAt}}",
     "quota_cooldown_source_codex": "Событие запроса Codex об исчерпании лимита",
     "quota_cooldown_source_xai": "Событие запроса xAI об исчерпании бесплатного лимита",
     "quota_cooldown_source_provider": "Событие запроса поддерживаемого провайдера об исчерпании квоты",

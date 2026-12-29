@@ -31,6 +31,7 @@ type authSnapshotResolver struct {
 	managementKey string
 	expiresAt     time.Time
 	snapshots     map[string]authSnapshot
+	covered       map[string]time.Time
 }
 
 func newAuthSnapshotResolver() *authSnapshotResolver {
@@ -49,6 +50,7 @@ func (r *authSnapshotResolver) clear() {
 	r.managementKey = ""
 	r.expiresAt = time.Time{}
 	r.snapshots = nil
+	r.covered = nil
 }
 
 func (r *authSnapshotResolver) lookup(ctx context.Context, cfg RuntimeConfig, authIndices map[string]struct{}) map[string]authSnapshot {
@@ -64,7 +66,7 @@ func (r *authSnapshotResolver) lookup(ctx context.Context, cfg RuntimeConfig, au
 	now := time.Now()
 	r.mu.Lock()
 	sameSource := r.baseURL == baseURL && r.managementKey == managementKey
-	if r.baseURL == baseURL && r.managementKey == managementKey && now.Before(r.expiresAt) {
+	if sameSource && now.Before(r.expiresAt) && r.coversLocked(authIndices, now) {
 		result := r.lookupLocked(authIndices)
 		r.mu.Unlock()
 		return result
@@ -75,7 +77,7 @@ func (r *authSnapshotResolver) lookup(ctx context.Context, cfg RuntimeConfig, au
 	if err != nil {
 		r.mu.Lock()
 		var result map[string]authSnapshot
-		if sameSource {
+		if r.baseURL == baseURL && r.managementKey == managementKey {
 			result = r.lookupLocked(authIndices)
 		}
 		r.mu.Unlock()
@@ -83,13 +85,45 @@ func (r *authSnapshotResolver) lookup(ctx context.Context, cfg RuntimeConfig, au
 	}
 
 	r.mu.Lock()
-	r.baseURL = baseURL
-	r.managementKey = managementKey
-	r.expiresAt = now.Add(authSnapshotCacheTTL)
-	r.snapshots = snapshots
+	refreshedAt := time.Now()
+	cacheStillValid := r.baseURL == baseURL && r.managementKey == managementKey && refreshedAt.Before(r.expiresAt)
+	if cacheStillValid {
+		if r.snapshots == nil {
+			r.snapshots = make(map[string]authSnapshot, len(snapshots))
+		}
+		if r.covered == nil {
+			r.covered = make(map[string]time.Time, len(authIndices))
+		}
+		for authIndex := range authIndices {
+			delete(r.snapshots, authIndex)
+			r.covered[authIndex] = refreshedAt
+		}
+		for authIndex, snapshot := range snapshots {
+			r.snapshots[authIndex] = snapshot
+		}
+	} else {
+		r.baseURL = baseURL
+		r.managementKey = managementKey
+		r.snapshots = snapshots
+		r.covered = make(map[string]time.Time, len(authIndices))
+		for authIndex := range authIndices {
+			r.covered[authIndex] = refreshedAt
+		}
+	}
+	r.expiresAt = refreshedAt.Add(authSnapshotCacheTTL)
 	result := r.lookupLocked(authIndices)
 	r.mu.Unlock()
 	return result
+}
+
+func (r *authSnapshotResolver) coversLocked(authIndices map[string]struct{}, now time.Time) bool {
+	for authIndex := range authIndices {
+		coveredAt, ok := r.covered[authIndex]
+		if !ok || !now.Before(coveredAt.Add(authSnapshotCacheTTL)) {
+			return false
+		}
+	}
+	return true
 }
 
 func (r *authSnapshotResolver) lookupLocked(authIndices map[string]struct{}) map[string]authSnapshot {

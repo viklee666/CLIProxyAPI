@@ -74,6 +74,42 @@ func TestCodexQuotaErrorCredentialScope(t *testing.T) {
 	}
 }
 
+func TestCodexPlanWindowQuotaRemainsCredentialScopedWithModelLevelCooling(t *testing.T) {
+	for _, windowMinutes := range []int{300, 10080} {
+		for _, path := range []string{"http", "terminal", "websocket"} {
+			t.Run(strconv.Itoa(windowMinutes)+"/"+path, func(t *testing.T) {
+				quota := `{"type":"usage_limit_reached","message":"The usage limit has been reached","limit_window_minutes":` + strconv.Itoa(windowMinutes) + `,"resets_in_seconds":3600}`
+				body := `{"error":` + quota + `}`
+				var err error
+				switch path {
+				case "http":
+					err = newCodexStatusErrWithCooling(http.StatusTooManyRequests, []byte(body), true)
+				case "terminal":
+					terminalErr, _, ok := codexTerminalFailureErrWithCooling([]byte(`{"type":"response.failed","response":{"error":`+quota+`}}`), true)
+					if !ok {
+						t.Fatal("terminal quota error was not recognized")
+					}
+					err = terminalErr
+				case "websocket":
+					var ok bool
+					err, ok = parseCodexWebsocketErrorWithCooling([]byte(`{"type":"error","status":429,"error":`+quota+`}`), true)
+					if !ok {
+						t.Fatal("websocket quota error was not recognized")
+					}
+				}
+				var scoped interface{ IsCredentialScoped() bool }
+				if !errors.As(err, &scoped) || !scoped.IsCredentialScoped() {
+					t.Fatalf("plan window quota scope = false, want credential scoped; error=%v", err)
+				}
+				var coded interface{ ErrorCode() string }
+				if !errors.As(err, &coded) || coded.ErrorCode() != auth.ErrorCodeCodexUsageQuota {
+					t.Fatalf("plan window quota code = %v, want %q", coded, auth.ErrorCodeCodexUsageQuota)
+				}
+			})
+		}
+	}
+}
+
 func TestCodexQuotaErrorModelLevelCooling(t *testing.T) {
 	quota := `{"type":"usage_limit_reached","message":"You've hit your usage limit.","resets_in_seconds":3600}`
 	for _, test := range []struct {

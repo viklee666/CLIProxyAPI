@@ -38,7 +38,23 @@ describe('getQuotaCooldownPresentation', () => {
 
     expect(result.kind).toBe('provider');
     expect(result.providerLabel).toBe('future-provider');
+    expect(result.badgeDefault).toContain('{{provider}}');
     expect(result.titleDefault).toContain('Owner: {{owner}}');
+  });
+
+  it('uses the auth file provider when the stored cooldown provider is missing', () => {
+    const result = getQuotaCooldownPresentation(
+      {
+        authFileName: 'custom.json',
+        owner: 'future-owner',
+        recoverAtMs: 2_000_000_000_000,
+      },
+      'custom-upstream'
+    );
+
+    expect(result.kind).toBe('provider');
+    expect(result.providerLabel).toBe('custom-upstream');
+    expect(result.badgeDefault).toContain('{{provider}}');
   });
 
   it('does not let an unknown owner inherit the current xAI automation policy', () => {

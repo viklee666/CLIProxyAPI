@@ -19,10 +19,12 @@ export interface QuotaCooldownPresentation {
 const normalizedProvider = (value?: string): string => value?.trim().toLowerCase() ?? '';
 
 export function getQuotaCooldownPresentation(
-  cooldown: QuotaCooldownInfo
+  cooldown: QuotaCooldownInfo,
+  fallbackProvider = ''
 ): QuotaCooldownPresentation {
   const owner = cooldown.owner?.trim() ?? '';
-  const provider = normalizedProvider(cooldown.provider);
+  const providerValue = cooldown.provider?.trim() || fallbackProvider.trim();
+  const provider = normalizedProvider(providerValue);
 
   if (owner === QUOTA_COOLDOWN_OWNER_XAI_FREE_USAGE || (!owner && provider === 'xai')) {
     return {
@@ -55,11 +57,11 @@ export function getQuotaCooldownPresentation(
   return {
     kind: 'provider',
     badgeKey: 'auth_files.quota_cooldown_badge_provider',
-    badgeDefault: 'Auto cooldown until {{recoverAt}}',
+    badgeDefault: '{{provider}} auto cooldown until {{recoverAt}}',
     titleKey: 'auth_files.quota_cooldown_badge_title_provider',
     titleDefault:
       'CPAMP temporarily disabled this credential after a supported provider quota event and plans to restore it at {{recoverAt}}. Disabled at: {{disabledAt}}. Owner: {{owner}}. This is event-driven credential automation, not an active inspection.',
-    providerLabel: cooldown.provider?.trim() || 'Provider',
+    providerLabel: providerValue || 'Provider',
     sourceLabelKey: 'auth_files.quota_cooldown_source_provider',
     sourceLabelDefault: 'Supported provider quota request event',
   };

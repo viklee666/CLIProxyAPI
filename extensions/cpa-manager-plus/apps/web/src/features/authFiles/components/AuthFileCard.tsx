@@ -127,7 +127,10 @@ export function AuthFileCard(props: AuthFileCardProps) {
   const typeColor = getTypeColor(providerKey, resolvedTheme);
   const typeLabel = getTypeLabel(t, providerKey);
   const quotaCooldownPresentation = quotaCooldown
-    ? getQuotaCooldownPresentation(quotaCooldown)
+    ? getQuotaCooldownPresentation(
+        quotaCooldown,
+        String(file.type ?? file.provider ?? resolvedProvider)
+      )
     : null;
 
   const quotaType = resolveQuotaType(file);

@@ -106,6 +106,21 @@ describe('AuthFileCard quota cooldown presentation', () => {
     expect(badge.props.title).toContain('auth_files.quota_cooldown_badge_title_codex');
   });
 
+  it('renders the provider name for generic quota cooldown automation', () => {
+    const badge = findCooldownBadge(
+      renderCard({
+        authFileName: 'custom.json',
+        provider: 'custom-upstream',
+        owner: 'future-owner',
+        recoverAtMs: 2_000_000_000_000,
+      })
+    );
+
+    expect(textContent(badge)).toContain('auth_files.quota_cooldown_badge_provider');
+    expect(textContent(badge)).toContain('"provider":"custom-upstream"');
+    expect(badge.props.title).toContain('custom-upstream');
+  });
+
   it('uses the localized not-set value when disabled time is absent', () => {
     const badge = findCooldownBadge(
       renderCard({

@@ -1260,7 +1260,7 @@
     "quota_refresh_failed": "重新整理「{{name}}」的配額失敗：{{message}}",
     "quota_cooldown_badge_codex": "Codex 自動冷卻至 {{recoverAt}}",
     "quota_cooldown_badge_xai": "xAI 自動冷卻至 {{recoverAt}}",
-    "quota_cooldown_badge_provider": "自動冷卻至 {{recoverAt}}",
+    "quota_cooldown_badge_provider": "{{provider}} 自動冷卻至 {{recoverAt}}",
     "quota_cooldown_source_codex": "Codex 額度耗盡請求事件",
     "quota_cooldown_source_xai": "xAI 免費額度耗盡請求事件",
     "quota_cooldown_source_provider": "受支援供應商的額度請求事件",

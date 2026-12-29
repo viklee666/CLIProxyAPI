@@ -1266,7 +1266,7 @@
     "quota_refresh_failed": "刷新 \"{{name}}\" 的额度失败：{{message}}",
     "quota_cooldown_badge_codex": "Codex 自动冷却至 {{recoverAt}}",
     "quota_cooldown_badge_xai": "xAI 自动冷却至 {{recoverAt}}",
-    "quota_cooldown_badge_provider": "自动冷却至 {{recoverAt}}",
+    "quota_cooldown_badge_provider": "{{provider}} 自动冷却至 {{recoverAt}}",
     "quota_cooldown_source_codex": "Codex 额度耗尽请求事件",
     "quota_cooldown_source_xai": "xAI 免费额度耗尽请求事件",
     "quota_cooldown_source_provider": "受支持供应商的额度请求事件",

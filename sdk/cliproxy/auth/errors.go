@@ -55,6 +55,10 @@ const transientRateLimitErrorCode = ErrorCodeTransientRateLimit
 // entire credential across all models rather than only the reporting model.
 const ErrorCodeCredentialQuota = "credential_quota"
 
+// ErrorCodeCodexUsageQuota marks a reset-window Codex plan quota that must cool
+// the credential even when general cooldowns are disabled.
+const ErrorCodeCodexUsageQuota = "codex_usage_quota"
+
 const credentialQuotaErrorCode = ErrorCodeCredentialQuota
 
 // ErrorCodeHomeExecutorPluginUnavailable identifies a local Home executor selection failure.

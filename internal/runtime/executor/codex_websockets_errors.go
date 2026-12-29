@@ -109,6 +109,7 @@ func parseCodexWebsocketErrorWithCooling(payload []byte, modelLevelCooling bool)
 		code:               errCode,
 		msg:                string(out),
 		credentialScoped:   credentialScoped,
+		codexUsageQuota:    isCodexPlanWindowQuotaError(out),
 		transientRateLimit: transientCapacity && errCode == http.StatusTooManyRequests,
 	}
 	// Hint precedence: the quota body reset wins, then the connection-limit

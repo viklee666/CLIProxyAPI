@@ -101,6 +101,129 @@ func TestCredentialErrorPolicyOverridesLegacyRequestFaults(t *testing.T) {
 	}
 }
 
+func TestCodexUsageQuotaCooldownOverridesGlobalDisableCooling(t *testing.T) {
+	for _, window := range []struct {
+		name     string
+		duration time.Duration
+	}{{name: "five_hour", duration: 5 * time.Hour}, {name: "weekly", duration: 7 * 24 * time.Hour}} {
+		t.Run(window.name, func(t *testing.T) {
+			ctx := context.Background()
+			manager := NewManager(nil, &RoundRobinSelector{}, nil)
+			manager.SetConfig(&config.Config{DisableCooling: true})
+			quotaAuth := &Auth{ID: "codex-quota-" + window.name, Provider: "codex", Status: StatusActive}
+			otherAuth := &Auth{ID: "codex-healthy-" + window.name, Provider: "codex", Status: StatusActive}
+			for _, candidate := range []*Auth{quotaAuth, otherAuth} {
+				if _, err := manager.Register(ctx, candidate); err != nil {
+					t.Fatalf("register %s: %v", candidate.ID, err)
+				}
+			}
+
+			now := time.Now()
+			retryAfter := window.duration
+			manager.MarkResult(ctx, Result{
+				AuthID:          quotaAuth.ID,
+				Provider:        "codex",
+				Model:           "gpt-test",
+				CredentialScope: true,
+				RetryAfter:      &retryAfter,
+				Error: &Error{
+					Code:       ErrorCodeCodexUsageQuota,
+					Message:    "Codex usage window exhausted",
+					HTTPStatus: 429,
+				},
+			})
+
+			cooling, _ := manager.GetByID(quotaAuth.ID)
+			if !cooling.Unavailable || cooling.Quota.Reason != ErrorCodeCredentialQuota || cooling.Quota.NextRecoverAt.Before(now.Add(window.duration)) {
+				t.Fatalf("%s quota was not applied despite global disable-cooling: unavailable=%v quota=%+v", window.name, cooling.Unavailable, cooling.Quota)
+			}
+			available, err := manager.availableAuthsForRouteModel(manager.List(), "codex", "gpt-test", time.Now())
+			if err != nil || len(available) != 1 || available[0].ID != otherAuth.ID {
+				t.Fatalf("%s quota failover candidates = %v, error = %v; want only %s", window.name, available, err, otherAuth.ID)
+			}
+
+			recoveredAt := time.Now().Add(-time.Second)
+			manager.mu.Lock()
+			current := manager.auths[quotaAuth.ID]
+			current.NextRetryAfter = recoveredAt
+			current.Quota.NextRecoverAt = recoveredAt
+			for _, state := range current.ModelStates {
+				if state == nil {
+					continue
+				}
+				state.NextRetryAfter = recoveredAt
+				state.Quota.NextRecoverAt = recoveredAt
+			}
+			manager.mu.Unlock()
+
+			available, err = manager.availableAuthsForRouteModel(manager.List(), "codex", "gpt-test", time.Now())
+			if err != nil || len(available) != 2 {
+				t.Fatalf("%s quota did not expire back into scheduler automatically: candidates=%v error=%v", window.name, available, err)
+			}
+		})
+	}
+}
+
+func TestCredentialErrorPolicyReenableClearsStaleModelFailures(t *testing.T) {
+	ctx := context.Background()
+	manager := NewManager(nil, &RoundRobinSelector{}, nil)
+	auth := &Auth{
+		ID:       "policy-reenable-model-state",
+		Provider: "codex",
+		Status:   StatusActive,
+		Metadata: map[string]any{"error_policy": &config.CredentialErrorPolicy{}},
+		ModelStates: map[string]*ModelState{
+			"gpt-test": {
+				Status:         StatusError,
+				Unavailable:    true,
+				StatusMessage:  "previous model failure",
+				LastError:      &Error{Code: "upstream_failure", Message: "previous model failure"},
+				NextRetryAfter: time.Now().Add(time.Hour),
+			},
+		},
+	}
+	if _, err := manager.Register(ctx, auth); err != nil {
+		t.Fatalf("register auth: %v", err)
+	}
+
+	manager.MarkResult(ctx, Result{
+		AuthID:   auth.ID,
+		Provider: auth.Provider,
+		Model:    "gpt-test",
+		Error:    &Error{HTTPStatus: 503, Message: "custom policy disable"},
+	})
+	disabled, _ := manager.GetByID(auth.ID)
+	if !disabled.Disabled || disabled.Metadata[automaticDisableKey] != true {
+		t.Fatalf("credential was not automatically disabled: %+v", disabled)
+	}
+
+	_, committed, err := manager.Modify(ctx, auth.ID, disabled.RegistrationEpoch, func(current *Auth) error {
+		current.Disabled = false
+		current.Status = StatusActive
+		current.StatusMessage = ""
+		current.Unavailable = false
+		current.LastError = nil
+		current.Metadata["disabled"] = false
+		return nil
+	})
+	if err != nil || !committed {
+		t.Fatalf("manually re-enable auth: committed=%v error=%v", committed, err)
+	}
+
+	reenabled, _ := manager.GetByID(auth.ID)
+	state := reenabled.ModelStates["gpt-test"]
+	if reenabled.Disabled || reenabled.Unavailable || state == nil || state.Status != StatusActive || state.Unavailable || state.LastError != nil || state.StatusMessage != "" {
+		t.Fatalf("stale model error survived re-enable: auth=%+v model=%+v", reenabled, state)
+	}
+	if !IsAuthAvailableForModel(reenabled, "gpt-test", time.Now()) {
+		t.Fatal("re-enabled credential is still unavailable for its model")
+	}
+	available, err := manager.availableAuthsForRouteModel(manager.List(), "codex", "gpt-test", time.Now())
+	if err != nil || len(available) != 1 || available[0].ID != auth.ID {
+		t.Fatalf("scheduler candidates after re-enable = %v, error = %v", available, err)
+	}
+}
+
 func TestCredentialErrorPolicyDisableSurvivesReloadAndRestart(t *testing.T) {
 	ctx := context.Background()
 	store := NewFileCooldownStateStore(t.TempDir())

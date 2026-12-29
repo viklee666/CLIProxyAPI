@@ -3138,7 +3138,7 @@ func applyCredentialResult(ctx context.Context, auth *Auth, result Result, model
 				// terminal until explicitly re-enabled; a late failure must not
 				// overwrite its disabled state or arm a new cooldown.
 			} else if !shouldSkipCredentialCooldown(result.Error) {
-				disableCooling := policy.DisableCooling
+				disableCooling := policy.DisableCooling && (result.Error == nil || result.Error.Code != ErrorCodeCodexUsageQuota)
 				if result.Error != nil && result.Error.Code == ErrorCodeForceCooldown {
 					disableCooling = false
 				}
@@ -3647,7 +3647,7 @@ func applyCredentialResult(ctx context.Context, auth *Auth, result Result, model
 				updateAggregatedAvailability(auth, now)
 			}
 		} else {
-			disableCooling := policy.DisableCooling
+			disableCooling := policy.DisableCooling && (result.Error == nil || result.Error.Code != ErrorCodeCodexUsageQuota)
 			if result.Error != nil && result.Error.Code == ErrorCodeForceCooldown {
 				disableCooling = false
 			}

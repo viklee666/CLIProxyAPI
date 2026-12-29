@@ -275,7 +275,8 @@ func TestManagerSkipsUsageControlPayloadsAndRefreshesSnapshots(t *testing.T) {
 	if manager.snapshotResolver.baseURL != "" ||
 		manager.snapshotResolver.managementKey != "" ||
 		!manager.snapshotResolver.expiresAt.IsZero() ||
-		manager.snapshotResolver.snapshots != nil {
+		manager.snapshotResolver.snapshots != nil ||
+		manager.snapshotResolver.covered != nil {
 		t.Fatalf("snapshot cache was not cleared: %#v", manager.snapshotResolver)
 	}
 }

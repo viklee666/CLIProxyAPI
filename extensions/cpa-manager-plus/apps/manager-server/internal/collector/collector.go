@@ -504,7 +504,7 @@ func (m *Manager) enrichAccountSnapshots(ctx context.Context, cfg RuntimeConfig,
 	}
 	authIndices := make(map[string]struct{})
 	for i := range events {
-		if events[i].AuthIndex == "" || !needsAccountSnapshotEnrichment(events[i]) {
+		if events[i].AuthIndex == "" || !needsAuthSnapshotEnrichment(events[i]) {
 			continue
 		}
 		authIndices[events[i].AuthIndex] = struct{}{}
@@ -517,7 +517,7 @@ func (m *Manager) enrichAccountSnapshots(ctx context.Context, cfg RuntimeConfig,
 		return
 	}
 	for i := range events {
-		if events[i].AuthIndex == "" || !needsAccountSnapshotEnrichment(events[i]) {
+		if events[i].AuthIndex == "" || !needsAuthSnapshotEnrichment(events[i]) {
 			continue
 		}
 		snapshot, ok := snapshots[events[i].AuthIndex]
@@ -551,8 +551,11 @@ func (m *Manager) enrichAccountSnapshots(ctx context.Context, cfg RuntimeConfig,
 	}
 }
 
-func needsAccountSnapshotEnrichment(event usage.Event) bool {
+func needsAuthSnapshotEnrichment(event usage.Event) bool {
 	return event.AccountSnapshot == "" ||
+		event.AuthLabelSnapshot == "" ||
+		event.AuthFileSnapshot == "" ||
+		event.AuthProviderSnapshot == "" ||
 		event.AuthProjectIDSnapshot == ""
 }
 

@@ -1071,10 +1071,14 @@ func reconcileReenabledAuthState(auth, existing *Auth, now time.Time) bool {
 		auth.RefreshError = nil
 		changed = true
 	}
+	automaticErrorDisable := automaticallyDisabled(existing)
 	for _, state := range auth.ModelStates {
-		if state == nil || state.Status != StatusDisabled {
+		if state == nil || (state.Status != StatusDisabled && !automaticErrorDisable) {
 			continue
 		}
+		// An automatic credential-wide disable can leave older model errors
+		// marked as StatusError. Clear them on re-enable so they do not keep
+		// the credential out of scheduling after the disabled flag is removed.
 		resetModelState(state, now)
 		changed = true
 	}
