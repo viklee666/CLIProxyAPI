@@ -736,6 +736,56 @@ func TestServiceDeleteCredentialBindingsPreservesOtherCredentials(t *testing.T) 
 	}
 }
 
+func TestServiceRenameCredentialBindingsPreservesGroups(t *testing.T) {
+	service := newTestService(t)
+	ctx := context.Background()
+	first, errFirst := service.CreateGroup(ctx, GroupCreate{Name: "first"})
+	if errFirst != nil {
+		t.Fatalf("CreateGroup(first) error = %v", errFirst)
+	}
+	second, errSecond := service.CreateGroup(ctx, GroupCreate{Name: "second"})
+	if errSecond != nil {
+		t.Fatalf("CreateGroup(second) error = %v", errSecond)
+	}
+	if errReplace := service.ReplaceCredentialBindings(ctx, CredentialBindingBatch{
+		AuthIndices: []string{"old-auth"},
+		Groups:      []CredentialGroupInput{{GroupID: first.ID, Priority: 20}},
+	}); errReplace != nil {
+		t.Fatalf("bind old credential: %v", errReplace)
+	}
+	if errReplace := service.ReplaceCredentialBindings(ctx, CredentialBindingBatch{
+		AuthIndices: []string{"new-auth"},
+		Groups:      []CredentialGroupInput{{GroupID: second.ID, Priority: 30}},
+	}); errReplace != nil {
+		t.Fatalf("bind new credential: %v", errReplace)
+	}
+
+	if errRename := service.RenameCredentialBindings(ctx, "old-auth", "new-auth"); errRename != nil {
+		t.Fatalf("RenameCredentialBindings() error = %v", errRename)
+	}
+	page, errList := service.ListCredentialBindings(ctx, ListOptions{Page: 1, PageSize: 20})
+	if errList != nil {
+		t.Fatalf("ListCredentialBindings() error = %v", errList)
+	}
+	if page.Total != 2 {
+		t.Fatalf("binding total = %d, want 2", page.Total)
+	}
+	priorities := make(map[int64]int)
+	for _, item := range page.Items {
+		if item.AuthIndex != "new-auth" {
+			t.Fatalf("renamed binding retains old auth index: %+v", item)
+		}
+		priorities[item.GroupID] = item.Priority
+	}
+	if priorities[first.ID] != 20 || priorities[second.ID] != 30 {
+		t.Fatalf("renamed priorities = %#v", priorities)
+	}
+	allowed, priority, overridden := service.ResolveCredentialAccess("old-auth", []int64{first.ID}, false, false)
+	if allowed || priority != 0 || overridden {
+		t.Fatalf("old credential still resolves: (%v, %d, %v)", allowed, priority, overridden)
+	}
+}
+
 func TestServiceReplaceGroupCredentialBindingsPreservesOtherGroups(t *testing.T) {
 	service := newTestService(t)
 	ctx := context.Background()

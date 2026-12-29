@@ -25,6 +25,13 @@ func (h *Handler) deleteClientAccessCredentialBindings(ctx context.Context, auth
 	return deleteClientAccessCredentialBindings(ctx, h.clientAccessService(), authIndices)
 }
 
+func renameClientAccessCredentialBinding(ctx context.Context, service *clientaccess.Service, oldAuthIndex, newAuthIndex string) error {
+	if service == nil || strings.TrimSpace(oldAuthIndex) == "" || strings.TrimSpace(newAuthIndex) == "" || strings.TrimSpace(oldAuthIndex) == strings.TrimSpace(newAuthIndex) {
+		return nil
+	}
+	return service.RenameCredentialBindings(ctx, oldAuthIndex, newAuthIndex)
+}
+
 func deleteClientAccessCredentialBindings(ctx context.Context, service *clientaccess.Service, authIndices []string) error {
 	if service == nil || len(authIndices) == 0 {
 		return nil

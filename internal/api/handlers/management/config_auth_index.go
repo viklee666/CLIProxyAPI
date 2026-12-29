@@ -240,6 +240,20 @@ func (s openAICompatibilityAuthIndexSet) all() []string {
 	return out
 }
 
+func openAICompatibilityAuthIndexRenames(oldEntries, newEntries []config.OpenAICompatibility, liveIndexByID map[string]string) [][2]string {
+	oldSets := openAICompatibilityAuthIndexSets(oldEntries, liveIndexByID)
+	newSets := openAICompatibilityAuthIndexSets(newEntries, liveIndexByID)
+	limit := len(oldSets)
+	if len(newSets) < limit {
+		limit = len(newSets)
+	}
+	renames := make([][2]string, 0)
+	for i := 0; i < limit; i++ {
+		renames = append(renames, authIndexRenames(oldSets[i].all(), newSets[i].all())...)
+	}
+	return renames
+}
+
 func allOpenAICompatibilityAuthIndices(entries []config.OpenAICompatibility, liveIndexByID map[string]string) []string {
 	sets := openAICompatibilityAuthIndexSets(entries, liveIndexByID)
 	out := make([]string, 0, len(sets))
@@ -264,6 +278,44 @@ func allConfigAuthIndices(cfg *config.Config, liveIndexByID map[string]string) [
 		indices = append(indices, configAuthIndex(liveIndexByID, auth))
 	}
 	return indices
+}
+
+// authIndexRenames pairs records that occupy the same provider slot before and
+// after an edit. It is used by full-list saves where the request does not carry
+// a separate record-level patch target.
+func authIndexRenames(oldIndices, newIndices []string) [][2]string {
+	limit := len(oldIndices)
+	if len(newIndices) < limit {
+		limit = len(newIndices)
+	}
+	renames := make([][2]string, 0)
+	newSet := make(map[string]struct{}, len(newIndices))
+	oldSet := make(map[string]struct{}, len(oldIndices))
+	for _, rawIndex := range newIndices {
+		if index := strings.TrimSpace(rawIndex); index != "" {
+			newSet[index] = struct{}{}
+		}
+	}
+	for _, rawIndex := range oldIndices {
+		if index := strings.TrimSpace(rawIndex); index != "" {
+			oldSet[index] = struct{}{}
+		}
+	}
+	for i := 0; i < limit; i++ {
+		oldIndex := strings.TrimSpace(oldIndices[i])
+		newIndex := strings.TrimSpace(newIndices[i])
+		if oldIndex == "" || newIndex == "" || oldIndex == newIndex {
+			continue
+		}
+		if _, stillPresent := newSet[oldIndex]; stillPresent {
+			continue
+		}
+		if _, alreadyPresent := oldSet[newIndex]; alreadyPresent {
+			continue
+		}
+		renames = append(renames, [2]string{oldIndex, newIndex})
+	}
+	return renames
 }
 
 // deletedAuthIndices returns live auth indices present in oldIndices but absent

@@ -257,7 +257,7 @@ export const getProviderConfigKey = (
 ): string => {
   const authIndexKey = normalizeRecentRequestAuthIndex(config.authIndex);
   if (authIndexKey) {
-    return authIndexKey;
+    return `${authIndexKey}::${index}`;
   }
   return `${config.apiKey ?? ''}::${config.baseUrl ?? ''}::${config.proxyUrl ?? ''}::${index}`;
 };
@@ -265,7 +265,7 @@ export const getProviderConfigKey = (
 export const getOpenAIProviderKey = (provider: OpenAIProviderConfig, index: number): string => {
   const authIndexKey = normalizeRecentRequestAuthIndex(provider.authIndex);
   if (authIndexKey) {
-    return authIndexKey;
+    return `${authIndexKey}::${index}`;
   }
   return `${provider.name}::${provider.baseUrl}::${provider.prefix ?? ''}::${index}`;
 };
@@ -273,7 +273,7 @@ export const getOpenAIProviderKey = (provider: OpenAIProviderConfig, index: numb
 export const getOpenAIEntryKey = (entry: ApiKeyEntry, index: number): string => {
   const authIndexKey = normalizeRecentRequestAuthIndex(entry.authIndex);
   if (authIndexKey) {
-    return authIndexKey;
+    return `${authIndexKey}::${index}`;
   }
   return `${entry.apiKey}::${entry.proxyUrl ?? ''}::${index}`;
 };

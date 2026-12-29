@@ -1173,6 +1173,70 @@ func (s *Store) ReplaceCredentialBindings(ctx context.Context, authIndices []str
 	return errReplace
 }
 
+func (s *Store) RenameCredentialBindings(ctx context.Context, oldAuthIndex, newAuthIndex string) (bool, error) {
+	oldAuthIndex = strings.TrimSpace(oldAuthIndex)
+	newAuthIndex = strings.TrimSpace(newAuthIndex)
+	if oldAuthIndex == "" || newAuthIndex == "" || oldAuthIndex == newAuthIndex {
+		return false, nil
+	}
+
+	tx, errBegin := s.db.BeginTx(ctx, nil)
+	if errBegin != nil {
+		return false, errBegin
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	rows, errQuery := tx.QueryContext(ctx, `
+		SELECT group_id, priority, created_at_ms
+		FROM client_access_credential_groups
+		WHERE auth_index = ?`, oldAuthIndex)
+	if errQuery != nil {
+		return false, errQuery
+	}
+	bindings := make([]struct {
+		groupID     int64
+		priority    int
+		createdAtMS int64
+	}, 0)
+	for rows.Next() {
+		var binding struct {
+			groupID     int64
+			priority    int
+			createdAtMS int64
+		}
+		if errScan := rows.Scan(&binding.groupID, &binding.priority, &binding.createdAtMS); errScan != nil {
+			_ = rows.Close()
+			return false, errScan
+		}
+		bindings = append(bindings, binding)
+	}
+	if errRows := rows.Err(); errRows != nil {
+		_ = rows.Close()
+		return false, errRows
+	}
+	if errClose := rows.Close(); errClose != nil {
+		return false, errClose
+	}
+
+	for _, binding := range bindings {
+		if _, errInsert := tx.ExecContext(ctx, `
+			INSERT INTO client_access_credential_groups(auth_index, group_id, priority, created_at_ms)
+			VALUES (?, ?, ?, ?)
+			ON CONFLICT(auth_index, group_id) DO UPDATE SET
+				priority = excluded.priority`,
+			newAuthIndex, binding.groupID, binding.priority, binding.createdAtMS); errInsert != nil {
+			return false, errInsert
+		}
+	}
+	if _, errDelete := tx.ExecContext(ctx, `DELETE FROM client_access_credential_groups WHERE auth_index = ?`, oldAuthIndex); errDelete != nil {
+		return false, errDelete
+	}
+	if errCommit := tx.Commit(); errCommit != nil {
+		return false, errCommit
+	}
+	return len(bindings) > 0, nil
+}
+
 // ReplaceGroupCredentialBindings replaces only the membership rows of groupID.
 // Credentials may remain assigned to any other client groups.
 func (s *Store) ReplaceGroupCredentialBindings(ctx context.Context, groupID int64, authIndices []string, priority int) (CredentialBindingChangeStats, error) {

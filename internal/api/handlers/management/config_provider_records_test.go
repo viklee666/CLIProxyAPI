@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/gin-gonic/gin"
+	"github.com/router-for-me/CLIProxyAPI/v8/internal/clientaccess"
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/config"
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/watcher/synthesizer"
 	coreauth "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/auth"
@@ -190,6 +191,102 @@ func TestPatchCodexKeyMatchesAuthIndexAndUpdatesAllExecutionFields(t *testing.T)
 	projected := h.codexKeysWithAuthIndex()
 	if len(projected) != 1 || projected[0].AuthIndex != authIndex {
 		t.Fatalf("auth index changed after remark update: %#v", projected)
+	}
+}
+
+func TestPatchCodexKeyUsesAuthIndexBeforeCredentialTuple(t *testing.T) {
+	const (
+		apiKey  = "duplicate-key"
+		baseURL = "https://duplicate.example/v1"
+	)
+	idGen := synthesizer.NewStableIDGenerator()
+	manager := coreauth.NewManager(nil, nil, nil)
+	indices := make([]string, 0, 2)
+	for i := 0; i < 2; i++ {
+		authID, _ := idGen.Next("codex:apikey", apiKey, baseURL, "", "", "")
+		auth := &coreauth.Auth{
+			ID:         authID,
+			Provider:   "codex",
+			Attributes: map[string]string{"api_key": apiKey, "base_url": baseURL},
+		}
+		indices = append(indices, auth.EnsureIndex())
+		if _, errRegister := manager.Register(context.Background(), auth); errRegister != nil {
+			t.Fatalf("register auth %d: %v", i, errRegister)
+		}
+	}
+	h := &Handler{
+		cfg: &config.Config{CodexKey: []config.CodexKey{
+			{APIKey: apiKey, BaseURL: baseURL},
+			{APIKey: apiKey, BaseURL: baseURL},
+		}},
+		configFilePath: writeTestConfigFile(t),
+		authManager:    manager,
+	}
+
+	rec := httptest.NewRecorder()
+	ctx, _ := gin.CreateTestContext(rec)
+	ctx.Request = httptest.NewRequest(http.MethodPatch, "/v0/management/codex-api-key", strings.NewReader(`{
+		"match":"`+apiKey+`",
+		"match-base-url":"`+baseURL+`",
+		"match-auth-index":"`+indices[1]+`",
+		"value":{"name":"second"}
+	}`))
+	ctx.Request.Header.Set("Content-Type", "application/json")
+	h.PatchCodexKey(ctx)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want %d; body=%s", rec.Code, http.StatusOK, rec.Body.String())
+	}
+	if h.cfg.CodexKey[0].Name != "" || h.cfg.CodexKey[1].Name != "second" {
+		t.Fatalf("patched duplicate records = %#v", h.cfg.CodexKey)
+	}
+}
+
+func TestPatchCodexKeyMigratesClientAccessBindingWhenIdentityChanges(t *testing.T) {
+	const (
+		apiKey  = "codex-key"
+		baseURL = "https://codex.example/v1"
+	)
+	idGen := synthesizer.NewStableIDGenerator()
+	authID, _ := idGen.Next("codex:apikey", apiKey, baseURL, "", "", "")
+	manager := coreauth.NewManager(nil, nil, nil)
+	auth := &coreauth.Auth{
+		ID:         authID,
+		Provider:   "codex",
+		Attributes: map[string]string{"api_key": apiKey, "base_url": baseURL},
+	}
+	authIndex := auth.EnsureIndex()
+	if _, errRegister := manager.Register(context.Background(), auth); errRegister != nil {
+		t.Fatalf("register auth: %v", errRegister)
+	}
+	service := newBoundClientAccessService(t, []string{authIndex})
+	h := &Handler{
+		cfg:            &config.Config{CodexKey: []config.CodexKey{{APIKey: apiKey, BaseURL: baseURL}}},
+		configFilePath: writeTestConfigFile(t),
+		authManager:    manager,
+		clientAccess:   service,
+	}
+
+	rec := httptest.NewRecorder()
+	ctx, _ := gin.CreateTestContext(rec)
+	ctx.Request = httptest.NewRequest(http.MethodPatch, "/v0/management/codex-api-key", strings.NewReader(`{
+		"match-auth-index":"`+authIndex+`",
+		"value":{"api-key":"updated-key","base-url":"https://updated.example/v1"}
+	}`))
+	ctx.Request.Header.Set("Content-Type", "application/json")
+	h.PatchCodexKey(ctx)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want %d; body=%s", rec.Code, http.StatusOK, rec.Body.String())
+	}
+	newEntries := h.codexKeysWithAuthIndex()
+	if len(newEntries) != 1 || newEntries[0].AuthIndex == "" || newEntries[0].AuthIndex == authIndex {
+		t.Fatalf("updated auth indices = %#v, old=%q", newEntries, authIndex)
+	}
+	page, errList := service.ListCredentialBindings(context.Background(), clientaccess.ListOptions{Page: 1, PageSize: 20})
+	if errList != nil {
+		t.Fatalf("ListCredentialBindings() error = %v", errList)
+	}
+	if page.Total != 1 || page.Items[0].AuthIndex != newEntries[0].AuthIndex {
+		t.Fatalf("migrated bindings = %+v, new auth index = %q", page.Items, newEntries[0].AuthIndex)
 	}
 }
 

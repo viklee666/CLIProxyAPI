@@ -160,6 +160,21 @@ describe('buildProviderRows', () => {
     expect(openaiRow?.stats).toEqual({ success: 3, failure: 3 });
   });
 
+  it('keeps row keys unique when duplicate records share an auth index', () => {
+    const rows = buildProviderRows({
+      ...emptyInput,
+      codex: [
+        { apiKey: 'sk-one', baseUrl: 'https://same.example.com/v1', authIndex: 'shared-auth' },
+        { apiKey: 'sk-two', baseUrl: 'https://same.example.com/v1', authIndex: 'shared-auth' },
+      ],
+    });
+
+    expect(rows.map((row) => row.key)).toEqual([
+      'codex:shared-auth::0',
+      'codex:shared-auth::1',
+    ]);
+  });
+
   it('keeps row keys unique across kinds with identical configs', () => {
     const config: ProviderKeyConfig = {
       apiKey: 'sk-same',

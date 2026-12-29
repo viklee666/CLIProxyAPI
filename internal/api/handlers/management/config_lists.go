@@ -258,7 +258,8 @@ func (h *Handler) PutGeminiKeys(c *gin.Context) {
 	oldAuthIndices := apiKeyConfigAuthIndices(h.cfg.GeminiKey, "gemini:apikey", liveIndexByID)
 	h.cfg.GeminiKey = append([]config.GeminiKey(nil), arr...)
 	h.cfg.SanitizeGeminiKeys()
-	h.persistLockedWithDeletedAuthIndices(c, deletedAuthIndices(oldAuthIndices, apiKeyConfigAuthIndices(h.cfg.GeminiKey, "gemini:apikey", liveIndexByID)))
+	newAuthIndices := apiKeyConfigAuthIndices(h.cfg.GeminiKey, "gemini:apikey", liveIndexByID)
+	h.persistLockedWithCredentialChanges(c, authIndexRenames(oldAuthIndices, newAuthIndices), deletedAuthIndices(oldAuthIndices, newAuthIndices))
 }
 func (h *Handler) PatchGeminiKey(c *gin.Context) {
 	type geminiKeyPatch struct {
@@ -300,7 +301,7 @@ func (h *Handler) PatchGeminiKey(c *gin.Context) {
 	if body.Index != nil && *body.Index >= 0 && *body.Index < len(h.cfg.GeminiKey) {
 		targetIndex = *body.Index
 	}
-	if targetIndex == -1 && body.Match != nil {
+	if targetIndex == -1 && body.MatchAuthIndex == nil && body.Match != nil {
 		match := strings.TrimSpace(*body.Match)
 		if match != "" {
 			baseRaw, hasBase := c.GetQuery("base-url")
@@ -324,12 +325,19 @@ func (h *Handler) PatchGeminiKey(c *gin.Context) {
 			}
 		}
 	}
-	if targetIndex == -1 && body.MatchAuthIndex != nil {
-		targetIndex = findAPIKeyConfigIndexByAuthIndex(h.cfg.GeminiKey, "gemini:apikey", *body.MatchAuthIndex, liveIndexByID)
+	if body.MatchAuthIndex != nil {
+		if authTarget := findAPIKeyConfigIndexByAuthIndex(h.cfg.GeminiKey, "gemini:apikey", *body.MatchAuthIndex, liveIndexByID); authTarget >= 0 {
+			targetIndex = authTarget
+		}
 	}
 	if targetIndex == -1 {
 		c.JSON(404, gin.H{"error": "item not found"})
 		return
+	}
+	authIndicesBefore := apiKeyConfigAuthIndices(h.cfg.GeminiKey, "gemini:apikey", liveIndexByID)
+	oldAuthIndex := ""
+	if targetIndex < len(authIndicesBefore) {
+		oldAuthIndex = authIndicesBefore[targetIndex]
 	}
 
 	entry := h.cfg.GeminiKey[targetIndex]
@@ -390,7 +398,12 @@ func (h *Handler) PatchGeminiKey(c *gin.Context) {
 	}
 	h.cfg.GeminiKey[targetIndex] = entry
 	h.cfg.SanitizeGeminiKeys()
-	h.persistLocked(c)
+	authIndicesAfter := apiKeyConfigAuthIndices(h.cfg.GeminiKey, "gemini:apikey", liveIndexByID)
+	newAuthIndex := ""
+	if targetIndex < len(authIndicesAfter) {
+		newAuthIndex = authIndicesAfter[targetIndex]
+	}
+	h.persistLockedWithCredentialChanges(c, [][2]string{{oldAuthIndex, newAuthIndex}}, nil)
 }
 
 func (h *Handler) DeleteGeminiKey(c *gin.Context) {
@@ -494,7 +507,8 @@ func (h *Handler) PutInteractionsKeys(c *gin.Context) {
 	oldAuthIndices := apiKeyConfigAuthIndices(h.cfg.InteractionsKey, "gemini-interactions:apikey", liveIndexByID)
 	h.cfg.InteractionsKey = append([]config.GeminiKey(nil), arr...)
 	h.cfg.SanitizeInteractionsKeys()
-	h.persistLockedWithDeletedAuthIndices(c, deletedAuthIndices(oldAuthIndices, apiKeyConfigAuthIndices(h.cfg.InteractionsKey, "gemini-interactions:apikey", liveIndexByID)))
+	newAuthIndices := apiKeyConfigAuthIndices(h.cfg.InteractionsKey, "gemini-interactions:apikey", liveIndexByID)
+	h.persistLockedWithCredentialChanges(c, authIndexRenames(oldAuthIndices, newAuthIndices), deletedAuthIndices(oldAuthIndices, newAuthIndices))
 }
 func (h *Handler) PatchInteractionsKey(c *gin.Context) {
 	type geminiKeyPatch struct {
@@ -536,7 +550,7 @@ func (h *Handler) PatchInteractionsKey(c *gin.Context) {
 	if body.Index != nil && *body.Index >= 0 && *body.Index < len(h.cfg.InteractionsKey) {
 		targetIndex = *body.Index
 	}
-	if targetIndex == -1 && body.Match != nil {
+	if targetIndex == -1 && body.MatchAuthIndex == nil && body.Match != nil {
 		match := strings.TrimSpace(*body.Match)
 		if match != "" {
 			baseRaw, hasBase := c.GetQuery("base-url")
@@ -560,12 +574,19 @@ func (h *Handler) PatchInteractionsKey(c *gin.Context) {
 			}
 		}
 	}
-	if targetIndex == -1 && body.MatchAuthIndex != nil {
-		targetIndex = findAPIKeyConfigIndexByAuthIndex(h.cfg.InteractionsKey, "gemini-interactions:apikey", *body.MatchAuthIndex, liveIndexByID)
+	if body.MatchAuthIndex != nil {
+		if authTarget := findAPIKeyConfigIndexByAuthIndex(h.cfg.InteractionsKey, "gemini-interactions:apikey", *body.MatchAuthIndex, liveIndexByID); authTarget >= 0 {
+			targetIndex = authTarget
+		}
 	}
 	if targetIndex == -1 {
 		c.JSON(404, gin.H{"error": "item not found"})
 		return
+	}
+	authIndicesBefore := apiKeyConfigAuthIndices(h.cfg.InteractionsKey, "gemini-interactions:apikey", liveIndexByID)
+	oldAuthIndex := ""
+	if targetIndex < len(authIndicesBefore) {
+		oldAuthIndex = authIndicesBefore[targetIndex]
 	}
 
 	entry := h.cfg.InteractionsKey[targetIndex]
@@ -626,7 +647,12 @@ func (h *Handler) PatchInteractionsKey(c *gin.Context) {
 	}
 	h.cfg.InteractionsKey[targetIndex] = entry
 	h.cfg.SanitizeInteractionsKeys()
-	h.persistLocked(c)
+	authIndicesAfter := apiKeyConfigAuthIndices(h.cfg.InteractionsKey, "gemini-interactions:apikey", liveIndexByID)
+	newAuthIndex := ""
+	if targetIndex < len(authIndicesAfter) {
+		newAuthIndex = authIndicesAfter[targetIndex]
+	}
+	h.persistLockedWithCredentialChanges(c, [][2]string{{oldAuthIndex, newAuthIndex}}, nil)
 }
 
 func (h *Handler) DeleteInteractionsKey(c *gin.Context) {
@@ -765,7 +791,8 @@ func (h *Handler) PutClaudeKeys(c *gin.Context) {
 	oldAuthIndices := apiKeyConfigAuthIndices(h.cfg.ClaudeKey, "claude:apikey", liveIndexByID)
 	h.cfg.ClaudeKey = arr
 	h.cfg.SanitizeClaudeKeys()
-	h.persistLockedWithDeletedAuthIndices(c, deletedAuthIndices(oldAuthIndices, apiKeyConfigAuthIndices(h.cfg.ClaudeKey, "claude:apikey", liveIndexByID)))
+	newAuthIndices := apiKeyConfigAuthIndices(h.cfg.ClaudeKey, "claude:apikey", liveIndexByID)
+	h.persistLockedWithCredentialChanges(c, authIndexRenames(oldAuthIndices, newAuthIndices), deletedAuthIndices(oldAuthIndices, newAuthIndices))
 }
 func (h *Handler) PatchClaudeKey(c *gin.Context) {
 	type claudeKeyPatch struct {
@@ -820,12 +847,19 @@ func (h *Handler) PatchClaudeKey(c *gin.Context) {
 			}
 		}
 	}
-	if targetIndex == -1 && body.MatchAuthIndex != nil {
-		targetIndex = findAPIKeyConfigIndexByAuthIndex(h.cfg.ClaudeKey, "claude:apikey", *body.MatchAuthIndex, liveIndexByID)
+	if body.MatchAuthIndex != nil {
+		if authTarget := findAPIKeyConfigIndexByAuthIndex(h.cfg.ClaudeKey, "claude:apikey", *body.MatchAuthIndex, liveIndexByID); authTarget >= 0 {
+			targetIndex = authTarget
+		}
 	}
 	if targetIndex == -1 {
 		c.JSON(404, gin.H{"error": "item not found"})
 		return
+	}
+	authIndicesBefore := apiKeyConfigAuthIndices(h.cfg.ClaudeKey, "claude:apikey", liveIndexByID)
+	oldAuthIndex := ""
+	if targetIndex < len(authIndicesBefore) {
+		oldAuthIndex = authIndicesBefore[targetIndex]
 	}
 
 	oldEntry := h.cfg.ClaudeKey[targetIndex]
@@ -945,7 +979,12 @@ func (h *Handler) PatchClaudeKey(c *gin.Context) {
 	normalizeClaudeKey(&entry)
 	h.cfg.ClaudeKey[targetIndex] = entry
 	h.cfg.SanitizeClaudeKeys()
-	h.persistLocked(c)
+	authIndicesAfter := apiKeyConfigAuthIndices(h.cfg.ClaudeKey, "claude:apikey", liveIndexByID)
+	newAuthIndex := ""
+	if targetIndex < len(authIndicesAfter) {
+		newAuthIndex = authIndicesAfter[targetIndex]
+	}
+	h.persistLockedWithCredentialChanges(c, [][2]string{{oldAuthIndex, newAuthIndex}}, nil)
 }
 
 func (h *Handler) DeleteClaudeKey(c *gin.Context) {
@@ -1050,9 +1089,12 @@ func (h *Handler) PutOpenAICompat(c *gin.Context) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	oldAuthIndices := allOpenAICompatibilityAuthIndices(h.cfg.OpenAICompatibility, liveIndexByID)
+	oldEntries := append([]config.OpenAICompatibility(nil), h.cfg.OpenAICompatibility...)
 	h.cfg.OpenAICompatibility = filtered
 	h.cfg.SanitizeOpenAICompatibility()
-	h.persistLockedWithDeletedAuthIndices(c, deletedAuthIndices(oldAuthIndices, allOpenAICompatibilityAuthIndices(h.cfg.OpenAICompatibility, liveIndexByID)))
+	newAuthIndices := allOpenAICompatibilityAuthIndices(h.cfg.OpenAICompatibility, liveIndexByID)
+	renames := openAICompatibilityAuthIndexRenames(oldEntries, h.cfg.OpenAICompatibility, liveIndexByID)
+	h.persistLockedWithCredentialChanges(c, renames, deletedAuthIndices(oldAuthIndices, newAuthIndices))
 }
 func (h *Handler) PatchOpenAICompat(c *gin.Context) {
 	type openAICompatPatch struct {
@@ -1164,11 +1206,14 @@ func (h *Handler) PatchOpenAICompat(c *gin.Context) {
 	if body.Value.RequestScopedErrors != nil {
 		entry.RequestScopedErrors = append([]config.RequestScopedErrorRule(nil), *body.Value.RequestScopedErrors...)
 	}
-	oldAuthIndices := allOpenAICompatibilityAuthIndices(h.cfg.OpenAICompatibility, liveIndexByID)
+	oldEntries := append([]config.OpenAICompatibility(nil), h.cfg.OpenAICompatibility...)
+	oldAuthIndices := allOpenAICompatibilityAuthIndices(oldEntries, liveIndexByID)
 	normalizeOpenAICompatibilityEntry(&entry)
 	h.cfg.OpenAICompatibility[targetIndex] = entry
 	h.cfg.SanitizeOpenAICompatibility()
-	h.persistLockedWithDeletedAuthIndices(c, deletedAuthIndices(oldAuthIndices, allOpenAICompatibilityAuthIndices(h.cfg.OpenAICompatibility, liveIndexByID)))
+	newAuthIndices := allOpenAICompatibilityAuthIndices(h.cfg.OpenAICompatibility, liveIndexByID)
+	renames := openAICompatibilityAuthIndexRenames(oldEntries, h.cfg.OpenAICompatibility, liveIndexByID)
+	h.persistLockedWithCredentialChanges(c, renames, deletedAuthIndices(oldAuthIndices, newAuthIndices))
 }
 
 func (h *Handler) DeleteOpenAICompat(c *gin.Context) {
@@ -1243,7 +1288,8 @@ func (h *Handler) PutVertexCompatKeys(c *gin.Context) {
 	oldAuthIndices := vertexConfigAuthIndices(h.cfg.VertexCompatAPIKey, liveIndexByID)
 	h.cfg.VertexCompatAPIKey = append([]config.VertexCompatKey(nil), arr...)
 	h.cfg.SanitizeVertexCompatKeys()
-	h.persistLockedWithDeletedAuthIndices(c, deletedAuthIndices(oldAuthIndices, vertexConfigAuthIndices(h.cfg.VertexCompatAPIKey, liveIndexByID)))
+	newAuthIndices := vertexConfigAuthIndices(h.cfg.VertexCompatAPIKey, liveIndexByID)
+	h.persistLockedWithCredentialChanges(c, authIndexRenames(oldAuthIndices, newAuthIndices), deletedAuthIndices(oldAuthIndices, newAuthIndices))
 }
 func (h *Handler) PatchVertexCompatKey(c *gin.Context) {
 	type vertexCompatPatch struct {
@@ -1296,12 +1342,19 @@ func (h *Handler) PatchVertexCompatKey(c *gin.Context) {
 			}
 		}
 	}
-	if targetIndex == -1 && body.MatchAuthIndex != nil {
-		targetIndex = findVertexConfigIndexByAuthIndex(h.cfg.VertexCompatAPIKey, *body.MatchAuthIndex, liveIndexByID)
+	if body.MatchAuthIndex != nil {
+		if authTarget := findVertexConfigIndexByAuthIndex(h.cfg.VertexCompatAPIKey, *body.MatchAuthIndex, liveIndexByID); authTarget >= 0 {
+			targetIndex = authTarget
+		}
 	}
 	if targetIndex == -1 {
 		c.JSON(404, gin.H{"error": "item not found"})
 		return
+	}
+	authIndicesBefore := vertexConfigAuthIndices(h.cfg.VertexCompatAPIKey, liveIndexByID)
+	oldAuthIndex := ""
+	if targetIndex < len(authIndicesBefore) {
+		oldAuthIndex = authIndicesBefore[targetIndex]
 	}
 
 	entry := h.cfg.VertexCompatAPIKey[targetIndex]
@@ -1364,7 +1417,12 @@ func (h *Handler) PatchVertexCompatKey(c *gin.Context) {
 	normalizeVertexCompatKey(&entry)
 	h.cfg.VertexCompatAPIKey[targetIndex] = entry
 	h.cfg.SanitizeVertexCompatKeys()
-	h.persistLocked(c)
+	authIndicesAfter := vertexConfigAuthIndices(h.cfg.VertexCompatAPIKey, liveIndexByID)
+	newAuthIndex := ""
+	if targetIndex < len(authIndicesAfter) {
+		newAuthIndex = authIndicesAfter[targetIndex]
+	}
+	h.persistLockedWithCredentialChanges(c, [][2]string{{oldAuthIndex, newAuthIndex}}, nil)
 }
 
 func (h *Handler) DeleteVertexCompatKey(c *gin.Context) {
@@ -1872,7 +1930,8 @@ func (h *Handler) PutCodexKeys(c *gin.Context) {
 	oldAuthIndices := apiKeyConfigAuthIndices(h.cfg.CodexKey, "codex:apikey", liveIndexByID)
 	h.cfg.CodexKey = filtered
 	h.cfg.SanitizeCodexKeys()
-	h.persistLockedWithDeletedAuthIndices(c, deletedAuthIndices(oldAuthIndices, apiKeyConfigAuthIndices(h.cfg.CodexKey, "codex:apikey", liveIndexByID)))
+	newAuthIndices := apiKeyConfigAuthIndices(h.cfg.CodexKey, "codex:apikey", liveIndexByID)
+	h.persistLockedWithCredentialChanges(c, authIndexRenames(oldAuthIndices, newAuthIndices), deletedAuthIndices(oldAuthIndices, newAuthIndices))
 }
 func (h *Handler) PatchCodexKey(c *gin.Context) {
 	type codexKeyPatch struct {
@@ -1920,6 +1979,9 @@ func (h *Handler) PatchCodexKey(c *gin.Context) {
 	if body.Index != nil && *body.Index >= 0 && *body.Index < len(h.cfg.CodexKey) {
 		targetIndex = *body.Index
 	}
+	if targetIndex == -1 && body.MatchAuthIndex != nil {
+		targetIndex = findAPIKeyConfigIndexByAuthIndex(h.cfg.CodexKey, "codex:apikey", *body.MatchAuthIndex, liveIndexByID)
+	}
 	if targetIndex == -1 && body.Match != nil {
 		match := strings.TrimSpace(*body.Match)
 		for i := range h.cfg.CodexKey {
@@ -1929,12 +1991,14 @@ func (h *Handler) PatchCodexKey(c *gin.Context) {
 			}
 		}
 	}
-	if targetIndex == -1 && body.MatchAuthIndex != nil {
-		targetIndex = findAPIKeyConfigIndexByAuthIndex(h.cfg.CodexKey, "codex:apikey", *body.MatchAuthIndex, liveIndexByID)
-	}
 	if targetIndex == -1 {
 		c.JSON(404, gin.H{"error": "item not found"})
 		return
+	}
+	authIndicesBefore := apiKeyConfigAuthIndices(h.cfg.CodexKey, "codex:apikey", liveIndexByID)
+	oldAuthIndex := ""
+	if targetIndex < len(authIndicesBefore) {
+		oldAuthIndex = authIndicesBefore[targetIndex]
 	}
 
 	entry := h.cfg.CodexKey[targetIndex]
@@ -2015,7 +2079,12 @@ func (h *Handler) PatchCodexKey(c *gin.Context) {
 	normalizeCodexKey(&entry)
 	h.cfg.CodexKey[targetIndex] = entry
 	h.cfg.SanitizeCodexKeys()
-	h.persistLocked(c)
+	authIndicesAfter := apiKeyConfigAuthIndices(h.cfg.CodexKey, "codex:apikey", liveIndexByID)
+	newAuthIndex := ""
+	if targetIndex < len(authIndicesAfter) {
+		newAuthIndex = authIndicesAfter[targetIndex]
+	}
+	h.persistLockedWithCredentialChanges(c, [][2]string{{oldAuthIndex, newAuthIndex}}, nil)
 }
 
 func (h *Handler) DeleteCodexKey(c *gin.Context) {
@@ -2121,7 +2190,8 @@ func (h *Handler) PutXAIKeys(c *gin.Context) {
 	oldAuthIndices := apiKeyConfigAuthIndices(h.cfg.XAIKey, "xai:apikey", liveIndexByID)
 	h.cfg.XAIKey = filtered
 	h.cfg.SanitizeXAIKeys()
-	h.persistLockedWithDeletedAuthIndices(c, deletedAuthIndices(oldAuthIndices, apiKeyConfigAuthIndices(h.cfg.XAIKey, "xai:apikey", liveIndexByID)))
+	newAuthIndices := apiKeyConfigAuthIndices(h.cfg.XAIKey, "xai:apikey", liveIndexByID)
+	h.persistLockedWithCredentialChanges(c, authIndexRenames(oldAuthIndices, newAuthIndices), deletedAuthIndices(oldAuthIndices, newAuthIndices))
 }
 
 func (h *Handler) PatchXAIKey(c *gin.Context) {
@@ -2174,12 +2244,19 @@ func (h *Handler) PatchXAIKey(c *gin.Context) {
 			}
 		}
 	}
-	if targetIndex == -1 && body.MatchAuthIndex != nil {
-		targetIndex = findAPIKeyConfigIndexByAuthIndex(h.cfg.XAIKey, "xai:apikey", *body.MatchAuthIndex, liveIndexByID)
+	if body.MatchAuthIndex != nil {
+		if authTarget := findAPIKeyConfigIndexByAuthIndex(h.cfg.XAIKey, "xai:apikey", *body.MatchAuthIndex, liveIndexByID); authTarget >= 0 {
+			targetIndex = authTarget
+		}
 	}
 	if targetIndex == -1 {
 		c.JSON(404, gin.H{"error": "item not found"})
 		return
+	}
+	authIndicesBefore := apiKeyConfigAuthIndices(h.cfg.XAIKey, "xai:apikey", liveIndexByID)
+	oldAuthIndex := ""
+	if targetIndex < len(authIndicesBefore) {
+		oldAuthIndex = authIndicesBefore[targetIndex]
 	}
 
 	entry := h.cfg.XAIKey[targetIndex]
@@ -2245,7 +2322,12 @@ func (h *Handler) PatchXAIKey(c *gin.Context) {
 	normalizeCodexKey(&entry)
 	h.cfg.XAIKey[targetIndex] = entry
 	h.cfg.SanitizeXAIKeys()
-	h.persistLocked(c)
+	authIndicesAfter := apiKeyConfigAuthIndices(h.cfg.XAIKey, "xai:apikey", liveIndexByID)
+	newAuthIndex := ""
+	if targetIndex < len(authIndicesAfter) {
+		newAuthIndex = authIndicesAfter[targetIndex]
+	}
+	h.persistLockedWithCredentialChanges(c, [][2]string{{oldAuthIndex, newAuthIndex}}, nil)
 }
 
 func (h *Handler) DeleteXAIKey(c *gin.Context) {

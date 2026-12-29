@@ -48,7 +48,8 @@ func (h *Handler) saveDecisionsKeysLocked(c *gin.Context, entries []config.Decis
 	}
 	oldIndices := decisionsConfigAuthIndices(h.cfg.DecisionsKey, live)
 	h.cfg.DecisionsKey = candidate.DecisionsKey
-	h.persistLockedWithDeletedAuthIndices(c, deletedAuthIndices(oldIndices, decisionsConfigAuthIndices(h.cfg.DecisionsKey, live)))
+	newIndices := decisionsConfigAuthIndices(h.cfg.DecisionsKey, live)
+	h.persistLockedWithCredentialChanges(c, authIndexRenames(oldIndices, newIndices), deletedAuthIndices(oldIndices, newIndices))
 }
 
 func (h *Handler) PostDecisionsKey(c *gin.Context) {

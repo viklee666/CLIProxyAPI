@@ -761,6 +761,21 @@ func (s *Service) ReplaceCredentialBindingsWithStats(ctx context.Context, input 
 	return stats, nil
 }
 
+// RenameCredentialBindings moves all client group memberships to a credential's new auth index.
+func (s *Service) RenameCredentialBindings(ctx context.Context, oldAuthIndex, newAuthIndex string) error {
+	if s == nil || s.store == nil {
+		return nil
+	}
+	updated, errRename := s.store.RenameCredentialBindings(ctx, oldAuthIndex, newAuthIndex)
+	if errRename != nil {
+		return errRename
+	}
+	if !updated {
+		return nil
+	}
+	return s.reload(ctx)
+}
+
 // DeleteCredentialBindings removes all client group memberships for the auth indices.
 func (s *Service) DeleteCredentialBindings(ctx context.Context, authIndices []string) error {
 	_, errDelete := s.ReplaceCredentialBindingsWithStats(ctx, CredentialBindingBatch{AuthIndices: authIndices})
