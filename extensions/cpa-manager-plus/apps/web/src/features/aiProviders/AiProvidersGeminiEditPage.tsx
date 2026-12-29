@@ -516,7 +516,7 @@ export function AiProvidersGeminiEditPage() {
       };
 
       if (editIndex !== null) {
-        await providersApi.updateGeminiKey(configs[editIndex], payload);
+        await providersApi.updateGeminiKey(configs[editIndex], payload, editIndex);
       } else {
         await providersApi.createGeminiKey(payload);
       }

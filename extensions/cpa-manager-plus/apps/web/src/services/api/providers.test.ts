@@ -146,6 +146,20 @@ describe('providersApi request limits', () => {
 });
 
 describe('providersApi auth-index preservation', () => {
+  it('sends the original record index when updating a duplicate identity', async () => {
+    const original: ProviderKeyConfig = {
+      apiKey: 'same-key',
+      baseUrl: 'https://same.example',
+      authIndex: 'shared-auth',
+    };
+    await providersApi.updateCodexConfig(original, { ...original, name: 'second' }, 1);
+
+    expect(mocks.patch).toHaveBeenCalledWith(
+      '/codex-api-key',
+      expect.objectContaining({ index: 1, 'match-auth-index': 'shared-auth' })
+    );
+  });
+
   it('normalizes provider remark names from management responses', async () => {
     mocks.get
       .mockResolvedValueOnce({

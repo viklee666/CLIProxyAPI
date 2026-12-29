@@ -284,7 +284,7 @@ export function AiProvidersVertexEditPage() {
       };
 
       if (editIndex !== null) {
-        await providersApi.updateVertexConfig(configs[editIndex], payload);
+        await providersApi.updateVertexConfig(configs[editIndex], payload, editIndex);
       } else {
         await providersApi.createVertexConfig(payload);
       }

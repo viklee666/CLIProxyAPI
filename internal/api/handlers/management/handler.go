@@ -550,6 +550,13 @@ func (h *Handler) persistLockedWithDeletedAuthIndices(c *gin.Context, authIndice
 // migrations before removing bindings for records that were actually deleted.
 // The caller must hold h.mu.
 func (h *Handler) persistLockedWithCredentialChanges(c *gin.Context, renames [][2]string, deletedAuthIndices []string) bool {
+	return h.persistLockedWithCredentialMigrations(c, renames, nil, deletedAuthIndices)
+}
+
+// persistLockedWithCredentialMigrations persists config and applies auth-index
+// moves or copies before removing bindings for records that were deleted.
+// The caller must hold h.mu.
+func (h *Handler) persistLockedWithCredentialMigrations(c *gin.Context, renames, copies [][2]string, deletedAuthIndices []string) bool {
 	// Preserve comments when writing
 	if err := config.SaveConfigPreserveComments(h.configFilePath, h.cfg, c.GetBool(ConfigV8ContextKey)); err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": fmt.Sprintf("failed to save config: %v", err)})
@@ -563,6 +570,13 @@ func (h *Handler) persistLockedWithCredentialChanges(c *gin.Context, renames [][
 	for _, rename := range renames {
 		if errRename := renameClientAccessCredentialBinding(reqCtx, h.clientAccess, rename[0], rename[1]); errRename != nil {
 			c.JSON(http.StatusInternalServerError, gin.H{"error": fmt.Sprintf("failed to migrate client access credential bindings: %v", errRename)})
+			h.reloadConfigAfterManagementSaveAsync(reqCtx, snapshot)
+			return false
+		}
+	}
+	for _, migration := range copies {
+		if errCopy := copyClientAccessCredentialBinding(reqCtx, h.clientAccess, migration[0], migration[1]); errCopy != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": fmt.Sprintf("failed to copy client access credential bindings: %v", errCopy)})
 			h.reloadConfigAfterManagementSaveAsync(reqCtx, snapshot)
 			return false
 		}

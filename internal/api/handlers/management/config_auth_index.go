@@ -318,6 +318,22 @@ func authIndexRenames(oldIndices, newIndices []string) [][2]string {
 	return renames
 }
 
+// authIndexMigrations returns a move when the old auth index no longer exists,
+// or a copy when another record still uses the old index.
+func authIndexMigrations(oldIndex, newIndex string, currentIndices []string) (renames, copies [][2]string) {
+	oldIndex = strings.TrimSpace(oldIndex)
+	newIndex = strings.TrimSpace(newIndex)
+	if oldIndex == "" || newIndex == "" || oldIndex == newIndex {
+		return nil, nil
+	}
+	for _, currentIndex := range currentIndices {
+		if strings.TrimSpace(currentIndex) == oldIndex {
+			return nil, [][2]string{{oldIndex, newIndex}}
+		}
+	}
+	return [][2]string{{oldIndex, newIndex}}, nil
+}
+
 // deletedAuthIndices returns live auth indices present in oldIndices but absent
 // from newIndices so client-group bindings can be dropped with a full replace.
 func deletedAuthIndices(oldIndices, newIndices []string) []string {

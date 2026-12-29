@@ -325,7 +325,7 @@ func (h *Handler) PatchGeminiKey(c *gin.Context) {
 			}
 		}
 	}
-	if body.MatchAuthIndex != nil {
+	if targetIndex == -1 && body.MatchAuthIndex != nil {
 		if authTarget := findAPIKeyConfigIndexByAuthIndex(h.cfg.GeminiKey, "gemini:apikey", *body.MatchAuthIndex, liveIndexByID); authTarget >= 0 {
 			targetIndex = authTarget
 		}
@@ -403,7 +403,8 @@ func (h *Handler) PatchGeminiKey(c *gin.Context) {
 	if targetIndex < len(authIndicesAfter) {
 		newAuthIndex = authIndicesAfter[targetIndex]
 	}
-	h.persistLockedWithCredentialChanges(c, [][2]string{{oldAuthIndex, newAuthIndex}}, nil)
+	renames, copies := authIndexMigrations(oldAuthIndex, newAuthIndex, authIndicesAfter)
+	h.persistLockedWithCredentialMigrations(c, renames, copies, nil)
 }
 
 func (h *Handler) DeleteGeminiKey(c *gin.Context) {
@@ -574,7 +575,7 @@ func (h *Handler) PatchInteractionsKey(c *gin.Context) {
 			}
 		}
 	}
-	if body.MatchAuthIndex != nil {
+	if targetIndex == -1 && body.MatchAuthIndex != nil {
 		if authTarget := findAPIKeyConfigIndexByAuthIndex(h.cfg.InteractionsKey, "gemini-interactions:apikey", *body.MatchAuthIndex, liveIndexByID); authTarget >= 0 {
 			targetIndex = authTarget
 		}
@@ -652,7 +653,8 @@ func (h *Handler) PatchInteractionsKey(c *gin.Context) {
 	if targetIndex < len(authIndicesAfter) {
 		newAuthIndex = authIndicesAfter[targetIndex]
 	}
-	h.persistLockedWithCredentialChanges(c, [][2]string{{oldAuthIndex, newAuthIndex}}, nil)
+	renames, copies := authIndexMigrations(oldAuthIndex, newAuthIndex, authIndicesAfter)
+	h.persistLockedWithCredentialMigrations(c, renames, copies, nil)
 }
 
 func (h *Handler) DeleteInteractionsKey(c *gin.Context) {
@@ -838,7 +840,7 @@ func (h *Handler) PatchClaudeKey(c *gin.Context) {
 	if body.Index != nil && *body.Index >= 0 && *body.Index < len(h.cfg.ClaudeKey) {
 		targetIndex = *body.Index
 	}
-	if targetIndex == -1 && body.Match != nil {
+	if targetIndex == -1 && body.MatchAuthIndex == nil && body.Match != nil {
 		match := strings.TrimSpace(*body.Match)
 		for i := range h.cfg.ClaudeKey {
 			if h.cfg.ClaudeKey[i].APIKey == match && (body.MatchBaseURL == nil || strings.TrimSpace(h.cfg.ClaudeKey[i].BaseURL) == strings.TrimSpace(*body.MatchBaseURL)) {
@@ -847,7 +849,7 @@ func (h *Handler) PatchClaudeKey(c *gin.Context) {
 			}
 		}
 	}
-	if body.MatchAuthIndex != nil {
+	if targetIndex == -1 && body.MatchAuthIndex != nil {
 		if authTarget := findAPIKeyConfigIndexByAuthIndex(h.cfg.ClaudeKey, "claude:apikey", *body.MatchAuthIndex, liveIndexByID); authTarget >= 0 {
 			targetIndex = authTarget
 		}
@@ -984,7 +986,8 @@ func (h *Handler) PatchClaudeKey(c *gin.Context) {
 	if targetIndex < len(authIndicesAfter) {
 		newAuthIndex = authIndicesAfter[targetIndex]
 	}
-	h.persistLockedWithCredentialChanges(c, [][2]string{{oldAuthIndex, newAuthIndex}}, nil)
+	renames, copies := authIndexMigrations(oldAuthIndex, newAuthIndex, authIndicesAfter)
+	h.persistLockedWithCredentialMigrations(c, renames, copies, nil)
 }
 
 func (h *Handler) DeleteClaudeKey(c *gin.Context) {
@@ -1331,7 +1334,7 @@ func (h *Handler) PatchVertexCompatKey(c *gin.Context) {
 	if body.Index != nil && *body.Index >= 0 && *body.Index < len(h.cfg.VertexCompatAPIKey) {
 		targetIndex = *body.Index
 	}
-	if targetIndex == -1 && body.Match != nil {
+	if targetIndex == -1 && body.MatchAuthIndex == nil && body.Match != nil {
 		match := strings.TrimSpace(*body.Match)
 		if match != "" {
 			for i := range h.cfg.VertexCompatAPIKey {
@@ -1342,7 +1345,7 @@ func (h *Handler) PatchVertexCompatKey(c *gin.Context) {
 			}
 		}
 	}
-	if body.MatchAuthIndex != nil {
+	if targetIndex == -1 && body.MatchAuthIndex != nil {
 		if authTarget := findVertexConfigIndexByAuthIndex(h.cfg.VertexCompatAPIKey, *body.MatchAuthIndex, liveIndexByID); authTarget >= 0 {
 			targetIndex = authTarget
 		}
@@ -1422,7 +1425,8 @@ func (h *Handler) PatchVertexCompatKey(c *gin.Context) {
 	if targetIndex < len(authIndicesAfter) {
 		newAuthIndex = authIndicesAfter[targetIndex]
 	}
-	h.persistLockedWithCredentialChanges(c, [][2]string{{oldAuthIndex, newAuthIndex}}, nil)
+	renames, copies := authIndexMigrations(oldAuthIndex, newAuthIndex, authIndicesAfter)
+	h.persistLockedWithCredentialMigrations(c, renames, copies, nil)
 }
 
 func (h *Handler) DeleteVertexCompatKey(c *gin.Context) {
@@ -2084,7 +2088,8 @@ func (h *Handler) PatchCodexKey(c *gin.Context) {
 	if targetIndex < len(authIndicesAfter) {
 		newAuthIndex = authIndicesAfter[targetIndex]
 	}
-	h.persistLockedWithCredentialChanges(c, [][2]string{{oldAuthIndex, newAuthIndex}}, nil)
+	renames, copies := authIndexMigrations(oldAuthIndex, newAuthIndex, authIndicesAfter)
+	h.persistLockedWithCredentialMigrations(c, renames, copies, nil)
 }
 
 func (h *Handler) DeleteCodexKey(c *gin.Context) {
@@ -2235,7 +2240,7 @@ func (h *Handler) PatchXAIKey(c *gin.Context) {
 	if body.Index != nil && *body.Index >= 0 && *body.Index < len(h.cfg.XAIKey) {
 		targetIndex = *body.Index
 	}
-	if targetIndex == -1 && body.Match != nil {
+	if targetIndex == -1 && body.MatchAuthIndex == nil && body.Match != nil {
 		match := strings.TrimSpace(*body.Match)
 		for i := range h.cfg.XAIKey {
 			if h.cfg.XAIKey[i].APIKey == match && (body.MatchBaseURL == nil || strings.TrimSpace(h.cfg.XAIKey[i].BaseURL) == strings.TrimSpace(*body.MatchBaseURL)) {
@@ -2244,7 +2249,7 @@ func (h *Handler) PatchXAIKey(c *gin.Context) {
 			}
 		}
 	}
-	if body.MatchAuthIndex != nil {
+	if targetIndex == -1 && body.MatchAuthIndex != nil {
 		if authTarget := findAPIKeyConfigIndexByAuthIndex(h.cfg.XAIKey, "xai:apikey", *body.MatchAuthIndex, liveIndexByID); authTarget >= 0 {
 			targetIndex = authTarget
 		}
@@ -2327,7 +2332,8 @@ func (h *Handler) PatchXAIKey(c *gin.Context) {
 	if targetIndex < len(authIndicesAfter) {
 		newAuthIndex = authIndicesAfter[targetIndex]
 	}
-	h.persistLockedWithCredentialChanges(c, [][2]string{{oldAuthIndex, newAuthIndex}}, nil)
+	renames, copies := authIndexMigrations(oldAuthIndex, newAuthIndex, authIndicesAfter)
+	h.persistLockedWithCredentialMigrations(c, renames, copies, nil)
 }
 
 func (h *Handler) DeleteXAIKey(c *gin.Context) {

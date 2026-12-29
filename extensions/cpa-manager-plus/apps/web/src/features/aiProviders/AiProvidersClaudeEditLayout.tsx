@@ -454,7 +454,7 @@ export function AiProvidersClaudeEditLayout() {
       };
 
       if (editIndex !== null) {
-        await providersApi.updateClaudeConfig(configs[editIndex], payload);
+        await providersApi.updateClaudeConfig(configs[editIndex], payload, editIndex);
       } else {
         await providersApi.createClaudeConfig(payload);
       }

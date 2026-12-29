@@ -494,7 +494,7 @@ export function CodexEditDrawer({
         experimentalCchSigning: form.experimentalCchSigning,
       };
       if (editIndex !== null) {
-        await providersApi.updateCodexConfig(configs[editIndex], payload);
+        await providersApi.updateCodexConfig(configs[editIndex], payload, editIndex);
       } else {
         await providersApi.createCodexConfig(payload);
       }

@@ -32,6 +32,13 @@ func renameClientAccessCredentialBinding(ctx context.Context, service *clientacc
 	return service.RenameCredentialBindings(ctx, oldAuthIndex, newAuthIndex)
 }
 
+func copyClientAccessCredentialBinding(ctx context.Context, service *clientaccess.Service, oldAuthIndex, newAuthIndex string) error {
+	if service == nil || strings.TrimSpace(oldAuthIndex) == "" || strings.TrimSpace(newAuthIndex) == "" || strings.TrimSpace(oldAuthIndex) == strings.TrimSpace(newAuthIndex) {
+		return nil
+	}
+	return service.CopyCredentialBindings(ctx, oldAuthIndex, newAuthIndex)
+}
+
 func deleteClientAccessCredentialBindings(ctx context.Context, service *clientaccess.Service, authIndices []string) error {
 	if service == nil || len(authIndices) == 0 {
 		return nil

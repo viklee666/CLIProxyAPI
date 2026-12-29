@@ -786,6 +786,36 @@ func TestServiceRenameCredentialBindingsPreservesGroups(t *testing.T) {
 	}
 }
 
+func TestServiceCopyCredentialBindingsPreservesSource(t *testing.T) {
+	service := newTestService(t)
+	ctx := context.Background()
+	group, errGroup := service.CreateGroup(ctx, GroupCreate{Name: "copy"})
+	if errGroup != nil {
+		t.Fatalf("CreateGroup() error = %v", errGroup)
+	}
+	if errReplace := service.ReplaceCredentialBindings(ctx, CredentialBindingBatch{
+		AuthIndices: []string{"source-auth"},
+		Groups:      []CredentialGroupInput{{GroupID: group.ID, Priority: 12}},
+	}); errReplace != nil {
+		t.Fatalf("bind source credential: %v", errReplace)
+	}
+	if errCopy := service.CopyCredentialBindings(ctx, "source-auth", "copied-auth"); errCopy != nil {
+		t.Fatalf("CopyCredentialBindings() error = %v", errCopy)
+	}
+	page, errList := service.ListCredentialBindings(ctx, ListOptions{Page: 1, PageSize: 20})
+	if errList != nil {
+		t.Fatalf("ListCredentialBindings() error = %v", errList)
+	}
+	if page.Total != 2 {
+		t.Fatalf("binding total = %d, want 2", page.Total)
+	}
+	for _, item := range page.Items {
+		if item.Priority != 12 || (item.AuthIndex != "source-auth" && item.AuthIndex != "copied-auth") {
+			t.Fatalf("copied bindings = %+v", page.Items)
+		}
+	}
+}
+
 func TestServiceReplaceGroupCredentialBindingsPreservesOtherGroups(t *testing.T) {
 	service := newTestService(t)
 	ctx := context.Background()

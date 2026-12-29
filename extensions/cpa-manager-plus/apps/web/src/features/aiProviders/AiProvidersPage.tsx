@@ -501,7 +501,7 @@ export function AiProvidersPage() {
       if (changed.gemini) {
         nextGemini.forEach((item, index) => {
           if (item !== previous.gemini[index]) {
-            mutations.push(() => providersApi.updateGeminiKey(previous.gemini[index], item));
+            mutations.push(() => providersApi.updateGeminiKey(previous.gemini[index], item, index));
           }
         });
       }
@@ -509,7 +509,7 @@ export function AiProvidersPage() {
         nextInteractions.forEach((item, index) => {
           if (item !== previous.interactions[index]) {
             mutations.push(() =>
-              providersApi.updateInteractionsKey(previous.interactions[index], item)
+              providersApi.updateInteractionsKey(previous.interactions[index], item, index)
             );
           }
         });
@@ -517,21 +517,21 @@ export function AiProvidersPage() {
       if (changed.codex) {
         nextCodex.forEach((item, index) => {
           if (item !== previous.codex[index]) {
-            mutations.push(() => providersApi.updateCodexConfig(previous.codex[index], item));
+            mutations.push(() => providersApi.updateCodexConfig(previous.codex[index], item, index));
           }
         });
       }
       if (changed.claude) {
         nextClaude.forEach((item, index) => {
           if (item !== previous.claude[index]) {
-            mutations.push(() => providersApi.updateClaudeConfig(previous.claude[index], item));
+            mutations.push(() => providersApi.updateClaudeConfig(previous.claude[index], item, index));
           }
         });
       }
       if (changed.vertex) {
         nextVertex.forEach((item, index) => {
           if (item !== previous.vertex[index]) {
-            mutations.push(() => providersApi.updateVertexConfig(previous.vertex[index], item));
+            mutations.push(() => providersApi.updateVertexConfig(previous.vertex[index], item, index));
           }
         });
       }
@@ -617,9 +617,9 @@ export function AiProvidersPage() {
 
       try {
         if (provider === 'gemini') {
-          await providersApi.updateGeminiKey(current, nextItem);
+          await providersApi.updateGeminiKey(current, nextItem, index);
         } else {
-          await providersApi.updateInteractionsKey(current, nextItem);
+          await providersApi.updateInteractionsKey(current, nextItem, index);
         }
         if (enabled) await reenableProviderCredentials(current);
         await loadConfigs();
@@ -676,11 +676,11 @@ export function AiProvidersPage() {
 
     try {
       if (provider === 'codex') {
-        await providersApi.updateCodexConfig(current, nextItem);
+        await providersApi.updateCodexConfig(current, nextItem, index);
       } else if (provider === 'claude') {
-        await providersApi.updateClaudeConfig(current, nextItem);
+        await providersApi.updateClaudeConfig(current, nextItem, index);
       } else {
-        await providersApi.updateVertexConfig(current, nextItem);
+        await providersApi.updateVertexConfig(current, nextItem, index);
       }
       if (enabled) await reenableProviderCredentials(current);
       await loadConfigs();
@@ -771,11 +771,11 @@ export function AiProvidersPage() {
 
     try {
       if (provider === 'codex') {
-        await providersApi.updateCodexConfig(current, nextItem);
+        await providersApi.updateCodexConfig(current, nextItem, index);
         await loadConfigs();
         showNotification(t('notification.codex_config_updated'), 'success');
       } else {
-        await providersApi.updateClaudeConfig(current, nextItem);
+        await providersApi.updateClaudeConfig(current, nextItem, index);
         await loadConfigs();
         showNotification(t('notification.claude_config_updated'), 'success');
       }
@@ -829,11 +829,11 @@ export function AiProvidersPage() {
 
     try {
       if (provider === 'codex') {
-        await providersApi.updateCodexConfig(current, nextItem);
+        await providersApi.updateCodexConfig(current, nextItem, index);
         await loadConfigs();
         showNotification(t('notification.codex_config_updated'), 'success');
       } else {
-        await providersApi.updateClaudeConfig(current, nextItem);
+        await providersApi.updateClaudeConfig(current, nextItem, index);
         await loadConfigs();
         showNotification(t('notification.claude_config_updated'), 'success');
       }
@@ -888,9 +888,9 @@ export function AiProvidersPage() {
 
       try {
         if (provider === 'gemini') {
-          await providersApi.updateGeminiKey(current, nextItem);
+          await providersApi.updateGeminiKey(current, nextItem, index);
         } else {
-          await providersApi.updateInteractionsKey(current, nextItem);
+          await providersApi.updateInteractionsKey(current, nextItem, index);
         }
         await loadConfigs();
         showNotification(
@@ -973,11 +973,11 @@ export function AiProvidersPage() {
 
     try {
       if (provider === 'codex') {
-        await providersApi.updateCodexConfig(current, nextItem);
+        await providersApi.updateCodexConfig(current, nextItem, index);
         await loadConfigs();
         showNotification(t('notification.codex_config_updated'), 'success');
       } else {
-        await providersApi.updateClaudeConfig(current, nextItem);
+        await providersApi.updateClaudeConfig(current, nextItem, index);
         await loadConfigs();
         showNotification(t('notification.claude_config_updated'), 'success');
       }
@@ -1060,9 +1060,9 @@ export function AiProvidersPage() {
 
       try {
         if (row.kind === 'gemini') {
-          await providersApi.updateGeminiKey(current, { ...current, priority: nextPriority });
+          await providersApi.updateGeminiKey(current, { ...current, priority: nextPriority }, row.originalIndex);
         } else {
-          await providersApi.updateInteractionsKey(current, { ...current, priority: nextPriority });
+          await providersApi.updateInteractionsKey(current, { ...current, priority: nextPriority }, row.originalIndex);
         }
         await loadConfigs();
         showNotification(
@@ -1151,15 +1151,15 @@ export function AiProvidersPage() {
 
     try {
       if (row.kind === 'codex') {
-        await providersApi.updateCodexConfig(current, { ...current, priority: nextPriority });
+        await providersApi.updateCodexConfig(current, { ...current, priority: nextPriority }, row.originalIndex);
         await loadConfigs();
         showNotification(t('notification.codex_config_updated'), 'success');
       } else if (row.kind === 'claude') {
-        await providersApi.updateClaudeConfig(current, { ...current, priority: nextPriority });
+        await providersApi.updateClaudeConfig(current, { ...current, priority: nextPriority }, row.originalIndex);
         await loadConfigs();
         showNotification(t('notification.claude_config_updated'), 'success');
       } else {
-        await providersApi.updateVertexConfig(current, { ...current, priority: nextPriority });
+        await providersApi.updateVertexConfig(current, { ...current, priority: nextPriority }, row.originalIndex);
         await loadConfigs();
         showNotification(t('notification.vertex_config_updated'), 'success');
       }

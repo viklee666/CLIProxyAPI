@@ -1237,6 +1237,40 @@ func (s *Store) RenameCredentialBindings(ctx context.Context, oldAuthIndex, newA
 	return len(bindings) > 0, nil
 }
 
+// CopyCredentialBindings copies client group memberships to a credential's new auth index.
+func (s *Store) CopyCredentialBindings(ctx context.Context, oldAuthIndex, newAuthIndex string) (bool, error) {
+	oldAuthIndex = strings.TrimSpace(oldAuthIndex)
+	newAuthIndex = strings.TrimSpace(newAuthIndex)
+	if oldAuthIndex == "" || newAuthIndex == "" || oldAuthIndex == newAuthIndex {
+		return false, nil
+	}
+
+	tx, errBegin := s.db.BeginTx(ctx, nil)
+	if errBegin != nil {
+		return false, errBegin
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	result, errInsert := tx.ExecContext(ctx, `
+		INSERT INTO client_access_credential_groups(auth_index, group_id, priority, created_at_ms)
+		SELECT ?, group_id, priority, created_at_ms
+		FROM client_access_credential_groups
+		WHERE auth_index = ?
+		ON CONFLICT(auth_index, group_id) DO UPDATE SET
+			priority = excluded.priority`, newAuthIndex, oldAuthIndex)
+	if errInsert != nil {
+		return false, errInsert
+	}
+	if errCommit := tx.Commit(); errCommit != nil {
+		return false, errCommit
+	}
+	rowsAffected, errRowsAffected := result.RowsAffected()
+	if errRowsAffected != nil {
+		return false, errRowsAffected
+	}
+	return rowsAffected > 0, nil
+}
+
 // ReplaceGroupCredentialBindings replaces only the membership rows of groupID.
 // Credentials may remain assigned to any other client groups.
 func (s *Store) ReplaceGroupCredentialBindings(ctx context.Context, groupID int64, authIndices []string, priority int) (CredentialBindingChangeStats, error) {

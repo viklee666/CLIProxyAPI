@@ -352,13 +352,13 @@ export function GeminiEditDrawer({
       };
       if (isInteractions) {
         if (editIndex !== null) {
-          await providersApi.updateInteractionsKey(configs[editIndex], payload);
+          await providersApi.updateInteractionsKey(configs[editIndex], payload, editIndex);
         } else {
           await providersApi.createInteractionsKey(payload);
         }
       } else {
         if (editIndex !== null) {
-          await providersApi.updateGeminiKey(configs[editIndex], payload);
+          await providersApi.updateGeminiKey(configs[editIndex], payload, editIndex);
         } else {
           await providersApi.createGeminiKey(payload);
         }

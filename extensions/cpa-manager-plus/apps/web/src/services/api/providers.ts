@@ -745,8 +745,9 @@ export const providersApi = {
   createGeminiKey: (config: GeminiKeyConfig) =>
     apiClient.post('/gemini-api-key', serializeGeminiKey(config)),
 
-  updateGeminiKey: (original: GeminiKeyConfig, value: GeminiKeyConfig) =>
+  updateGeminiKey: (original: GeminiKeyConfig, value: GeminiKeyConfig, index?: number) =>
     apiClient.patch('/gemini-api-key', {
+      ...(index !== undefined ? { index } : {}),
       match: original.apiKey,
       'match-base-url': original.baseUrl ?? '',
       'match-auth-index': original.authIndex,
@@ -799,8 +800,9 @@ export const providersApi = {
   createInteractionsKey: (config: GeminiKeyConfig) =>
     apiClient.post('/interactions-api-key', serializeGeminiKey(config)),
 
-  updateInteractionsKey: (original: GeminiKeyConfig, value: GeminiKeyConfig) =>
+  updateInteractionsKey: (original: GeminiKeyConfig, value: GeminiKeyConfig, index?: number) =>
     apiClient.patch('/interactions-api-key', {
+      ...(index !== undefined ? { index } : {}),
       match: original.apiKey,
       'match-base-url': original.baseUrl ?? '',
       'match-auth-index': original.authIndex,
@@ -832,8 +834,9 @@ export const providersApi = {
   createCodexConfig: (config: ProviderKeyConfig) =>
     apiClient.post('/codex-api-key', serializeProviderKey(config)),
 
-  updateCodexConfig: (original: ProviderKeyConfig, value: ProviderKeyConfig) =>
+  updateCodexConfig: (original: ProviderKeyConfig, value: ProviderKeyConfig, index?: number) =>
     apiClient.patch('/codex-api-key', {
+      ...(index !== undefined ? { index } : {}),
       match: original.apiKey,
       'match-base-url': original.baseUrl ?? '',
       'match-auth-index': original.authIndex,
@@ -865,8 +868,9 @@ export const providersApi = {
   createClaudeConfig: (config: ProviderKeyConfig) =>
     apiClient.post('/claude-api-key', serializeProviderKey(config)),
 
-  updateClaudeConfig: (original: ProviderKeyConfig, value: ProviderKeyConfig) =>
+  updateClaudeConfig: (original: ProviderKeyConfig, value: ProviderKeyConfig, index?: number) =>
     apiClient.patch('/claude-api-key', {
+      ...(index !== undefined ? { index } : {}),
       match: original.apiKey,
       'match-base-url': original.baseUrl ?? '',
       'match-auth-index': original.authIndex,
@@ -898,8 +902,9 @@ export const providersApi = {
   createVertexConfig: (config: ProviderKeyConfig) =>
     apiClient.post('/vertex-api-key', serializeVertexKey(config)),
 
-  updateVertexConfig: (original: ProviderKeyConfig, value: ProviderKeyConfig) =>
+  updateVertexConfig: (original: ProviderKeyConfig, value: ProviderKeyConfig, index?: number) =>
     apiClient.patch('/vertex-api-key', {
+      ...(index !== undefined ? { index } : {}),
       match: original.apiKey,
       'match-base-url': original.baseUrl ?? '',
       'match-auth-index': original.authIndex,
