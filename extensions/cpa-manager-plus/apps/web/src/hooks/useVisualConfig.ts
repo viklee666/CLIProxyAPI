@@ -474,6 +474,9 @@ function getNextDirtyFields(
       'codexHeaderUserAgent',
       'codexHeaderBetaFeatures',
       'codexCloakingEnabled',
+      'codexNonCodexOnly',
+      'codexOriginator',
+      'codexVersion',
       'codexFingerprintMode',
       'codexIdentityConfuse',
     ] as Array<keyof VisualConfigValues>
@@ -770,8 +773,11 @@ export function useVisualConfig() {
       const payload = asRecord(parsed.payload);
       const streaming = asRecord(parsed.streaming);
       const claudeHeaderDefaults = asRecord(parsed['claude-header-defaults']);
-      const codexHeaderDefaults = asRecord(parsed['codex-header-defaults']);
+      const v8 = Number(parsed['config-version']) === 8;
+      const oauthCodex = asRecord(asRecord(asRecord(parsed.oauth)?.providers)?.codex);
+      const codexHeaderDefaults = asRecord(v8 ? oauthCodex?.['header-defaults'] : parsed['codex-header-defaults']);
       const codex = asRecord(parsed.codex);
+      const upstreamCodex = v8 ? asRecord(asRecord(parsed.upstream)?.codex) : codex;
 
       const newValues: VisualConfigValues = {
         host: typeof parsed.host === 'string' ? parsed.host : '',
@@ -874,7 +880,10 @@ export function useVisualConfig() {
           typeof codexHeaderDefaults?.['beta-features'] === 'string'
             ? codexHeaderDefaults['beta-features']
             : '',
-        codexCloakingEnabled: codex?.['disable-codex-cloaking'] !== true,
+        codexCloakingEnabled: upstreamCodex?.['disable-codex-cloaking'] !== true,
+        codexNonCodexOnly: upstreamCodex?.['cloak-non-codex-only'] === true,
+        codexOriginator: String(codexHeaderDefaults?.originator ?? ''),
+        codexVersion: String(codexHeaderDefaults?.version ?? ''),
         codexFingerprintMode: parseCodexFingerprintMode(codex?.['fingerprint-mode']),
         codexIdentityConfuse: Boolean(codex?.['identity-confuse'] ?? codex?.identityConfuse),
 
@@ -1204,30 +1213,25 @@ export function useVisualConfig() {
           deleteIfMapEmpty(doc, ['claude-header-defaults']);
         }
 
-        const codexHeadersDirty =
-          isDirty('codexHeaderUserAgent') || isDirty('codexHeaderBetaFeatures');
-        if (codexHeadersDirty) {
-          ensureMapInDoc(doc, ['codex-header-defaults']);
-          if (isDirty('codexHeaderUserAgent')) {
-            setStringInDoc(
-              doc,
-              ['codex-header-defaults', 'user-agent'],
-              values.codexHeaderUserAgent
-            );
-          }
-          if (isDirty('codexHeaderBetaFeatures')) {
-            setStringInDoc(
-              doc,
-              ['codex-header-defaults', 'beta-features'],
-              values.codexHeaderBetaFeatures
-            );
-          }
-          deleteIfMapEmpty(doc, ['codex-header-defaults']);
+        const v8 = Number(doc.get('config-version')) === 8;
+        const headerPath = v8 ? ['oauth', 'providers', 'codex', 'header-defaults'] : ['codex-header-defaults'];
+        const upstreamPath = v8 ? ['upstream', 'codex'] : ['codex'];
+        for (const [field, key] of [
+          ['codexHeaderUserAgent', 'user-agent'], ['codexHeaderBetaFeatures', 'beta-features'],
+          ['codexOriginator', 'originator'], ['codexVersion', 'version'],
+        ] as const) {
+          if (!isDirty(field)) continue;
+          ensureMapInDoc(doc, headerPath);
+          setStringInDoc(doc, [...headerPath, key], values[field]);
+          deleteIfMapEmpty(doc, headerPath);
         }
-
         if (isDirty('codexCloakingEnabled')) {
-          ensureMapInDoc(doc, ['codex']);
-          doc.setIn(['codex', 'disable-codex-cloaking'], !values.codexCloakingEnabled);
+          ensureMapInDoc(doc, upstreamPath);
+          doc.setIn([...upstreamPath, 'disable-codex-cloaking'], !values.codexCloakingEnabled);
+        }
+        if (isDirty('codexNonCodexOnly')) {
+          ensureMapInDoc(doc, upstreamPath);
+          doc.setIn([...upstreamPath, 'cloak-non-codex-only'], values.codexNonCodexOnly);
         }
 
         if (isDirty('codexFingerprintMode')) {

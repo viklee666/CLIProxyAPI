@@ -209,7 +209,7 @@ func (e *CodexWebsocketsExecutor) Execute(ctx context.Context, auth *cliproxyaut
 		return resp, errWSHeaders
 	}
 	applyCodexRoutingHint(ctx, wsHeaders, auth, upstreamModel, body, opts.Headers)
-	applyModelHeaderOverrides(wsHeaders, upstreamModel, e.cfg, auth)
+	applyModelHeaderOverrides(wsHeaders, upstreamModel, e.cfg, auth, opts.Headers)
 	body, err = helps.ApplyCodexFingerprint(e.cfg, auth, originalPayload, body, wsHeaders, opts.Headers)
 	if err != nil {
 		return resp, err

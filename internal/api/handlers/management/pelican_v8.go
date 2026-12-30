@@ -1,6 +1,7 @@
 package management
 
 import (
+	"context"
 	"errors"
 	"io"
 	"net/http"
@@ -228,35 +229,8 @@ func (h *Handler) PelicanTestV8(c *gin.Context) {
 		return
 	}
 
-	// Reuse the normal translation, payload rules, proxy and refresh pipeline. Only
-	// the fixed target is eligible; only same-identity OAuth recovery may replay it.
-	doc := ojson.NewDocString(`{"model":"","messages":[{"role":"user","content":""}],"stream":false,"store":false}`)
-	_ = doc.Set("model", input.Model)
-	_ = doc.Set("messages.0.content", input.Prompt)
-	_ = doc.Set("reasoning_effort", input.Effort)
-	payload := doc.Bytes()
-	sessionID := "pelican-" + uuid.NewString()
-	ctx := coreexecutor.WithRequestRetryState(c.Request.Context())
-	ctx = coreexecutor.WithOAuthRecoveryAllowed(ctx)
-	coreexecutor.DisableRequestRetries(ctx)
-	opts := coreexecutor.Options{
-		SourceFormat:    sdktranslator.FormatOpenAI,
-		ResponseFormat:  sdktranslator.FormatOpenAI,
-		OriginalRequest: payload,
-		Headers:         http.Header{"X-Session-Id": {sessionID}},
-		Metadata: map[string]any{
-			coreexecutor.PinnedAuthMetadataKey:           target.ID,
-			coreauth.LocalManagementExecutionMetadataKey: true,
-			coreexecutor.ClientAllowAllGroupsMetadataKey: true,
-			coreexecutor.CanonicalSessionIDMetadataKey:   sessionID,
-			coreexecutor.RequestedModelMetadataKey:       input.Model,
-			coreexecutor.ReasoningEffortMetadataKey:      input.Effort,
-		},
-	}
 	started := time.Now()
-	response, errExecute := h.authManager.Execute(ctx, []string{target.Provider}, coreexecutor.Request{
-		Model: input.Model, Payload: payload, Format: sdktranslator.FormatOpenAI,
-	}, opts)
+	response, errExecute := h.executePinnedChat(c.Request.Context(), target, input)
 	if errExecute != nil {
 		upstreamStatus := clienterror.HTTPStatusFromErrorOr(errExecute, http.StatusBadGateway)
 		status := upstreamStatus
@@ -276,14 +250,43 @@ func (h *Handler) PelicanTestV8(c *gin.Context) {
 		responseModel = input.Model
 	}
 	c.JSON(http.StatusOK, gin.H{
-		"auth_id":     target.ID,
-		"auth_index":  target.Index,
-		"name":        firstNonEmpty(target.FileName, target.ID),
-		"model":       responseModel,
-		"answer":      answer,
-		"duration_ms": time.Since(started).Milliseconds(),
-		"usage":       usage,
+		"auth_id": target.ID, "auth_index": target.Index,
+		"name": firstNonEmpty(target.FileName, target.ID), "model": responseModel,
+		"answer": answer, "duration_ms": time.Since(started).Milliseconds(), "usage": usage,
 	})
+}
+
+func (h *Handler) executePinnedChat(parent context.Context, target *coreauth.Auth, input pelicanRequest) (coreexecutor.Response, error) {
+	// Reuse the normal translation, payload rules, proxy and refresh pipeline. Only
+	// the fixed target is eligible; only same-identity OAuth recovery may replay it.
+	doc := ojson.NewDocString(`{"model":"","messages":[{"role":"user","content":""}],"stream":false,"store":false}`)
+	_ = doc.Set("model", input.Model)
+	_ = doc.Set("messages.0.content", input.Prompt)
+	if input.Effort != "" {
+		_ = doc.Set("reasoning_effort", input.Effort)
+	}
+	payload := doc.Bytes()
+	sessionID := "pelican-" + uuid.NewString()
+	ctx := coreexecutor.WithRequestRetryState(parent)
+	ctx = coreexecutor.WithOAuthRecoveryAllowed(ctx)
+	coreexecutor.DisableRequestRetries(ctx)
+	opts := coreexecutor.Options{
+		SourceFormat:    sdktranslator.FormatOpenAI,
+		ResponseFormat:  sdktranslator.FormatOpenAI,
+		OriginalRequest: payload,
+		Headers:         http.Header{"X-Session-Id": {sessionID}},
+		Metadata: map[string]any{
+			coreexecutor.PinnedAuthMetadataKey:           target.ID,
+			coreauth.LocalManagementExecutionMetadataKey: true,
+			coreexecutor.ClientAllowAllGroupsMetadataKey: true,
+			coreexecutor.CanonicalSessionIDMetadataKey:   sessionID,
+			coreexecutor.RequestedModelMetadataKey:       input.Model,
+			coreexecutor.ReasoningEffortMetadataKey:      input.Effort,
+		},
+	}
+	return h.authManager.Execute(ctx, []string{target.Provider}, coreexecutor.Request{
+		Model: input.Model, Payload: payload, Format: sdktranslator.FormatOpenAI,
+	}, opts)
 }
 
 func pelicanAnswer(response coreexecutor.Response) (string, string, json.RawMessage, error) {

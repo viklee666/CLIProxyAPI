@@ -39,6 +39,7 @@ const attemptMaxIdleTime = 2 * time.Hour
 
 // Handler aggregates config reference, persistence path and helpers.
 type Handler struct {
+	chats                   chatStore
 	cfg                     *config.Config
 	configFilePath          string
 	mu                      sync.Mutex
@@ -94,6 +95,11 @@ func NewHandler(cfg *config.Config, configFilePath string, manager *coreauth.Man
 		tokenStore:          sdkAuth.GetTokenStore(),
 		allowRemoteOverride: envSecret != "",
 		envSecret:           envSecret,
+	}
+	if cfg != nil && !cfg.Home.Enabled && manager != nil {
+		if errLoad := h.chats.load(cfg.AuthDir); errLoad != nil {
+			log.Error("Failed to load scheduled chats; scheduling is disabled")
+		}
 	}
 	h.startAttemptCleanup()
 	return h

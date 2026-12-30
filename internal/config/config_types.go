@@ -238,10 +238,11 @@ const (
 )
 
 // CodexHeaderDefaults configures header values for Codex OAuth/file-backed auth.
-// Explicit provider headers take precedence over these defaults and cloaking.
-// BetaFeatures only fills a missing websocket header.
+// Cloaking applies the configured identity to HTTP, SSE and WebSocket requests.
 type CodexHeaderDefaults struct {
 	UserAgent    string `yaml:"user-agent" json:"user-agent"`
+	Originator   string `yaml:"originator,omitempty" json:"originator,omitempty"`
+	Version      string `yaml:"version,omitempty" json:"version,omitempty"`
 	BetaFeatures string `yaml:"beta-features" json:"beta-features"`
 }
 
@@ -443,6 +444,7 @@ type CodexConfig struct {
 	// DisableCodexCloaking disables forcing official identity headers by default.
 	// Explicit CodexCloaking credential overrides take precedence on HTTP/SSE and WebSocket.
 	DisableCodexCloaking bool `yaml:"disable-codex-cloaking" json:"disable-codex-cloaking"`
+	CloakNonCodexOnly    bool `yaml:"cloak-non-codex-only,omitempty" json:"cloak-non-codex-only,omitempty"`
 	// StreamBootstrapBuffering holds back the frames that arrive before generation starts, none of
 	// which the client has seen anything from - the handshake (response.created, response.in_progress,
 	// the websocket metadata frames), keepalive heartbeats, and the *.added announcements of an item

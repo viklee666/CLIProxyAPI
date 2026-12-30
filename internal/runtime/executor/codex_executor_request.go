@@ -577,15 +577,23 @@ func applyModelHeaderOverrides(headers http.Header, modelName string, configAndA
 	if len(configAndAuth) >= 2 {
 		cfg, _ := configAndAuth[0].(*config.Config)
 		auth, _ := configAndAuth[1].(*cliproxyauth.Auth)
-		cloak := helps.CodexCloakingEnabled(cfg, auth)
+		var client http.Header
+		if len(configAndAuth) >= 3 {
+			client, _ = configAndAuth[2].(http.Header)
+		}
+		cloak, bypass := helps.CodexCloakingPolicy(cfg, auth, client)
 		for key, value := range overrides {
 			switch strings.ToLower(key) {
+			case "version", "x-codex-beta-features", "openai-beta":
+				if bypass || headers.Get(key) != "" {
+					continue
+				}
 			case "user-agent":
 				if !cloak || hasCodexProviderUA(auth) || (headers.Get("User-Agent") != "" && headers.Get("User-Agent") != codexUserAgent && headers.Get("User-Agent") != codexSIWCUserAgent(cfg)) {
 					continue
 				}
 			case "originator":
-				if !cloak {
+				if !cloak || (cfg != nil && auth != nil && !codexAuthUsesAPIKey(auth) && strings.TrimSpace(cfg.CodexHeaderDefaults.Originator) != "") {
 					continue
 				}
 			}
@@ -607,10 +615,11 @@ func applyCodexDirectImageHeaders(r *http.Request, auth *cliproxyauth.Auth, toke
 	var ginHeaders http.Header
 	if len(clientHeaders) > 0 && clientHeaders[0] != nil {
 		ginHeaders = clientHeaders[0].Clone()
-		ginHeaders.Del("User-Agent")
 	} else if ginCtx, ok := r.Context().Value("gin").(*gin.Context); ok && ginCtx != nil && ginCtx.Request != nil {
 		ginHeaders = ginCtx.Request.Header.Clone()
-		ginHeaders.Del("User-Agent")
+	}
+	if _, bypass := helps.CodexCloakingPolicy(cfg, auth, ginHeaders); !bypass {
+		deleteHeaderCaseInsensitive(ginHeaders, "User-Agent")
 	}
 	applyCodexHeadersWithSIWC(r, auth, false, token, stream, cfg, ginHeaders)
 }
@@ -797,7 +806,11 @@ func applyCodexHeadersWithSIWC(r *http.Request, auth *cliproxyauth.Auth, useSIWC
 	ensureMultiValueHeader(r.Header, ginHeaders, "X-Codex-Exclude-Stream-Fields")
 	misc.EnsureHeader(r.Header, ginHeaders, "X-Openai-Internal-Codex-Responses-Lite", "")
 
+	cloak, bypass := helps.CodexCloakingPolicy(cfg, auth, ginHeaders)
 	cfgUserAgent, _ := codexHeaderDefaults(cfg, auth)
+	if bypass {
+		cfgUserAgent = ""
+	}
 	ensureHeaderWithConfigPrecedence(r.Header, ginHeaders, "User-Agent", cfgUserAgent, codexUserAgent)
 
 	if stream {
@@ -818,12 +831,7 @@ func applyCodexHeadersWithSIWC(r *http.Request, auth *cliproxyauth.Auth, useSIWC
 			r.Header.Set("Chatgpt-Account-Id", accountID)
 		}
 	}
-	var attrs map[string]string
-	if auth != nil {
-		attrs = auth.Attributes
-	}
-	util.ApplyCustomHeadersFromAttrs(r, attrs, ginHeaders)
-	applyCodexProviderHeaders(r, cfg, auth, ginHeaders)
+	applyCodexProviderHeaders(r, cfg, auth, ginHeaders, cloak, bypass)
 }
 
 const codexRoutingHintHeader = "X-Codex-Routing-Hint"
@@ -922,49 +930,51 @@ func preserveCodexAPIKeyProviderHeader(auth *cliproxyauth.Auth, name string) boo
 		hasCodexProviderHeader(auth, name)
 }
 
-func applyCodexProviderHeaders(req *http.Request, cfg *config.Config, auth *cliproxyauth.Auth, clientHeaders http.Header) {
-	if req == nil {
-		return
+func applyCodexProviderHeaders(req *http.Request, cfg *config.Config, auth *cliproxyauth.Auth, clientHeaders http.Header, cloak, bypass bool) {
+	if bypass {
+		for _, name := range []string{"User-Agent", "Originator", "Version", "X-Codex-Beta-Features"} {
+			deleteHeaderCaseInsensitive(req.Header, name)
+			if value := headerValueCaseInsensitive(clientHeaders, name); value != "" {
+				req.Header.Set(name, value)
+			}
+		}
 	}
-	var attrs map[string]string
 	if auth != nil {
-		attrs = auth.Attributes
+		util.ApplyCustomHeadersFromAttrs(req, auth.Attributes, clientHeaders)
 	}
-	cloak := !isCodexCloakingDisabled(cfg, auth)
-	if cloak {
-		if !preserveCodexAPIKeyProviderHeader(auth, "User-Agent") {
-			req.Header.Set("User-Agent", codexUserAgent)
-		}
-	}
-	util.ApplyCustomHeadersFromAttrs(req, attrs, clientHeaders)
-	if cloak {
-		userAgent := codexUserAgent
-		if cfgUserAgent, _ := codexHeaderDefaults(cfg, auth); cfgUserAgent != "" {
-			userAgent = cfgUserAgent
-		}
-		if !preserveCodexAPIKeyProviderHeader(auth, "User-Agent") {
-			req.Header.Set("User-Agent", userAgent)
-		}
-		if !preserveCodexAPIKeyProviderHeader(auth, "Originator") {
-			req.Header.Set("Originator", codexOriginator)
-		}
-	}
-}
-
-func applyCodexCloakingHeaders(headers http.Header, cfg *config.Config, auth *cliproxyauth.Auth) {
-	if headers == nil || cfg == nil || isCodexCloakingDisabled(cfg, auth) {
+	if !cloak {
 		return
 	}
-	userAgent := codexUserAgent
-	if cfgUserAgent, _ := codexHeaderDefaults(cfg, auth); cfgUserAgent != "" {
-		userAgent = cfgUserAgent
+	profile := config.CodexHeaderDefaults{}
+	if cfg != nil && auth != nil && !codexAuthUsesAPIKey(auth) {
+		profile = cfg.CodexHeaderDefaults
 	}
-	if !preserveCodexAPIKeyProviderHeader(auth, "User-Agent") {
-		headers.Set("User-Agent", userAgent)
+	ua := strings.TrimSpace(profile.UserAgent)
+	if ua == "" {
+		ua = codexUserAgent
 	}
-	if !preserveCodexAPIKeyProviderHeader(auth, "Originator") {
-		headers.Set("Originator", codexOriginator)
+	origin := strings.TrimSpace(profile.Originator)
+	if origin == "" {
+		origin = codexOriginator
 	}
+	set := func(key, value string) {
+		if value == "" || preserveCodexAPIKeyProviderHeader(auth, key) {
+			return
+		}
+		deleteHeaderCaseInsensitive(req.Header, key)
+		req.Header.Set(key, value)
+	}
+	set("User-Agent", ua)
+	set("Originator", origin)
+	set("X-Codex-Beta-Features", strings.TrimSpace(profile.BetaFeatures))
+	version := strings.TrimSpace(profile.Version)
+	if version == "" && (req.Header.Get("Version") == "" || clientHeaders.Get("User-Agent") != "" || profile.UserAgent != "") {
+		product, _, _ := strings.Cut(req.Header.Get("User-Agent"), " ")
+		if _, v, ok := strings.Cut(product, "/"); ok && len(v) > 0 && v[0] >= '0' && v[0] <= '9' {
+			version = v
+		}
+	}
+	set("Version", version)
 }
 
 func normalizeCodexInstructions(body []byte, nativeRequest ...bool) []byte {

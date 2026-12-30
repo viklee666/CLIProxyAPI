@@ -32,6 +32,8 @@ func (s *Server) registerManagementV8Routes() {
 	v8.GET("/server/server-id", s.mgmt.GetServerID)
 	v8.GET("/server/latest-version", s.mgmt.GetLatestVersion)
 	v8.POST("/requests/api-call", s.mgmt.APICall)
+	v8.GET("/requests/chat-schedules", s.mgmt.ChatSchedulesV8)
+	v8.POST("/requests/chat-schedules", s.mgmt.ChatSchedulesV8)
 	v8.GET("/requests/pelican", s.mgmt.GetPelicanTargetV8)
 	v8.POST("/requests/pelican", s.mgmt.PelicanTestV8)
 	v8.POST("/routing/cooldown/reset", s.mgmt.ResetQuota)

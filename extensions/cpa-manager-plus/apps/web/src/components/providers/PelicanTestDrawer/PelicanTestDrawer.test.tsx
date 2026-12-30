@@ -113,6 +113,32 @@ describe('Pelican selected batch execution', () => {
     expect(renderer.root.findAllByType('iframe').every((node) => node.props.sandbox === 'allow-scripts')).toBe(true);
   });
 
+  it('shares saved questions and built-in edits across drawer instances', async () => {
+    const storage = new Map<string, string>();
+    vi.stubGlobal('localStorage', { getItem: (key: string) => storage.get(key), setItem: (key: string, value: string) => storage.set(key, value) });
+    const mount = async () => act(async () => { renderer = create(<PelicanTestDrawer open targets={targets} actionsDisabled={false} onClose={() => {}} />); });
+    const changePrompt = (value: string) => act(() => renderer.root.findByType('textarea').props.onChange({ target: { value } }));
+    const save = () => act(() => renderer.root.findAllByType(Button).find((b) => b.props.children === 'questions.save')!.props.onClick());
+    try {
+      await mount();
+      changePrompt('edited original');
+      save();
+      act(() => modeSelect().props.onChange({ target: { value: 'custom' } }));
+      act(() => renderer.root.findAllByType('input').find((node) => node.props.maxLength === 100)!.props.onChange({ target: { value: 'mine' } }));
+      changePrompt('first');
+      save();
+      const key = modeSelect().props.value;
+      changePrompt('second');
+      save();
+      act(() => renderer.unmount());
+      await mount();
+      expect(renderer.root.findByType('textarea').props.value).toBe('edited original');
+      expect(modeSelect().findAllByType('option')).toHaveLength(4);
+      act(() => modeSelect().props.onChange({ target: { value: key } }));
+      expect(renderer.root.findByType('textarea').props.value).toBe('second');
+    } finally { vi.unstubAllGlobals(); }
+  });
+
   it('blocks execution when exact identity resolution is ambiguous', async () => {
     vi.mocked(resolvePelicanTestTarget).mockRejectedValue(new Error('Ambiguous credential'));
     await act(async () => { renderer = create(<PelicanTestDrawer open targets={targets} actionsDisabled={false} onClose={() => {}} />); });

@@ -27,7 +27,8 @@ import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Modal } from '@/components/ui/Modal';
 import { Select } from '@/components/ui/Select';
-import { IconFilterAll, IconFlask, IconSearch } from '@/components/ui/icons';
+import { IconFilterAll, IconFlask, IconSearch, IconTimer } from '@/components/ui/icons';
+import { ChatSchedulesDrawer } from './components/ChatSchedulesDrawer';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { ToggleSwitch } from '@/components/ui/ToggleSwitch';
 import {
@@ -219,6 +220,7 @@ export function AuthFilesPage() {
   const navigate = useNavigate();
 
   const [pelicanTargets, setPelicanTargets] = useState<PelicanTestTarget[] | null>(null);
+  const [scheduleFiles, setScheduleFiles] = useState<AuthFileItem[] | null>(null);
   const [pelicanLoading, setPelicanLoading] = useState(false);
   const pelicanLoadID = useRef(0);
   useEffect(() => () => { pelicanLoadID.current += 1; }, []);
@@ -1616,6 +1618,9 @@ export function AuthFilesPage() {
                   <IconFlask size={14} />
                   {t('ai_providers.pelican_button')}
                 </Button>
+                <Button variant="secondary" size="sm" disabled={disableControls} onClick={() => setScheduleFiles([])}>
+                  <IconTimer size={14} />{t('chat_schedule.title')}
+                </Button>
                 <Button
                   variant="secondary"
                   size="sm"
@@ -1873,6 +1878,7 @@ export function AuthFilesPage() {
                       onRefreshAntigravitySubscription={refreshSubscription}
                       quotaCooldown={getQuotaCooldownForFile(file)}
                       onShowModels={showModels}
+                      onSchedule={(targetFile) => setScheduleFiles([targetFile])}
                       onPelicanTest={(targetFile) => void openPelicanTests([targetFile])}
                       onReauth={(targetFile) =>
                         setCodexReauthTarget(createCodexReauthTargetFromAuthFile(targetFile))
@@ -1920,6 +1926,7 @@ export function AuthFilesPage() {
         </div>
       </section>
 
+      {scheduleFiles && <ChatSchedulesDrawer files={scheduleFiles} disabled={disableControls} onClose={() => setScheduleFiles(null)} />}
       <PelicanTestDrawer
         open={pelicanTargets !== null}
         targets={pelicanTargets ?? []}
@@ -2077,6 +2084,14 @@ export function AuthFilesPage() {
                   </Button>
                 </div>
                 <div className={styles.batchActionRight}>
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => setScheduleFiles(selectedTargetFiles)}
+                    disabled={disableControls || !selectedTargetFiles.length || selectedTargetFiles.some(isRuntimeOnlyAuthFile)}
+                  >
+                    <IconTimer size={14} />{t('chat_schedule.title')}
+                  </Button>
                   <Button
                     variant="secondary"
                     size="sm"

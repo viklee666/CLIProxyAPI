@@ -340,6 +340,23 @@ describe('useVisualConfig', () => {
     harness.unmount();
   });
 
+  it('uses v8 paths for the Codex profile and downstream client filter', () => {
+    const harness = mountUseVisualConfig();
+    const yaml = 'config-version: 8\nupstream:\n  codex:\n    disable-codex-cloaking: true\n';
+    act(() => { harness.getCurrent().loadVisualValuesFromYaml(yaml); });
+    expect(harness.getCurrent().visualValues.codexCloakingEnabled).toBe(false);
+    act(() => { harness.getCurrent().setVisualValues({ codexCloakingEnabled: true, codexNonCodexOnly: true,
+      codexHeaderBetaFeatures: 'multi_agent', codexVersion: '2.0', codexOriginator: 'test' }); });
+    const saved = harness.getCurrent().applyVisualChangesToYaml(yaml);
+    const parsed = parseYaml(saved);
+    expect(parsed.upstream.codex).toEqual({ 'disable-codex-cloaking': false, 'cloak-non-codex-only': true });
+    expect(parsed.oauth.providers.codex['header-defaults']).toEqual({ originator: 'test', version: '2.0', 'beta-features': 'multi_agent' });
+    expect(parsed.codex).toBeUndefined();
+    act(() => { harness.getCurrent().loadVisualValuesFromYaml(saved); });
+    expect(harness.getCurrent().visualValues.codexNonCodexOnly).toBe(true);
+    harness.unmount();
+  });
+
   it('round-trips the Codex cloaking default without changing per-credential overrides', () => {
     const harness = mountUseVisualConfig();
     const yaml = 'codex-api-key:\n  - api-key: test\n    codex-cloaking: true\n';

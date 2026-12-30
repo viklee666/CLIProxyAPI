@@ -129,7 +129,11 @@ func applyCodexWebsocketHeaders(ctx context.Context, headers http.Header, auth *
 	}
 
 	isAPIKey := codexAuthUsesAPIKey(auth)
+	cloak, bypass := helps.CodexCloakingPolicy(cfg, auth, ginHeaders)
 	cfgUserAgent, cfgBetaFeatures := codexHeaderDefaults(cfg, auth)
+	if bypass {
+		cfgUserAgent, cfgBetaFeatures = "", ""
+	}
 	if headerValueCaseInsensitive(headers, "x-codex-beta-features") == "" {
 		if val := headerValueCaseInsensitive(ginHeaders, "x-codex-beta-features"); val != "" {
 			headers.Set("x-codex-beta-features", val)
@@ -159,7 +163,7 @@ func applyCodexWebsocketHeaders(ctx context.Context, headers http.Header, auth *
 	if betaHeader == "" && ginHeaders != nil {
 		betaHeader = strings.TrimSpace(ginHeaders.Get("OpenAI-Beta"))
 	}
-	if betaHeader == "" || !strings.Contains(betaHeader, "responses_websockets=") {
+	if cloak || betaHeader == "" || !strings.Contains(betaHeader, "responses_websockets=") {
 		betaHeader = codexResponsesWebsocketBetaHeaderValue
 	}
 	headers.Set("OpenAI-Beta", betaHeader)
@@ -168,7 +172,7 @@ func applyCodexWebsocketHeaders(ctx context.Context, headers http.Header, auth *
 		sessionFallback = uuid.NewString()
 	}
 	ensureCodexWebsocketSessionHeader(headers, ginHeaders, sessionFallback)
-	if nativeRequest && isCodexCloakingDisabled(cfg, auth) {
+	if nativeRequest && !cloak {
 		deleteHeaderCaseInsensitive(headers, "session_id")
 		deleteHeaderCaseInsensitive(headers, "conversation_id")
 		for key, values := range ginHeaders {
@@ -190,13 +194,8 @@ func applyCodexWebsocketHeaders(ctx context.Context, headers http.Header, auth *
 		}
 	}
 
-	var attrs map[string]string
-	if auth != nil {
-		attrs = auth.Attributes
-	}
 	req := (&http.Request{Header: headers}).WithContext(ctx)
-	util.ApplyCustomHeadersFromAttrs(req, attrs, ginHeaders)
-	applyCodexProviderHeaders(req, cfg, auth, ginHeaders)
+	applyCodexProviderHeaders(req, cfg, auth, ginHeaders, cloak, bypass)
 	return headers, nil
 }
 

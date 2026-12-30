@@ -302,7 +302,7 @@ func (e *CodexExecutor) executeTurn(ctx context.Context, auth *cliproxyauth.Auth
 			return errHeaders
 		}
 		applyCodexRoutingHintWithServiceTier(ctx, request.Header, auth, upstreamModel, serviceTier, opts.Headers)
-		applyModelHeaderOverrides(request.Header, upstreamModel, e.cfg, auth)
+		applyModelHeaderOverrides(request.Header, upstreamModel, e.cfg, auth, opts.Headers)
 		originalPayload := req.Payload
 		if len(opts.OriginalRequest) > 0 {
 			originalPayload = opts.OriginalRequest
@@ -686,7 +686,7 @@ func (e *CodexExecutor) executeCompact(ctx context.Context, auth *cliproxyauth.A
 			return errHeaders
 		}
 		applyCodexRoutingHintWithServiceTier(ctx, request.Header, auth, baseModel, serviceTier, opts.Headers)
-		applyModelHeaderOverrides(request.Header, baseModel, e.cfg, auth)
+		applyModelHeaderOverrides(request.Header, baseModel, e.cfg, auth, opts.Headers)
 		originalPayload := req.Payload
 		if len(opts.OriginalRequest) > 0 {
 			originalPayload = opts.OriginalRequest

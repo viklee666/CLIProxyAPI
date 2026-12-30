@@ -177,7 +177,7 @@ func (e *CodexExecutor) ExecuteStream(ctx context.Context, auth *cliproxyauth.Au
 			return errHeaders
 		}
 		applyCodexRoutingHintWithServiceTier(ctx, request.Header, auth, upstreamModel, serviceTier, opts.Headers)
-		applyModelHeaderOverrides(request.Header, upstreamModel, e.cfg, auth)
+		applyModelHeaderOverrides(request.Header, upstreamModel, e.cfg, auth, opts.Headers)
 		originalPayload := req.Payload
 		if len(opts.OriginalRequest) > 0 {
 			originalPayload = opts.OriginalRequest

@@ -182,13 +182,29 @@ Configured providers (`*-api-key` and `openai-compatibility`, including keyless 
 
 The same retry handling covers generation, token counting, and stream startup. HTTP startup errors and errors before the first stream payload share one retry budget. Codex can retry a matching 502 on connection loss during the bounded handshake, including heartbeats and explicitly empty text or reasoning deltas. Nonempty output, the start of a tool call (even without arguments), or an unknown event ends that window, even if translation produces no visible payload. Once a stream emits a payload or commits an upstream operation, it cannot be replayed. Request cancellation interrupts the retry delay, and contexts that explicitly disable retries remain single-attempt.
 
+## Comparison questions and scheduled chats
+
+All comparison drawers share a browser-local question library. Saving an edit to a built-in prompt does not modify its shipped original; Reset removes the override. The original candy reference appears only with the unchanged prompt.
+
+Use **Scheduled chats** on one OAuth credential or a batch of credentials. Select a common registered model, message, dates and times. The toolbar opens the full task list. Changing the default message affects future tasks only. Runs consume upstream quota. The server must be running with management enabled, but the browser need not stay open.
+
+`GET /v8/management/requests/chat-schedules` returns `default_prompt` and `tasks`. POST to the same endpoint with `action: save` and a `plan` (include top-level `id` to edit), `action: default` with `default_prompt`, or `pause`, `resume`, `delete` with `id`. Example:
+
+```json
+{"action":"save","plan":{"auth_ids":["example.json"],"model":"example-model","prompt":"Hello","zone":"Asia/Shanghai","repeat":"weekly","weekdays":[1,3,5],"start":"2030-01-01","times":["08:30","18:00"]}}
+```
+
+`repeat` accepts `once` (one time), `daily`, `weekly` (Sunday = 0), `monthly`, `yearly`, or `dates` (an array of ISO dates in `dates`). Recurrence uses local wall times and an optional inclusive `end`. Missing dates and DST gaps are skipped. A repeated wall time fires once. Paused tasks skip occurrences. After downtime, pending runs coalesce to one per task. Each occurrence is recorded before sending; interrupted calls are not automatically replayed. Tasks use independent sessions, recheck eligibility at dispatch and never switch to a different credential.
+
+Schedules, prompts and the latest status are stored locally under `<auth-dir>/.cpa/chat-schedules.state` (private file, no tokens or replies). Protect this directory and persist it across deployments. Use a single server per schedule file; this is not a distributed scheduler or a Home-mode service. Restart after changing the storage directory.
+
 ## Codex header cloaking
 
 The visual configuration editor exposes **Codex header cloaking (global default)** under Header Defaults / Codex Header Defaults. It controls `codex.disable-codex-cloaking` with a positive UI switch: on writes `false`, off writes `true`. The legacy default remains enabled.
 
 Each Codex provider editor and Codex auth-file field editor offers **Use global default / Enabled / Disabled**. Provider records persist the optional boolean `codex-cloaking`; OAuth auth files persist `codex_cloaking`. Explicit true or false takes precedence over the global default on HTTP/SSE and WebSocket requests. Omission inherits the global default; PATCH with null clears an override. Changing the global setting does not rewrite credential overrides. OAuth refresh preserves the policy.
 
-To cloak only selected upstreams, disable the global default and enable cloaking on the desired Codex providers or OAuth credentials. Cloaking forces the built-in Codex `User-Agent` and `Originator` after custom credential headers. Disabling it removes that forced override; normal header defaults still apply. `codex-header-defaults` remains restricted to OAuth credentials, and its User-Agent is overridden when cloaking is enabled. Existing established WebSocket connections keep their handshake headers until a new connection is made.
+`upstream.codex.cloak-non-codex-only` (legacy `codex.cloak-non-codex-only`) bypasses the inherited profile for recognized downstream Codex User-Agents, including `client.codex.extra-user-agents`. Explicit per-credential settings still win. The OAuth profile (`oauth.providers.codex.header-defaults`, legacy `codex-header-defaults`) supports `user-agent`, `originator`, `version` and `beta-features`. Configured values take precedence when cloaking HTTP, SSE and WebSocket requests. The version can be derived from the UA; empty beta features preserve client capabilities. WebSocket negotiation uses the supported `OpenAI-Beta` value. An existing WebSocket keeps its handshake headers until reconnect. Authentication, routing, turns, session data, SIWC and the separate fingerprint settings retain their own rules.
 
 ## Codex fingerprint convergence
 

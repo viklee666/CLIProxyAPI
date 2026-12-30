@@ -384,6 +384,10 @@ func (s *Server) Start() error {
 	s.muxHTTPListener = httpListener
 	s.listenerMu.Unlock()
 
+	chatCtx, stopChats := context.WithCancel(context.Background())
+	defer stopChats()
+	go s.mgmt.RunChatSchedules(chatCtx, s.managementRoutesEnabled.Load)
+
 	httpErrCh := make(chan error, 1)
 	acceptErrCh := make(chan error, 1)
 

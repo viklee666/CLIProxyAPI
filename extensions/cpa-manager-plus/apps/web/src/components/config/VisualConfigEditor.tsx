@@ -1271,6 +1271,13 @@ export function VisualConfigEditor({
                         disabled={disabled}
                         onChange={(codexCloakingEnabled) => onChange({ codexCloakingEnabled })}
                       />
+                      <ToggleRow
+                        title={t('codex_cloaking.non_codex')}
+                        description={t('codex_cloaking.non_codex_hint')}
+                        checked={values.codexNonCodexOnly}
+                        disabled={disabled || !values.codexCloakingEnabled}
+                        onChange={(codexNonCodexOnly) => onChange({ codexNonCodexOnly })}
+                      />
                       <Input
                         label={t('config_management.visual.sections.headers.user_agent')}
                         hint={t('codex_cloaking.defaults_hint')}
@@ -1284,6 +1291,10 @@ export function VisualConfigEditor({
                         onChange={(e) => onChange({ codexHeaderBetaFeatures: e.target.value })}
                         disabled={disabled}
                       />
+                      <Input label="Originator" placeholder="codex-tui" disabled={disabled}
+                        value={values.codexOriginator} onChange={(e) => onChange({ codexOriginator: e.target.value })} />
+                      <Input label="Version" disabled={disabled} hint={t('codex_cloaking.version_hint')}
+                        value={values.codexVersion} onChange={(e) => onChange({ codexVersion: e.target.value })} />
                       <ToggleRow
                         title={t('config_management.visual.sections.headers.fingerprint_enabled')}
                         description={t('config_management.visual.sections.headers.fingerprint_desc')}

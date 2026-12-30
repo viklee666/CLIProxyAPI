@@ -5,18 +5,16 @@ import { Drawer } from '@/components/ui/Drawer';
 import { IconBinary, IconRefreshCw } from '@/components/ui/icons';
 import {
   candyPrompt,
-  pelicanBenchmark,
-  pelicanBenchmarks,
   pelicanPrompt,
   pelicanStrengths,
   resolvePelicanTestTarget,
   runPelicanTest,
-  type PelicanBenchmark,
   type ResolvedPelicanTestTarget,
   type PelicanStrength,
   type PelicanTestResult,
   type PelicanTestTarget,
 } from './pelicanTest';
+import { QuestionEditor } from './QuestionEditor';
 import { buildPelicanPreview } from './pelicanPreview';
 import styles from './PelicanTestDrawer.module.scss';
 
@@ -87,7 +85,6 @@ export function PelicanTestDrawer({ open, targets, actionsDisabled, onClose }: P
     setResolvedTargets({});
     setModelErrors({});
     setSearch('');
-    setPrompt(pelicanPrompt);
     setResults(new Map());
     setRunning(false);
     // Resolve identity and models together; configuration indices alone can collide.
@@ -165,17 +162,7 @@ export function PelicanTestDrawer({ open, targets, actionsDisabled, onClose }: P
     <div className={styles.root}>
       <p className={styles.description}>{t('ai_providers.pelican_description')}</p>
       <p className={styles.warning}>{t('ai_providers.pelican_warning')}</p>
-      <label className={styles.prompt}>
-        <span>{t('ai_providers.pelican_benchmark')}</span>
-        <select aria-label={t('ai_providers.pelican_benchmark')} value={pelicanBenchmark(prompt)} disabled={running}
-          onChange={(event) => setPrompt(pelicanBenchmarks[event.target.value as PelicanBenchmark])}>
-          {Object.keys(pelicanBenchmarks).map((mode) => <option key={mode} value={mode}>{t(`ai_providers.pelican_benchmark_${mode}`)}</option>)}
-        </select>
-      </label>
-      <label className={styles.prompt}>
-        <span>{t('ai_providers.pelican_prompt')}</span>
-        <textarea aria-label={t('ai_providers.pelican_prompt')} value={prompt} placeholder={t('ai_providers.pelican_custom_placeholder')} maxLength={100000} rows={pelicanBenchmark(prompt) === 'candy' ? 14 : 4} disabled={running} onChange={(event) => setPrompt(event.target.value)} />
-      </label>
+      {open && <QuestionEditor prompt={prompt} onChange={setPrompt} disabled={running} />}
       {prompt === candyPrompt && <details open className={styles.reference}>
         <summary>{t('ai_providers.pelican_reference')}</summary>
         <p>{t('ai_providers.pelican_candy_reference')}</p>

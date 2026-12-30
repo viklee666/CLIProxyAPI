@@ -137,7 +137,7 @@ func (e *CodexExecutor) executeOpenAIImage(ctx context.Context, auth *cliproxyau
 		if errHeaders := applyCodexHeaders(request, auth, apiKey, true, e.cfg, opts.Headers); errHeaders != nil {
 			return errHeaders
 		}
-		applyModelHeaderOverrides(request.Header, mainModel)
+		applyModelHeaderOverrides(request.Header, mainModel, e.cfg, auth, opts.Headers)
 		applyCodexIdentityConfuseHeaders(request.Header, &identityState)
 		alignCodexContentEncoding(request)
 		return nil
@@ -145,8 +145,6 @@ func (e *CodexExecutor) executeOpenAIImage(ctx context.Context, auth *cliproxyau
 	if errHeaders := prepareHeaders(httpReq); errHeaders != nil {
 		return resp, errHeaders
 	}
-	applyModelHeaderOverrides(httpReq.Header, mainModel, e.cfg, auth)
-	applyCodexIdentityConfuseHeaders(httpReq.Header, &identityState)
 	body, err = helps.ApplyCodexFingerprintHTTPRequest(e.cfg, auth, httpReq, req.Payload, body, opts.Headers)
 	if err != nil {
 		return resp, err
@@ -267,7 +265,7 @@ func (e *CodexExecutor) executeOpenAIImageStream(ctx context.Context, auth *clip
 		if errHeaders := applyCodexHeaders(request, auth, apiKey, true, e.cfg, opts.Headers); errHeaders != nil {
 			return errHeaders
 		}
-		applyModelHeaderOverrides(request.Header, mainModel)
+		applyModelHeaderOverrides(request.Header, mainModel, e.cfg, auth, opts.Headers)
 		applyCodexIdentityConfuseHeaders(request.Header, &identityState)
 		alignCodexContentEncoding(request)
 		return nil
@@ -275,8 +273,6 @@ func (e *CodexExecutor) executeOpenAIImageStream(ctx context.Context, auth *clip
 	if errHeaders := prepareHeaders(httpReq); errHeaders != nil {
 		return nil, errHeaders
 	}
-	applyModelHeaderOverrides(httpReq.Header, mainModel, e.cfg, auth)
-	applyCodexIdentityConfuseHeaders(httpReq.Header, &identityState)
 	body, err = helps.ApplyCodexFingerprintHTTPRequest(e.cfg, auth, httpReq, req.Payload, body, opts.Headers)
 	if err != nil {
 		return nil, err
@@ -425,7 +421,7 @@ func (e *CodexExecutor) executeDirectOpenAIImage(ctx context.Context, auth *clip
 	setCodexHTTPRequestBody(httpReq, body)
 	prepareHeaders := func(request *http.Request) error {
 		applyCodexDirectImageHeaders(request, auth, apiKey, false, e.cfg, opts.Headers)
-		applyModelHeaderOverrides(request.Header, model)
+		applyModelHeaderOverrides(request.Header, model, e.cfg, auth, opts.Headers)
 		if contentType != "" {
 			request.Header.Set("Content-Type", contentType)
 		}
@@ -436,11 +432,6 @@ func (e *CodexExecutor) executeDirectOpenAIImage(ctx context.Context, auth *clip
 	if errHeaders := prepareHeaders(httpReq); errHeaders != nil {
 		return resp, errHeaders
 	}
-	applyModelHeaderOverrides(httpReq.Header, model, e.cfg, auth)
-	if contentType != "" {
-		httpReq.Header.Set("Content-Type", contentType)
-	}
-	applyCodexIdentityConfuseHeaders(httpReq.Header, &identityState)
 	recordCodexOpenAIImageRequest(ctx, e.cfg, e.Identifier(), auth, url, httpReq.Header.Clone(), body)
 
 	httpClient := helps.NewProxyAwareHTTPClient(ctx, e.cfg, auth, 0)
@@ -509,7 +500,7 @@ func (e *CodexExecutor) executeDirectOpenAIImageStream(ctx context.Context, auth
 	setCodexHTTPRequestBody(httpReq, body)
 	prepareHeaders := func(request *http.Request) error {
 		applyCodexDirectImageHeaders(request, auth, apiKey, true, e.cfg, opts.Headers)
-		applyModelHeaderOverrides(request.Header, model)
+		applyModelHeaderOverrides(request.Header, model, e.cfg, auth, opts.Headers)
 		if contentType != "" {
 			request.Header.Set("Content-Type", contentType)
 		}
@@ -520,11 +511,6 @@ func (e *CodexExecutor) executeDirectOpenAIImageStream(ctx context.Context, auth
 	if errHeaders := prepareHeaders(httpReq); errHeaders != nil {
 		return nil, errHeaders
 	}
-	applyModelHeaderOverrides(httpReq.Header, model, e.cfg, auth)
-	if contentType != "" {
-		httpReq.Header.Set("Content-Type", contentType)
-	}
-	applyCodexIdentityConfuseHeaders(httpReq.Header, &identityState)
 	recordCodexOpenAIImageRequest(ctx, e.cfg, e.Identifier(), auth, url, httpReq.Header.Clone(), body)
 
 	httpClient := helps.NewProxyAwareHTTPClient(ctx, e.cfg, auth, 0)

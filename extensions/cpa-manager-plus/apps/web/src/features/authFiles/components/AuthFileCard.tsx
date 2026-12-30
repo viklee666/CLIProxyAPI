@@ -8,6 +8,7 @@ import { ToggleSwitch } from '@/components/ui/ToggleSwitch';
 import {
   IconDownload,
   IconFlask,
+  IconTimer,
   IconInfo,
   IconModelCluster,
   IconRefreshCw,
@@ -64,6 +65,7 @@ export type AuthFileCardProps = {
   onUnfrozen?: () => void | Promise<void>;
   onShowModels: (file: AuthFileItem) => void;
   onReauth?: (file: AuthFileItem) => void;
+  onSchedule?: (file: AuthFileItem) => void;
   onPelicanTest?: (file: AuthFileItem) => void;
   onDownload: (name: string) => void;
   onOpenPrefixProxyEditor: (file: AuthFileItem) => void;
@@ -104,6 +106,7 @@ export function AuthFileCard(props: AuthFileCardProps) {
     onUnfrozen,
     onShowModels,
     onReauth,
+    onSchedule,
     onPelicanTest,
     onDownload,
     onOpenPrefixProxyEditor,
@@ -453,6 +456,13 @@ export function AuthFileCard(props: AuthFileCardProps) {
                   )}
                   {!isRuntimeOnly && (
                     <>
+                      {onSchedule && (
+                        <Button variant="secondary" size="sm" className={styles.iconButton}
+                          onClick={() => onSchedule(file)} disabled={disableControls || file.disabled}
+                          title={t('chat_schedule.title')} aria-label={t('chat_schedule.title')}>
+                          <IconTimer className={styles.actionIcon} size={16} />
+                        </Button>
+                      )}
                       {onPelicanTest && (
                         <Button
                           variant="secondary"
