@@ -318,12 +318,34 @@ func (e *CodexExecutor) ExecuteStream(ctx context.Context, auth *cliproxyauth.Au
 		body = docBytes(doc)
 		doc = nil
 	}
+	var responsesFrameOpen bool
 	translate := func(line []byte) [][]byte {
-		if modelOnly != nil {
-			chunks := modelOnly(ctx, model, nil, nil, line, &param)
-			return claudeInputTokens.FinalizeTranslatedUsage(ctx, responseFormat, chunks, &param)
+		if responseFormat == sdktranslator.FormatOpenAIResponse && len(line) == 0 {
+			if !responsesFrameOpen {
+				return nil
+			}
+			responsesFrameOpen = false
+			// The line scanner omits line endings and empty chunks are discarded.
+			// Carry the separator explicitly so the next event field cannot attach
+			// to the preceding frame's data (notably data-only Codex metadata).
+			return [][]byte{[]byte("\n\n")}
 		}
-		return helps.TranslateStreamWithClaudeInputTokens(ctx, to, responseFormat, model, originalPayload, body, line, &param, claudeInputTokens)
+
+		var chunks [][]byte
+		if modelOnly != nil {
+			chunks = modelOnly(ctx, model, nil, nil, line, &param)
+			chunks = claudeInputTokens.FinalizeTranslatedUsage(ctx, responseFormat, chunks, &param)
+		} else {
+			chunks = helps.TranslateStreamWithClaudeInputTokens(ctx, to, responseFormat, model, originalPayload, body, line, &param, claudeInputTokens)
+		}
+		if responseFormat == sdktranslator.FormatOpenAIResponse {
+			for _, chunk := range chunks {
+				if len(chunk) > 0 {
+					responsesFrameOpen = !bytes.HasSuffix(chunk, []byte("\n\n")) && !bytes.HasSuffix(chunk, []byte("\r\n\r\n"))
+				}
+			}
+		}
+		return chunks
 	}
 	outputItemsByIndex := make(map[int64][]byte)
 	var outputItemsFallback [][]byte
