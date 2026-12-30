@@ -12,7 +12,7 @@ export const reenableProviderCredentials = async (provider: {
   for (const credential of credentials) {
     const status = credential.credentialStatus;
     if (status?.disabled) {
-      await authFilesApi.setStatus(status.id, false, credential.authIndex);
+      await authFilesApi.reenableProvider(status.id, credential.authIndex);
     }
   }
 };

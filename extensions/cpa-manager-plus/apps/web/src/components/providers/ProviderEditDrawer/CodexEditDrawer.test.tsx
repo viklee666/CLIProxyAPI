@@ -77,7 +77,7 @@ describe('CodexEditDrawer', () => {
     await act(async () => { await save().props.onClick(); });
     expect(mocks.updateCodexConfig).toHaveBeenCalledWith(original, expect.objectContaining({
       turnGuard: { enabled: false, 'max-turns': 8, 'keep-recent-turns': 2, 'token-budget': 32000 },
-    }));
+    }), 0);
     act(() => renderer.unmount());
   });
 
@@ -97,10 +97,10 @@ describe('CodexEditDrawer', () => {
     act(() => editor().props.onChange(JSON.stringify([updated])));
     expect(save().props.disabled).toBe(false);
     await act(async () => { await save().props.onClick(); });
-    expect(mocks.updateCodexConfig).toHaveBeenLastCalledWith(original, expect.objectContaining({ requestScopedErrors: [updated] }));
+    expect(mocks.updateCodexConfig).toHaveBeenLastCalledWith(original, expect.objectContaining({ requestScopedErrors: [updated] }), 0);
     act(() => editor().props.onChange('[]'));
     await act(async () => { await save().props.onClick(); });
-    expect(mocks.updateCodexConfig).toHaveBeenLastCalledWith(original, expect.objectContaining({ requestScopedErrors: [] }));
+    expect(mocks.updateCodexConfig).toHaveBeenLastCalledWith(original, expect.objectContaining({ requestScopedErrors: [] }), 0);
     act(() => renderer.unmount());
   });
 
@@ -115,7 +115,7 @@ describe('CodexEditDrawer', () => {
     const policy = { 'disable-status-codes': [], 'cooldown-status-codes': [503], 'cooldown-seconds': 600 };
     act(() => { renderer.root.findByType(CodexServiceTierInput).props.onUltrafastChange(true); renderer.root.findByType(CredentialErrorPolicyInput).props.onChange(policy); });
     await act(async () => { await renderer.root.findAllByType(Button).find((button) => button.props.children === 'common.save')!.props.onClick(); });
-    expect(mocks.updateCodexConfig).toHaveBeenCalledWith(original, expect.objectContaining({ forceFast: true, forceUltrafast: true, errorPolicy: policy }));
+    expect(mocks.updateCodexConfig).toHaveBeenCalledWith(original, expect.objectContaining({ forceFast: true, forceUltrafast: true, errorPolicy: policy }), 0);
     act(() => renderer.unmount());
   });
 
@@ -133,7 +133,7 @@ describe('CodexEditDrawer', () => {
       const save = renderer.root.findAllByType(Button).find((button) => button.props.children === 'common.save');
       await save!.props.onClick();
     });
-    expect(mocks.updateCodexConfig).toHaveBeenCalledWith(original, expect.objectContaining({ codexCloaking: policy }));
+    expect(mocks.updateCodexConfig).toHaveBeenCalledWith(original, expect.objectContaining({ codexCloaking: policy }), 0);
     act(() => renderer.unmount());
   });
 

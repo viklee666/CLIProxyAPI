@@ -814,6 +814,24 @@ export const authFilesApi = {
     return response;
   },
 
+  reenableProvider: async (id: string, authIndex?: string): Promise<void> => {
+    // A policy disable does not change excluded-models. Saving the same config
+    // won't trigger a watcher update, so use the synchronous runtime restore path.
+    const { items } = await apiClient.get<{ items: { id: string; auth_index: string }[] }>(
+      '/credential-error-policy/disabled'
+    );
+    const target = items.find((item) => item.id === id);
+    if (!target) {
+      await authFilesApi.setStatus(id, false, authIndex);
+      return;
+    }
+    if (authIndex && target.auth_index !== authIndex) {
+      throw new Error('Credential identity changed; refresh the provider list.');
+    }
+    await apiClient.patch('/credential-error-policy/reenable', { id });
+    useCredentialStatusStore.getState().patchStatus({ name: id, authIndex: target.auth_index }, false);
+  },
+
   setStatuses: async (
     targets: AuthFileStatusTarget[],
     disabled: boolean

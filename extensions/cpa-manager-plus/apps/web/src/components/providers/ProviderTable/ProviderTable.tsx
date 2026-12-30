@@ -18,6 +18,7 @@ import {
   IconTrash2,
   IconX,
 } from '@/components/ui/icons';
+import { CoolingCredentials, type ProviderCooling } from '../CoolingCredentials';
 import { ProviderStatusBar } from '../ProviderStatusBar';
 import { getProviderKindIcon, PROVIDER_KIND_LABELS } from './kindMeta';
 import type { ProviderRow } from './rowData';
@@ -25,6 +26,7 @@ import styles from './ProviderTable.module.scss';
 
 interface ProviderTableProps {
   rows: ProviderRow[];
+  cooling?: ProviderCooling;
   loading: boolean;
   actionsDisabled: boolean;
   toggleDisabled: boolean;
@@ -164,6 +166,7 @@ function PriorityControl({
 
 export function ProviderTable({
   rows,
+  cooling,
   loading,
   actionsDisabled,
   toggleDisabled,
@@ -255,6 +258,7 @@ export function ProviderTable({
                   </span>
                 )}
               </div>
+              <CoolingCredentials provider={row.raw} cooling={cooling} disabled={actionsDisabled} />
               {row.disabledReason && (
                 <span className={styles.disabledReason} title={row.disabledReason}>
                   {row.disabledReason}

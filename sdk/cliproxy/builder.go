@@ -415,6 +415,14 @@ func (s *Service) runtimeAuthSyncHook() coreauth.PostAuthHook {
 		if s == nil || auth == nil || auth.ID == "" {
 			return nil
 		}
+		// A config credential has no auth file to dispatch. Its status is already
+		// committed, but a reload while disabled may have unpublished its models.
+		if coreauth.IsConfigAPIKeyAuth(auth) {
+			if current, ok := s.latestAuthForModelRegistration(auth.ID); ok {
+				s.refreshModelRegistrationForAuth(current)
+			}
+			return nil
+		}
 		action := watcher.AuthUpdateActionAdd
 		if s.coreManager != nil {
 			if _, ok := s.coreManager.GetByID(auth.ID); ok {

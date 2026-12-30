@@ -6,15 +6,15 @@ import { ToggleSwitch } from '@/components/ui/ToggleSwitch';
 import type { ProviderKeyConfig } from '@/types';
 import { NativeProviderLimits } from './NativeProviderLimits';
 
-const { getNativeProviderLimits, setStatus } = vi.hoisted(() => ({
-  setStatus: vi.fn(),
+const { getNativeProviderLimits, reenableProvider } = vi.hoisted(() => ({
+  reenableProvider: vi.fn(),
   getNativeProviderLimits: vi.fn(async (kind: string): Promise<ProviderKeyConfig[]> => [
     { name: `${kind} first`, apiKey: `${kind}-secret`, authIndex: 'collision' },
     { name: `${kind} second`, apiKey: `${kind}-secret-2`, authIndex: 'collision' },
   ]),
 }));
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
-vi.mock('@/services/api', () => ({ providersApi: { getNativeProviderLimits }, authFilesApi: { setStatus } }));
+vi.mock('@/services/api', () => ({ providersApi: { getNativeProviderLimits }, authFilesApi: { reenableProvider } }));
 vi.mock('@/stores', () => ({ useNotificationStore: () => ({ showNotification: vi.fn() }) }));
 let renderer: ReactTestRenderer | undefined;
 afterEach(() => { if (renderer) act(() => renderer?.unmount()); });
@@ -38,7 +38,7 @@ describe('native provider intelligence-test entry points', () => {
     )!;
     expect(findEnableToggle().props.checked).toBe(false);
     await act(async () => { await findEnableToggle().props.onChange(true); });
-    expect(setStatus).toHaveBeenCalledWith('native-disabled', false, 'native-index');
+    expect(reenableProvider).toHaveBeenCalledWith('native-disabled', 'native-index');
     expect(findEnableToggle().props.checked).toBe(true);
   });
 

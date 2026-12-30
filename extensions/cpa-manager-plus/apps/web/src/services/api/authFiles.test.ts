@@ -30,6 +30,34 @@ beforeEach(() => {
   mocks.patch.mockReset();
 });
 
+describe('authFilesApi provider re-enable', () => {
+  it('restores policy-disabled models without rewriting provider config', async () => {
+    mocks.get.mockResolvedValue({ items: [{ id: 'codex:one', auth_index: 'one' }] });
+    await authFilesApi.reenableProvider('codex:one', 'one');
+    expect(mocks.get).toHaveBeenCalledWith('/credential-error-policy/disabled');
+    expect(mocks.patch).toHaveBeenCalledExactlyOnceWith('/credential-error-policy/reenable', {
+      id: 'codex:one',
+    });
+  });
+
+  it('keeps the normal switch for manually disabled credentials', async () => {
+    mocks.get.mockResolvedValue({ items: [{ id: 'another', auth_index: 'other' }] });
+    await authFilesApi.reenableProvider('codex:one', 'one');
+    expect(mocks.patch).toHaveBeenCalledExactlyOnceWith('/auth-files/status', {
+      name: 'codex:one', auth_index: 'one', disabled: false,
+    });
+  });
+
+  it('does not enable a mismatched credential or hide a runtime sync failure', async () => {
+    mocks.get.mockResolvedValue({ items: [{ id: 'codex:one', auth_index: 'one' }] });
+    await expect(authFilesApi.reenableProvider('codex:one', 'two')).rejects.toThrow('identity');
+    expect(mocks.patch).not.toHaveBeenCalled();
+    mocks.patch.mockRejectedValueOnce(new Error('sync failed'));
+    await expect(authFilesApi.reenableProvider('codex:one', 'one')).rejects.toThrow('sync failed');
+    expect(mocks.patch).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe('authFilesApi complete test target listing', () => {
   it('continues when the server clamps page size below the requested bulk size', async () => {
     mocks.get

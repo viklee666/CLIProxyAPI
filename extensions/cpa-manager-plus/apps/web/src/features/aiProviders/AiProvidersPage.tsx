@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { CoolingCredentials } from '@/components/providers/CoolingCredentials';
+import { useCoolingCredentials } from '@/components/providers/useCoolingCredentials';
 import { DecisionsEditDrawer } from '@/components/providers/ProviderEditDrawer/DecisionsEditDrawer';
 import { NativeProviderLimits } from './NativeProviderLimits';
 import {
@@ -30,6 +30,7 @@ import {
   type PelicanTestTarget,
 } from '@/components/providers/PelicanTestDrawer/pelicanTest';
 import {
+  hasDisableAllModelsRule,
   withDisableAllModelsRule,
   withoutDisableAllModelsRule,
 } from '@/components/providers/utils';
@@ -120,6 +121,7 @@ export function AiProvidersPage() {
 
   const pageTransitionLayer = usePageTransitionLayer();
   const isCurrentLayer = pageTransitionLayer ? pageTransitionLayer.status === 'current' : true;
+  const cooling = useCoolingCredentials(actionsDisabled || !isCurrentLayer, credentialPolicyRefresh);
 
   const { usageByProvider, loadRecentRequests, refreshRecentRequests } = useProviderRecentRequests({
     enabled: isCurrentLayer,
@@ -1325,7 +1327,8 @@ export function AiProvidersPage() {
   ) => {
     setConfigSwitchingKey(`credential:${id}`);
     try {
-      await authFilesApi.setStatus(id, !enabled, authIndex);
+      if (enabled) await authFilesApi.reenableProvider(id, authIndex);
+      else await authFilesApi.setStatus(id, true, authIndex);
       await loadConfigs();
       showNotification(
         enabled ? t('notification.config_enabled') : t('notification.config_disabled'),
@@ -1339,7 +1342,12 @@ export function AiProvidersPage() {
   };
 
   const handleRowToggle = (row: ProviderRow, enabled: boolean) => {
-    if (enabled && row.kind !== 'openai' && row.raw.credentialStatus?.disabled) {
+    if (
+      enabled &&
+      row.kind !== 'openai' &&
+      row.raw.credentialStatus?.disabled &&
+      !hasDisableAllModelsRule(row.raw.excludedModels)
+    ) {
       void setCredentialEnabled(row.raw.credentialStatus.id, row.raw.authIndex, true);
     } else if (row.kind === 'openai') {
       void setOpenAIProviderEnabled(row.originalIndex, enabled);
@@ -1458,6 +1466,7 @@ export function AiProvidersPage() {
     <div className={styles.container}>
       <div className={styles.content}>
         {error && <div className="error-box">{error}</div>}
+        {cooling.error && <div role="alert" className="error-box">{cooling.error}</div>}
 
         <div>
           <ProviderToolbar
@@ -1488,6 +1497,7 @@ export function AiProvidersPage() {
           <Card>
             <ProviderTable
               rows={pagedRows}
+              cooling={cooling}
               loading={loading}
               actionsDisabled={actionsDisabled}
               toggleDisabled={actionsDisabled}
@@ -1553,8 +1563,8 @@ export function AiProvidersPage() {
         </div>
       </div>
 
-      <CoolingCredentials disabled={actionsDisabled} refreshVersion={credentialPolicyRefresh} />
       <NativeProviderLimits
+        cooling={cooling}
         disabled={actionsDisabled}
         refreshVersion={credentialPolicyRefresh}
         onPelicanTest={setPelicanTargets}

@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { ToggleSwitch } from '@/components/ui/ToggleSwitch';
+import { CoolingCredentials, type ProviderCooling } from '@/components/providers/CoolingCredentials';
 import { hasDisableAllModelsRule } from '@/components/providers/utils';
 import { RequestLimitsInput } from '@/components/providers/RequestLimitsInput';
 import {
@@ -16,7 +17,8 @@ import type { ProviderKeyConfig } from '@/types';
 import { buildNativePelicanTestTargets, type PelicanTestTarget } from '@/components/providers/PelicanTestDrawer/pelicanTest';
 
 // Native providers without a dedicated editor still expose the same admission controls.
-export function NativeProviderLimits({ disabled, refreshVersion = 0, onPelicanTest, onPelicanTargetsChange }: {
+export function NativeProviderLimits({ disabled, cooling, refreshVersion = 0, onPelicanTest, onPelicanTargetsChange }: {
+  cooling?: ProviderCooling;
   disabled: boolean;
   refreshVersion?: number;
   onPelicanTest: (targets: PelicanTestTarget[]) => void;
@@ -92,11 +94,12 @@ export function NativeProviderLimits({ disabled, refreshVersion = 0, onPelicanTe
               onChange={async (enabled) => {
                 setSaving(index);
                 try {
-                  await authFilesApi.setStatus(
-                    item.original.credentialStatus!.id,
-                    !enabled,
-                    item.original.authIndex
-                  );
+                  const { credentialStatus, authIndex, excludedModels } = item.original;
+                  if (enabled && credentialStatus?.disabled && !hasDisableAllModelsRule(excludedModels)) {
+                    await authFilesApi.reenableProvider(credentialStatus.id, authIndex);
+                  } else {
+                    await authFilesApi.setStatus(credentialStatus!.id, !enabled, authIndex);
+                  }
                   const configs = await providersApi.getNativeProviderLimits(item.kind);
                   const updated = configs.find((config) => config.authIndex === item.original.authIndex);
                   if (updated) {
@@ -127,6 +130,7 @@ export function NativeProviderLimits({ disabled, refreshVersion = 0, onPelicanTe
               }}
             />
           )}
+          <CoolingCredentials provider={item.original} cooling={cooling} disabled={disabled || saving !== null} />
           {item.original.credentialStatus?.disabled && item.original.credentialStatus.statusMessage && (
             <div className="hint">{item.original.credentialStatus.statusMessage}</div>
           )}
