@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/registry"
@@ -178,6 +179,21 @@ func TestExecuteStreamThroughFirstEvent_ExhaustsConfiguredRetries(t *testing.T) 
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
+}
+
+func TestFirstEventTimeoutStopsOnBufferedOutput(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		open := func(ctx context.Context) (*coreexecutor.StreamResult, error) {
+			coreexecutor.NotifyBufferedStreamStart(ctx)
+			<-time.After(5 * time.Minute)
+			return &coreexecutor.StreamResult{}, ctx.Err()
+		}
+		_, _, _, cancel, err := executeStreamThroughFirstEvent(t.Context(), time.Second, 0, "responses", "codex", open)
+		if err != nil {
+			t.Fatal(err)
+		}
+		cancel()
+	})
 }
 
 func TestStreamingFirstEventTimeoutConfigDefaultsAndClamps(t *testing.T) {

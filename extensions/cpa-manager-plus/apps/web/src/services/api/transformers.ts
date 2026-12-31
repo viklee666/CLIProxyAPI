@@ -370,6 +370,8 @@ const normalizeRequestScopedErrors = (value: unknown): RequestScopedErrorRule[] 
     }
     const retryCount = normalizeNumber(item['retry-count'] ?? item.retryCount);
     if (retryCount !== undefined) rule.retryCount = retryCount;
+    const streamRetryCount = normalizeNumber(item['stream-retry-count'] ?? item.streamRetryCount);
+    if (rule.status === 502 && streamRetryCount) rule.streamRetryCount = streamRetryCount;
     const retryIntervalSeconds = normalizeNumber(item['retry-interval-seconds'] ?? item.retryIntervalSeconds);
     if (retryIntervalSeconds !== undefined) rule.retryIntervalSeconds = retryIntervalSeconds;
     const action = normalizeString(item.action);

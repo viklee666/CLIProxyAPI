@@ -9,6 +9,7 @@ type downstreamWebsocketContextKey struct{}
 type requireUpstreamWebsocketContextKey struct{}
 type upstreamAttemptTrackerContextKey struct{}
 type requestRetryStateContextKey struct{}
+type bufferedStreamStartKey struct{}
 type oauthRecoveryAllowedContextKey struct{}
 
 type requestRetryState struct {
@@ -90,6 +91,25 @@ func RequiredUpstreamWebsocket(ctx context.Context) bool {
 	raw := ctx.Value(requireUpstreamWebsocketContextKey{})
 	enabled, ok := raw.(bool)
 	return ok && enabled
+}
+
+// WithBufferedStreamStart lets an executor report real upstream output that
+// cannot yet be forwarded. It does not commit the downstream response.
+func WithBufferedStreamStart(ctx context.Context, notify func()) context.Context {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	return context.WithValue(ctx, bufferedStreamStartKey{}, notify)
+}
+
+// NotifyBufferedStreamStart ends the optional first-event wait, not the request.
+func NotifyBufferedStreamStart(ctx context.Context) {
+	if ctx == nil {
+		return
+	}
+	if notify, _ := ctx.Value(bufferedStreamStartKey{}).(func()); notify != nil {
+		notify()
+	}
 }
 
 // WithRequestRetryState shares retry policy across all execution layers of one request.

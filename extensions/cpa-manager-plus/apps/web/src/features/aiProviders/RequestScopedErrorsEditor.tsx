@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Select } from '@/components/ui/Select';
+import { ToggleSwitch } from '@/components/ui/ToggleSwitch';
 import { formatRequestScopedErrors, parseRequestScopedErrors } from './requestScopedErrors';
 import type { RequestScopedErrorRule } from './requestScopedErrors';
 import styles from './AiProvidersPage.module.scss';
@@ -12,6 +13,7 @@ type RequestScopedErrorsEditorProps = {
   value: string;
   onChange: (value: string) => void;
   disabled?: boolean;
+  showStreamRetry?: boolean;
 };
 
 const actions = ['stop', 'stop-and-cooldown', 'continue', 'continue-and-cooldown'];
@@ -20,6 +22,7 @@ export function RequestScopedErrorsEditor({
   value,
   onChange,
   disabled = false,
+  showStreamRetry = false,
 }: RequestScopedErrorsEditorProps) {
   const { t } = useTranslation();
   const parsed = useMemo(() => parseRequestScopedErrors(value, false), [value]);
@@ -134,6 +137,32 @@ export function RequestScopedErrorsEditor({
                   update(index, { retryIntervalSeconds: Number(event.target.value) })
                 }
               />
+              {showStreamRetry && rule.status === 502 && (
+                <>
+                  <div className="form-group">
+                    <ToggleSwitch
+                      label={t('ai_providers.error_rule_stream_retry')}
+                      checked={rule.streamRetryCount !== undefined}
+                      disabled={disabled}
+                      onChange={(enabled) => update(index, { streamRetryCount: enabled ? 2 : undefined })}
+                    />
+                    <div className={styles.sectionHint}>{t('ai_providers.error_rule_stream_retry_hint')}</div>
+                  </div>
+                  {rule.streamRetryCount !== undefined && (
+                    <Input
+                      label={t('ai_providers.error_rule_stream_retry_count')}
+                      type="number"
+                      min={1}
+                      step={1}
+                      value={rule.streamRetryCount || ''}
+                      onChange={(event) => update(index, { streamRetryCount: Number(event.target.value) })}
+                      onBlur={() => {
+                        if (rule.streamRetryCount === 0) update(index, { streamRetryCount: undefined });
+                      }}
+                    />
+                  )}
+                </>
+              )}
               <Button
                 variant="danger"
                 size="sm"

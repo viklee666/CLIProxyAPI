@@ -27,6 +27,8 @@ type RequestScopedErrorRule struct {
 	Action string `yaml:"action,omitempty" json:"action,omitempty"`
 	// RetryCount is the number of additional attempts on the same credential before Action.
 	RetryCount int `yaml:"retry-count,omitempty" json:"retry-count,omitempty"`
+	// StreamRetryCount opts Codex 502 rules into bounded buffering and retry after partial output.
+	StreamRetryCount int `yaml:"stream-retry-count,omitempty" json:"stream-retry-count,omitempty"`
 	// RetryIntervalSeconds is the cancellable delay between those attempts.
 	RetryIntervalSeconds int `yaml:"retry-interval-seconds,omitempty" json:"retry-interval-seconds,omitempty"`
 }

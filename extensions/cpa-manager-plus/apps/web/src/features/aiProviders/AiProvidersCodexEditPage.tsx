@@ -796,6 +796,7 @@ export function AiProvidersCodexEditPage() {
             </ProviderSection>
             <ProviderSection tab="policies">
               <RequestLimitsInput
+                showStreamRetry
                 value={form}
                 onChange={(limits) => setForm((prev) => ({ ...prev, ...limits }))}
                 disabled={disableControls || saving}

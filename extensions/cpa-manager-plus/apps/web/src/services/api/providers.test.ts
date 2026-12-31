@@ -63,6 +63,15 @@ describe('provider custom error retries', () => {
     expect(mocks.patch.mock.calls[0][1].value['turn-guard']).toBeNull();
   });
 
+  it('round-trips the Codex stream interruption budget independently of HTTP retries', async () => {
+    const rule = { status: 502, action: 'continue', 'retry-count': 10, 'stream-retry-count': 2 };
+    mocks.get.mockResolvedValue({ 'codex-api-key': [{ 'api-key': 'key', 'request-scoped-errors': [rule] }] });
+    const [record] = await providersApi.getCodexConfigs();
+    expect(record.requestScopedErrors?.[0]).toMatchObject({ retryCount: 10, streamRetryCount: 2 });
+    await providersApi.updateCodexConfig(record, record, 0);
+    expect(mocks.patch.mock.calls[0][1].value['request-scoped-errors']).toEqual([rule]);
+  });
+
   it.each(cases)('preserves status-only rules for $section', async ({ section, load, save }) => {
     const rule = { status: 401, action: 'stop', 'retry-count': 5, 'retry-interval-seconds': 1 };
     mocks.get.mockResolvedValue({ [section]: [{ 'api-key': 'key', 'request-scoped-errors': [rule] }] });

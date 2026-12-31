@@ -109,8 +109,22 @@ func TestCodexConfiguredStreamRetry(t *testing.T) {
 			{"filtered", 1, false},
 			{"text", 1, false},
 			{"text_on_retry", 2, false},
+			{"buffered_text", 3, true},
+			{"buffered_reasoning", 2, true},
+			{"buffered_function", 2, true},
+			{"buffered_hosted_tool", 1, false},
+			{"buffered_unknown", 1, false},
+			{"buffered_exhausted", 3, false},
+			{"buffered_filtered", 1, false},
+			{"buffered_eof", 2, true},
+			{"buffered_http", 1, false},
+			{"buffered_limit", 1, false},
+			{"buffered_mixed", 4, true},
 			{"untranslated_tool", 1, false},
 		} {
+			if transport != "http" && (tc.name == "buffered_http" || tc.name == "buffered_eof" || tc.name == "buffered_limit" || tc.name == "buffered_mixed") {
+				continue
+			}
 			if transport != "http" && tc.name == "http_then_stream" || transport == "downstream_websocket" && tc.name == "untranslated_tool" {
 				continue
 			}
@@ -118,7 +132,7 @@ func TestCodexConfiguredStreamRetry(t *testing.T) {
 				var calls atomic.Int32
 				server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 					attempt := calls.Add(1)
-					if tc.name == "http_then_stream" && attempt == 1 {
+					if (tc.name == "http_then_stream" || tc.name == "buffered_http" || tc.name == "buffered_mixed") && attempt == 1 {
 						http.Error(w, "<!DOCTYPE html> gateway error", http.StatusBadGateway)
 						return
 					}
@@ -131,11 +145,19 @@ func TestCodexConfiguredStreamRetry(t *testing.T) {
 						frames = append(frames, `{"type":"ping"}`, `{"type":"response.reasoning_summary_text.delta","delta":""}`, `{"type":"response.output_text.delta","delta":""}`)
 					case "empty_eof":
 						frames = nil
-					case "reasoning":
+					case "buffered_limit":
+						frames = append(frames, strings.Replace(codexOutputDeltaEvent, `"hi"`, `"`+strings.Repeat("x", 2<<20)+`"`, 1))
+					case "buffered_text", "buffered_exhausted", "buffered_filtered", "buffered_eof", "buffered_mixed":
+						for range 64 {
+							frames = append(frames, codexOutputDeltaEvent)
+						}
+					case "buffered_hosted_tool":
+						frames = append(frames, `{"type":"response.output_item.added","item":{"type":"mcp_call"}}`)
+					case "reasoning", "buffered_reasoning":
 						frames = append(frames, `{"type":"response.reasoning_text.delta","delta":"idea"}`)
-					case "tool_start":
+					case "tool_start", "buffered_function":
 						frames = append(frames, `{"type":"response.output_item.added","item":{"type":"function_call","arguments":""}}`)
-					case "unknown":
+					case "unknown", "buffered_unknown":
 						frames = append(frames, `{"type":"response.future_event"}`)
 					case "initial_output":
 						frames = []string{`{"type":"response.created","response":{"output":[{"type":"message","content":[{"type":"output_text","text":"hi"}]}]}}`}
@@ -146,7 +168,7 @@ func TestCodexConfiguredStreamRetry(t *testing.T) {
 					case "untranslated_tool":
 						frames = append(frames, codexReleasingFrameCases()[1].frame)
 					}
-					earlyClose := (tc.name == "early_eof" || tc.name == "empty_eof") && attempt == 1
+					earlyClose := (tc.name == "early_eof" || tc.name == "empty_eof" || tc.name == "buffered_eof") && attempt == 1
 					if !earlyClose {
 						frames = append(frames, terminal)
 					}
@@ -180,7 +202,14 @@ func TestCodexConfiguredStreamRetry(t *testing.T) {
 				}))
 				defer server.Close()
 				rule := config.RequestScopedErrorRule{Status: 502, Action: "continue", RetryCount: 2}
-				if tc.name == "filtered" {
+				if strings.HasPrefix(tc.name, "buffered_") {
+					rule.RetryCount = 10
+					rule.StreamRetryCount = 2
+				}
+				if tc.name == "buffered_http" || tc.name == "buffered_reasoning" {
+					rule.RetryCount = 0
+				}
+				if tc.name == "filtered" || tc.name == "buffered_filtered" {
 					rule.Match = []string{"other_failure"}
 				}
 				cfg := codexBufferingConfig(tc.name == "global_buffering")
@@ -228,13 +257,13 @@ func TestCodexConfiguredStreamRetry(t *testing.T) {
 				if clienterror.HTTPStatusFromError(err) != http.StatusBadGateway {
 					t.Fatalf("expected terminal 502, got %v", err)
 				}
-				if tc.name == "exhausted" && data != "" {
+				if (tc.name == "exhausted" || tc.name == "buffered_exhausted") && data != "" {
 					t.Fatalf("failed handshake leaked: %s", data)
 				}
 				if tc.name == "filtered" && !strings.Contains(data, "resp_1") {
 					t.Fatalf("unmatched error changed stream: %s", data)
 				}
-				if tc.name == "text" || tc.name == "text_on_retry" {
+				if tc.name == "text" || tc.name == "text_on_retry" || tc.name == "buffered_limit" {
 					if strings.Count(data, `"type":"response.output_text.delta"`) != 1 || !cliproxyexecutor.RequestScopedRetriesDisabled(ctx) {
 						t.Fatalf("expected exactly one committed text delta: %s", data)
 					}

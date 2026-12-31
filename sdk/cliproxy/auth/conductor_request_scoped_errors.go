@@ -620,16 +620,30 @@ func matchRequestScopedErrorAction(auth *Auth, err error, cfg *internalconfig.Co
 // StreamRetryMatcher lets a provider hold a safe handshake only when the
 // credential has explicit retries. The manager owns the budget and replay.
 func (a *Auth) StreamRetryMatcher(cfg *internalconfig.Config) func(error) bool {
+	match, _ := a.streamRetryPolicy(cfg, false)
+	return match
+}
+
+// CodexStreamRetryPolicy also reports whether to hold replayable output beyond the handshake.
+func (a *Auth) CodexStreamRetryPolicy(cfg *internalconfig.Config) (func(error) bool, bool) {
+	return a.streamRetryPolicy(cfg, true)
+}
+
+func (a *Auth) streamRetryPolicy(cfg *internalconfig.Config, allowBuffer bool) (func(error) bool, bool) {
 	rules := extractRequestScopedErrorRules(a, cfg)
+	var enabled, buffer bool
 	for _, rule := range rules {
-		if rule.RetryCount > 0 && rule.Status > 0 {
-			return func(err error) bool {
-				matched, ok := matchRequestScopedRule(rules, err)
-				return ok && matched.RetryCount > 0
-			}
-		}
+		enabled = enabled || rule.RetryCount > 0 && rule.Status > 0
+		buffer = buffer || allowBuffer && rule.Status == http.StatusBadGateway && rule.StreamRetryCount > 0
 	}
-	return nil
+	if !enabled && !buffer {
+		return nil, false
+	}
+	return func(err error) bool {
+		matched, ok := matchRequestScopedRule(rules, err)
+		count, interrupted := scopedRetryCount(matched, err)
+		return ok && count > 0 && (!interrupted || buffer)
+	}, buffer
 }
 
 func matchRequestScopedErrorRule(auth *Auth, err error, cfg *internalconfig.Config) (internalconfig.RequestScopedErrorRule, bool) {

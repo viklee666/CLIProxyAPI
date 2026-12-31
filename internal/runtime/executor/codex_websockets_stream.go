@@ -339,7 +339,7 @@ func (e *CodexWebsocketsExecutor) ExecuteStream(ctx context.Context, auth *clipr
 	}
 
 	probeOverload, credentialFile := e.streamBootstrapPolicy(auth)
-	retryMatches := e.streamRetryMatcher(ctx, auth)
+	retryMatches, window := e.streamRetryPolicy(ctx, auth)
 	buffering := probeOverload || retryMatches != nil
 	protectCommit := credentialFile || retryMatches != nil
 	var bootstrapTimeout time.Duration
@@ -391,7 +391,7 @@ func (e *CodexWebsocketsExecutor) ExecuteStream(ctx context.Context, auth *clipr
 			msgType, payload, errRead := readCodexWebsocketMessage(ctx, sess, conn, readCh)
 			if errRead != nil {
 				mappedErr := codexWebsocketTurnEventID(mapCodexWebsocketReadError(errRead), originalPayload)
-				gatewayErr := newCodexPreOutputError()
+				gatewayErr := window.disconnect()
 				retryPending := retryMatches != nil && (ctx == nil || ctx.Err() == nil) &&
 					!cliproxyexecutor.IsUpstreamWebsocketTurnError(mappedErr) && isCodexTransportLoss(mappedErr) &&
 					(bootstrapTimeout <= 0 || nowCodexBootstrap().Sub(bootstrapStart) < bootstrapTimeout) && retryMatches(gatewayErr)
@@ -423,7 +423,7 @@ func (e *CodexWebsocketsExecutor) ExecuteStream(ctx context.Context, auth *clipr
 			bufferedFrames++
 			timeSinceStart := nowCodexBootstrap().Sub(bootstrapStart)
 			timeoutReached := bootstrapTimeout > 0 && timeSinceStart >= bootstrapTimeout
-			windowOpen := bufferedFrames <= codexBootstrapMaxBufferedFrames && !timeoutReached
+			windowOpen := bufferedFrames <= window.maxFrames && !timeoutReached
 			if !windowOpen && !exhaustionLogged {
 				exhaustionLogged = true
 				exhausted := "frame budget"
@@ -475,7 +475,8 @@ func (e *CodexWebsocketsExecutor) ExecuteStream(ctx context.Context, auth *clipr
 				wsErr, isWebsocketError = parseCodexWebsocketErrorWithCooling(payload, e.modelLevelCooling())
 			}
 			if isWebsocketError {
-				retryPending := windowOpen && retryMatches != nil && retryMatches(wsErr)
+				failure := window.failure(wsErr)
+				retryPending := windowOpen && retryMatches != nil && retryMatches(failure)
 				if sess != nil {
 					e.invalidateUpstreamConnWithoutDisconnectNotify(sess, conn, "upstream_error", wsErr)
 					if timeoutReached && len(bufferedChunks) > 0 {
@@ -497,7 +498,7 @@ func (e *CodexWebsocketsExecutor) ExecuteStream(ctx context.Context, auth *clipr
 				}
 				helps.RecordAPIWebsocketError(ctx, e.cfg, "upstream_error", wsErr)
 				reporter.PublishFailure(ctx, wsErr)
-				if timeoutReached || !probeOverload && !retryPending {
+				if timeoutReached || (!probeOverload || window.held) && !retryPending {
 					helps.LogWithRequestID(ctx).Debugf("codex websockets executor: bootstrap error after %d messages read / %v, time budget exhausted; delivering in-stream", bufferedFrames, timeSinceStart)
 					bootstrapTerminalErr = wsErr
 					break
@@ -505,10 +506,11 @@ func (e *CodexWebsocketsExecutor) ExecuteStream(ctx context.Context, auth *clipr
 				if isEphemeralSession {
 					closeCodexWebsocketSession(sess, "upstream_error")
 				}
-				return nil, wsErr
+				return nil, failure
 			}
 			if streamErr, terminalBody, ok := codexStreamTerminalFailureErrWithCooling(payload, e.modelLevelCooling(), credentialFile); ok {
-				retryPending := windowOpen && retryMatches != nil && retryMatches(streamErr)
+				failure := window.failure(streamErr)
+				retryPending := windowOpen && retryMatches != nil && retryMatches(failure)
 				// A transient capacity or usage-limit rejection during bootstrap is retried on
 				// another credential, so the downstream websocket session must survive this
 				// upstream teardown. Notifying the disconnect here (or when no buffered payload
@@ -521,6 +523,9 @@ func (e *CodexWebsocketsExecutor) ExecuteStream(ctx context.Context, auth *clipr
 				if credentialFile && ojson.GetBytesNoCopy(payload, "type").String() == "error" &&
 					(ojson.GetBytesNoCopy(payload, "status").Int() > 0 || ojson.GetBytesNoCopy(payload, "status_code").Int() > 0) {
 					failoverPending = true
+				}
+				if window.held {
+					failoverPending = retryPending
 				}
 				if failoverPending && timeoutReached {
 					failoverPending = false
@@ -561,7 +566,7 @@ func (e *CodexWebsocketsExecutor) ExecuteStream(ctx context.Context, auth *clipr
 					// status the upstream refused to put on the wire.
 					if retryPending || credentialFile || accountQuotaFailover || usageLimitFailover {
 						helps.LogWithRequestID(ctx).Debugf("codex websockets executor: bootstrap quota rejection after %d messages read, failing over", bufferedFrames)
-						return nil, streamErr
+						return nil, failure
 					}
 					helps.LogWithRequestID(ctx).Debugf("codex websockets executor: bootstrap overload rejection after %d messages read, failing over", bufferedFrames)
 					if overloadFailover {
@@ -587,7 +592,8 @@ func (e *CodexWebsocketsExecutor) ExecuteStream(ctx context.Context, auth *clipr
 				streamErr := newCodexEmptyIncompleteStreamError()
 				helps.RecordAPIWebsocketError(ctx, e.cfg, "upstream_error", streamErr)
 				reporter.PublishFailure(ctx, streamErr)
-				retryPending := windowOpen && retryMatches != nil && retryMatches(streamErr)
+				failure := window.failure(streamErr)
+				retryPending := windowOpen && retryMatches != nil && retryMatches(failure)
 				if sess != nil {
 					e.invalidateUpstreamConnWithNotify(sess, conn, "terminal_empty_incomplete", streamErr, !retryPending)
 					sess.clearActive(conn, readCh)
@@ -599,7 +605,7 @@ func (e *CodexWebsocketsExecutor) ExecuteStream(ctx context.Context, auth *clipr
 					if isEphemeralSession {
 						closeCodexWebsocketSession(sess, "bootstrap_retry")
 					}
-					return nil, streamErr
+					return nil, failure
 				}
 				bootstrapTerminalErr = streamErr
 				break
@@ -641,15 +647,12 @@ func (e *CodexWebsocketsExecutor) ExecuteStream(ctx context.Context, auth *clipr
 				currentChunks = helps.TranslateStreamWithClaudeInputTokens(ctx, to, responseFormat, req.Model, originalPayload, clientBody, line, &param, claudeInputTokens)
 			}
 
-			// !isTerminalEvent is redundant against the closed allow-list, which admits no terminal
-			// type, and the empty-payload rule cannot fire on a payload already known non-empty. It
-			// stays as the guard a reader expects to find, and its SSE counterpart is !terminalSuccess.
-			if windowOpen && eventReason == "" && !isTerminalEvent {
+			if windowOpen && !isTerminalEvent && window.hold(ctx, eventReason, eventType, payload) {
 				frameBytes := len(payload)
 				for i := range currentChunks {
 					frameBytes += len(currentChunks[i])
 				}
-				if bufferedBytes+frameBytes <= codexBootstrapMaxBufferedBytes {
+				if bufferedBytes+frameBytes <= window.maxBytes {
 					bufferedBytes += frameBytes
 					bufferedChunks = append(bufferedChunks, currentChunks...)
 					continue

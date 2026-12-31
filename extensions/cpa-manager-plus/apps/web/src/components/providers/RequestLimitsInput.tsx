@@ -16,12 +16,14 @@ export function RequestLimitsInput({
   onChange,
   disabled = false,
   showErrorRules = true,
+  showStreamRetry = false,
   showTurnGuard = true,
 }: {
   value: RequestLimits;
   onChange: (limits: RequestLimits) => void;
   disabled?: boolean;
   showErrorRules?: boolean;
+  showStreamRetry?: boolean;
   showTurnGuard?: boolean;
 }) {
   const { t } = useTranslation();
@@ -60,6 +62,7 @@ export function RequestLimitsInput({
       )}
       {showErrorRules && (
         <RequestScopedErrorsEditor
+          showStreamRetry={showStreamRetry}
           value={formatRequestScopedErrors(value.requestScopedErrors)}
           onChange={(text) => {
             const parsed = parseRequestScopedErrors(text, false);

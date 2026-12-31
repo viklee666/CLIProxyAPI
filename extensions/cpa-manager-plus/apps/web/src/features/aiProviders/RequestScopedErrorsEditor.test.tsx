@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { Input } from '@/components/ui/Input';
 import { Button } from '@/components/ui/Button';
 import { Select } from '@/components/ui/Select';
+import { ToggleSwitch } from '@/components/ui/ToggleSwitch';
 import { RequestScopedErrorsEditor } from './RequestScopedErrorsEditor';
 
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
@@ -16,6 +17,7 @@ describe('RequestScopedErrorsEditor', () => {
       const [text, setText] = useState(value);
       return (
         <RequestScopedErrorsEditor
+          showStreamRetry
           value={text}
           onChange={(next) => {
             value = next;
@@ -70,6 +72,16 @@ describe('RequestScopedErrorsEditor', () => {
     act(() => renderer.root.findAllByType('textarea')[1].props.onChange({ target: { value: '' } }));
     expect(renderer.root.findAllByProps({ role: 'alert' })).toHaveLength(0);
     expect(JSON.parse(value)[0]).toMatchObject({ status: 400, match: [''], matchRegexr: [''] });
+    expect(renderer.root.findAllByType(ToggleSwitch)).toHaveLength(0);
+    act(() => statusInput().props.onChange({ target: { value: '502' } }));
+    const toggle = () => renderer.root.findByType(ToggleSwitch);
+    expect(toggle().props.checked).toBe(false);
+    act(() => toggle().props.onChange(true));
+    expect(JSON.parse(value)[0]).toMatchObject({ retryCount: 2, streamRetryCount: 2 });
+    act(() => retryInput('ai_providers.error_rule_stream_retry_count').props.onChange({ target: { value: '4' } }));
+    expect(JSON.parse(value)[0]).toMatchObject({ retryCount: 2, streamRetryCount: 4 });
+    act(() => toggle().props.onChange(false));
+    expect(JSON.parse(value)[0].streamRetryCount).toBeUndefined();
     act(() => button('ai_providers.error_rule_remove').props.onClick());
     expect(value).toBe('[]');
     act(() => renderer.unmount());

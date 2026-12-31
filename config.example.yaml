@@ -1332,6 +1332,10 @@ upstream:
 # credential before applying action, without exposing intermediate errors downstream.
 # This includes configured API-key/keyless providers; request-retry remains disabled
 # for them. Setting only retry-interval-seconds does not enable retries.
+# Codex 502 rules may also set stream-retry-count: 2 (default 0, off).
+# This holds replayable output until completion, delaying the first token even
+# on success. A matching interruption can retry before any output escapes;
+# buffer exhaustion, unknown events or hosted tools resume live delivery instead.
 # Each failed attempt counts in credential history and adaptive routing, even
 # after recovery. Intermediate failures do not trigger cooldown or disablement.
 # Codex streams with explicit retries also buffer safe handshake events such as

@@ -79,12 +79,14 @@ func executeStreamThroughFirstEvent(
 
 	for retry := 0; ; retry++ {
 		attemptCtx, cancel := context.WithCancel(parent)
+		timer := time.NewTimer(timeout)
+		// A retry buffer can hold a healthy stream for longer than the first-event timeout.
+		attemptCtx = coreexecutor.WithBufferedStreamStart(attemptCtx, func() { timer.Stop() })
 		outcomeCh := make(chan firstEventStreamOutcome, 1)
 		go func() {
 			outcomeCh <- openStreamThroughFirstEvent(attemptCtx, open)
 		}()
 
-		timer := time.NewTimer(timeout)
 		select {
 		case <-parent.Done():
 			if !timer.Stop() {

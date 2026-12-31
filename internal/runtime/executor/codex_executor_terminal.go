@@ -15,6 +15,8 @@ import (
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/util"
 )
 
+const codexUnavailableBody = `{"error":{"message":"Upstream generation could not be completed.","type":"server_error","code":"upstream_unavailable"}}`
+
 const codexIncompleteStreamMessage = "stream error: stream disconnected before completion: stream closed before response.completed"
 
 type codexIncompleteStreamError struct {
@@ -458,7 +460,7 @@ func classifyCodexStatusError(statusCode int, body []byte) []byte {
 		// The upstream message embeds the task id; never surface it downstream.
 		message = "agent identity task is invalid or expired"
 	} else if code == "upstream_unavailable" {
-		message = "Upstream generation could not be completed."
+		return []byte(codexUnavailableBody)
 	} else {
 		message = ojson.GetBytesNoCopy(body, "error.message").String()
 		if message == "" {

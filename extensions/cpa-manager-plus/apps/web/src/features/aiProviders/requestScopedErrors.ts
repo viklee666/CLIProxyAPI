@@ -56,14 +56,18 @@ export const parseRequestScopedErrors = (
       return { rules: null, error: 'invalid_action' };
     }
     const retryCount = record['retry-count'] ?? record.retryCount;
+    const streamRetryCount = record['stream-retry-count'] ?? record.streamRetryCount;
     const retryIntervalSeconds = record['retry-interval-seconds'] ?? record.retryIntervalSeconds;
-    if (validateValues && [retryCount, retryIntervalSeconds].some((value) =>
+    if (validateValues && [retryCount, streamRetryCount, retryIntervalSeconds].some((value) =>
       value !== undefined && (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0)
     )) {
       return { rules: null, error: 'invalid_retry' };
     }
     rules.push({
       ...(retryCount === undefined ? {} : { retryCount: retryCount as number }),
+      ...(status === 502 && streamRetryCount !== undefined
+        ? { streamRetryCount: streamRetryCount as number }
+        : {}),
       ...(retryIntervalSeconds === undefined ? {} : { retryIntervalSeconds: retryIntervalSeconds as number }),
       ...(status === undefined ? {} : { status: status as number }),
       ...(match === undefined ? {} : { match: match as string[] }),

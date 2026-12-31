@@ -2,11 +2,30 @@ package auth
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"time"
 
+	"github.com/router-for-me/CLIProxyAPI/v8/internal/config"
 	cliproxyexecutor "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/executor"
 )
+
+// BufferedStreamError marks an interrupted generation whose output was held
+// entirely by the executor. A plain HTTP 502 must never use this retry budget.
+type BufferedStreamError struct{ Err error }
+
+func (e *BufferedStreamError) Error() string { return e.Err.Error() }
+func (e *BufferedStreamError) Unwrap() error { return e.Err }
+
+func scopedRetryCount(rule config.RequestScopedErrorRule, err error) (int, bool) {
+	if _, held := errors.AsType[*BufferedStreamError](err); held {
+		if rule.Status != http.StatusBadGateway {
+			return 0, true
+		}
+		return rule.StreamRetryCount, true
+	}
+	return rule.RetryCount, false
+}
 
 // requestScopedRetryBudget is shared by stream startup and bootstrap so changing
 // the error delivery mechanism cannot restart the configured retry budget.
@@ -31,8 +50,10 @@ func logScopedRetry(ctx context.Context, auth *Auth, err error, decision string,
 	if auth == nil {
 		return
 	}
+	_, buffered := errors.AsType[*BufferedStreamError](err)
 	logEntryWithRequestID(ctx).WithFields(map[string]any{
-		"provider": auth.Provider, "credential": auth.Index, "reason": decision,
+		"buffered_stream": buffered,
+		"provider":        auth.Provider, "credential": auth.Index, "reason": decision,
 	}).Infof("request-scoped upstream retry status=%d retry=%d/%d", statusCodeFromError(err), used, limit)
 }
 
@@ -78,7 +99,8 @@ func (m *Manager) retryRequestScopedError(ctx context.Context, auth *Auth, err e
 			return err
 		}
 		rule, ok := matchRequestScopedErrorRule(auth, err, m.requestScopedErrorConfig(ctx))
-		if !ok || rule.RetryCount <= 0 {
+		count, interrupted := scopedRetryCount(rule, err)
+		if !ok || count <= 0 {
 			if statusCodeFromError(err) == http.StatusBadGateway && auth.AuthSourceKind() == AuthSourceConfig {
 				logScopedRetry(ctx, auth, err, "no_matching_retry", budget.used, budget.limit)
 			}
@@ -86,7 +108,10 @@ func (m *Manager) retryRequestScopedError(ctx context.Context, auth *Auth, err e
 		}
 		if !budget.started {
 			budget.started = true
-			budget.limit = rule.RetryCount
+			budget.limit = count
+		} else if interrupted && count < budget.limit-budget.used {
+			// An interruption may tighten a running HTTP budget, never reset it.
+			budget.limit = budget.used + count
 		}
 		if budget.used >= budget.limit {
 			logScopedRetry(ctx, auth, err, "exhausted", budget.used, budget.limit)

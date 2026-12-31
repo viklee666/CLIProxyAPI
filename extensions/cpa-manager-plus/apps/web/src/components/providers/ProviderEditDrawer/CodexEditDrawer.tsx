@@ -652,6 +652,7 @@ export function CodexEditDrawer({
           </ProviderSection>
           <ProviderSection tab="policies">
             <RequestLimitsInput
+              showStreamRetry
               value={form}
               onChange={(limits) => setForm((prev) => ({ ...prev, ...limits }))}
               disabled={disabled || saving}

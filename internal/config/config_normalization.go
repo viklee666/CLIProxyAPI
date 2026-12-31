@@ -296,6 +296,13 @@ func (cfg *Config) SanitizeOAuthSettings() {
 	cfg.OAuthSettings = out
 }
 
+func (rule RequestScopedErrorRule) normalizedStreamRetryCount() int {
+	if rule.Status != 502 {
+		return 0
+	}
+	return max(0, rule.StreamRetryCount)
+}
+
 // sanitizeRequestScopedErrorRules trims whitespace, lowercases actions, and drops invalid rules.
 func sanitizeRequestScopedErrorRules(rules []RequestScopedErrorRule) []RequestScopedErrorRule {
 	if len(rules) == 0 {
@@ -325,6 +332,7 @@ func sanitizeRequestScopedErrorRules(rules []RequestScopedErrorRule) []RequestSc
 			MatchRegexr:          matchRegexr,
 			Action:               action,
 			RetryCount:           max(0, r.RetryCount),
+			StreamRetryCount:     r.normalizedStreamRetryCount(),
 			RetryIntervalSeconds: max(0, r.RetryIntervalSeconds),
 		})
 	}
@@ -454,6 +462,11 @@ func sanitizeCodexKeyEntries(entries []CodexKey, provider string) []CodexKey {
 	for _, entry := range entries {
 		entry.Name = strings.TrimSpace(entry.Name)
 		entry.NormalizeProviderFields(provider)
+		if provider == "codex" {
+			for i, rule := range entry.RequestScopedErrors {
+				entry.RequestScopedErrors[i].StreamRetryCount = rule.normalizedStreamRetryCount()
+			}
+		}
 		if provider == "meta" {
 			// DCA tokens require OAuth storage.
 			if entry.APIKey == "" || strings.HasPrefix(entry.APIKey, "dca:") {

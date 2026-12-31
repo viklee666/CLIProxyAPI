@@ -78,7 +78,7 @@ func summarizeOAuthRequestScopedErrorsList(list []config.RequestScopedErrorRule)
 			continue
 		}
 		valid++
-		b.WriteString(fmt.Sprintf("%d|%s|%s|%s|%d|%d\n", entry.Status, strings.Join(entry.Match, ","), strings.Join(entry.MatchRegexr, ","), entry.Action, entry.RetryCount, entry.RetryIntervalSeconds))
+		b.WriteString(fmt.Sprintf("%d|%s|%s|%s|%d|%d|%d\n", entry.Status, strings.Join(entry.Match, ","), strings.Join(entry.MatchRegexr, ","), entry.Action, entry.RetryCount, entry.RetryIntervalSeconds, entry.StreamRetryCount))
 	}
 	if valid == 0 {
 		return OAuthRequestScopedErrorsSummary{}

@@ -64,6 +64,62 @@ func TestConfiguredCodexProviderUserAgent(t *testing.T) {
 	}
 }
 
+func TestConfiguredCodexInterruptedResponses(t *testing.T) {
+	for _, tc := range []struct {
+		action    string
+		successAt int
+		status    int
+	}{
+		{"stop", 3, 200},
+		{"stop", 0, 502},
+		{"continue", 4, 200},
+	} {
+		t.Run(fmt.Sprintf("%s/successAt=%d", tc.action, tc.successAt), func(t *testing.T) {
+			var mu sync.Mutex
+			var attempts []string
+			upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				mu.Lock()
+				attempts = append(attempts, r.Header.Get("Authorization"))
+				n := len(attempts)
+				mu.Unlock()
+				w.Header().Set("Content-Type", "text/event-stream")
+				send := func(data string) { _, _ = fmt.Fprintf(w, "data: %s\n\n", data) }
+				send(fmt.Sprintf(`{"type":"response.created","response":{"id":"resp_%d"}}`, n))
+				if n == tc.successAt {
+					send(`{"type":"response.output_text.delta","delta":"success"}`)
+					send(`{"type":"response.completed","response":{"status":"completed","output":[]}}`)
+					return
+				}
+				send(`{"type":"response.output_text.delta","delta":"discard-me"}`)
+				w.(http.Flusher).Flush()
+				send(`{"type":"error","error":{"code":"upstream_http2_stream_error"}}`)
+			}))
+			defer upstream.Close()
+			rules := fmt.Sprintf("    request-scoped-errors:\n      - status: 502\n        action: %s\n        retry-count: 10\n        stream-retry-count: 2\n", tc.action)
+			base := newSingleAttemptProviderHandler(t, "codex", upstream.URL, rules)
+			out := httptest.NewRecorder()
+			c, _ := gin.CreateTestContext(out)
+			c.Request = httptest.NewRequest(http.MethodPost, "/v1/responses", strings.NewReader(fmt.Sprintf(`{"model":%q,"stream":true,"input":"hello"}`, singleAttemptModel)))
+			openai.NewOpenAIResponsesAPIHandler(base.BaseAPIHandler).Responses(c)
+			mu.Lock()
+			defer mu.Unlock()
+			body := out.Body.String()
+			if len(attempts) != max(tc.successAt, 3) || out.Code != tc.status || strings.Contains(body, "discard-me") || strings.Contains(body, "resp_1") || strings.Contains(body, "resp_2") {
+				t.Fatalf("attempts=%d status=%d body=%s", len(attempts), out.Code, body)
+			}
+			if attempts[0] == "" || attempts[0] != attempts[1] || attempts[1] != attempts[2] || len(attempts) == 4 && attempts[2] == attempts[3] {
+				t.Fatal("unexpected credential selection across interrupted attempts")
+			}
+			if tc.successAt == 0 && (strings.Contains(body, "response.created") || !strings.Contains(body, "upstream_unavailable")) {
+				t.Fatalf("expected one terminal error: %s", body)
+			}
+			if tc.successAt > 0 && (strings.Count(body, "response.created") != 1 || !strings.Contains(body, "response.completed") || strings.Contains(body, "upstream_unavailable")) {
+				t.Fatalf("expected only the successful response: %s", body)
+			}
+		})
+	}
+}
+
 func TestConfiguredCodexContinueAfter429(t *testing.T) {
 	for _, retries := range []int{0, 10} {
 		for _, stream := range []bool{false, true} {

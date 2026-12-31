@@ -518,6 +518,9 @@ const serializeRequestLimits = (value: RequestLimits): Record<string, unknown> =
       ...(rule.matchRegexr === undefined ? {} : { 'match-regexr': rule.matchRegexr }),
       ...(rule.action === undefined ? {} : { action: rule.action }),
       ...(rule.retryCount === undefined ? {} : { 'retry-count': rule.retryCount }),
+      ...(rule.status === 502 && rule.streamRetryCount
+        ? { 'stream-retry-count': rule.streamRetryCount }
+        : {}),
       ...(rule.retryIntervalSeconds === undefined ? {} : { 'retry-interval-seconds': rule.retryIntervalSeconds }),
     })),
   }),

@@ -1,8 +1,9 @@
 package config
 
 import (
-	"gopkg.in/yaml.v3"
 	"testing"
+
+	"gopkg.in/yaml.v3"
 )
 
 func TestRequestScopedRetryConfigRoundTrip(t *testing.T) {
@@ -15,6 +16,11 @@ func TestRequestScopedRetryConfigRoundTrip(t *testing.T) {
         action: continue
         retry-count: 2
         retry-interval-seconds: 3
+        stream-retry-count: 5
+      - status: 502
+        action: continue
+        retry-count: 10
+        stream-retry-count: 2
 vertex-api-key:
   - api-key: vertex-key
     request-scoped-errors:
@@ -42,6 +48,10 @@ oauth-request-scoped-errors:
 	roundTrip, err := ParseConfigBytes(encoded)
 	if err != nil {
 		t.Fatal(err)
+	}
+	rules := roundTrip.CodexKey[0].RequestScopedErrors
+	if len(rules) != 2 || rules[0].StreamRetryCount != 0 || rules[1].RetryCount != 10 || rules[1].StreamRetryCount != 2 {
+		t.Fatalf("unexpected stream retry settings: %+v", rules)
 	}
 	for _, entry := range []struct {
 		rule            RequestScopedErrorRule

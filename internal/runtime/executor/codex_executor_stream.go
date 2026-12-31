@@ -1,8 +1,10 @@
 package executor
 
 import (
+	"bufio"
 	"bytes"
 	"context"
+	"errors"
 	"io"
 	"net/http"
 	"strings"
@@ -237,7 +239,7 @@ func (e *CodexExecutor) ExecuteStream(ctx context.Context, auth *cliproxyauth.Au
 	httpClient := helps.NewUtlsHTTPClient(ctx, e.cfg, auth, 0)
 	httpClient = reporter.TrackHTTPClientRoundTripOnly(httpClient)
 	probeOverload, credentialFile := e.streamBootstrapPolicy(auth)
-	retryMatches := e.streamRetryMatcher(ctx, auth)
+	retryMatches, window := e.streamRetryPolicy(ctx, auth)
 	buffering := probeOverload || retryMatches != nil
 	protectCommit := credentialFile || retryMatches != nil
 	var bootstrapTimeout time.Duration
@@ -296,12 +298,12 @@ func (e *CodexExecutor) ExecuteStream(ctx context.Context, auth *cliproxyauth.Au
 				exhaustedReason = "time budget"
 				return true
 			}
-			if bufferedFrames+heldLines >= codexBootstrapMaxBufferedFrames {
+			if bufferedFrames+heldLines >= window.maxFrames {
 				budgetExhausted = true
 				exhaustedReason = "frame budget"
 				return true
 			}
-			if bufferedBytes+heldBytes >= codexBootstrapMaxBufferedBytes {
+			if bufferedBytes+heldBytes >= window.maxBytes {
 				budgetExhausted = true
 				exhaustedReason = "byte budget"
 				return true
@@ -412,8 +414,12 @@ func (e *CodexExecutor) ExecuteStream(ctx context.Context, auth *cliproxyauth.Au
 					}
 					helps.RecordAPIResponseError(ctx, e.cfg, streamErr)
 					reporter.PublishFailure(ctx, streamErr)
-					if canRetryBootstrap(streamErr) {
-						return nil, streamErr
+					if failure := window.failure(streamErr); canRetryBootstrap(failure) {
+						return nil, failure
+					}
+					if window.held {
+						bootstrapTerminalErr = streamErr
+						break
 					}
 					overloadFailover := isCodexOverloadBootstrapFailure(terminalBody)
 					accountQuotaFailover := isCodexAccountQuotaError(terminalBody)
@@ -448,8 +454,8 @@ func (e *CodexExecutor) ExecuteStream(ctx context.Context, auth *cliproxyauth.Au
 					streamErr := newCodexEmptyIncompleteStreamError()
 					helps.RecordAPIResponseError(ctx, e.cfg, streamErr)
 					reporter.PublishFailure(ctx, streamErr)
-					if canRetryBootstrap(streamErr) {
-						return nil, streamErr
+					if failure := window.failure(streamErr); canRetryBootstrap(failure) {
+						return nil, failure
 					}
 					// Not an overload rejection, so it keeps its in-stream delivery: flush what is
 					// held and hand the error downstream, matching the websocket executor and the
@@ -460,7 +466,7 @@ func (e *CodexExecutor) ExecuteStream(ctx context.Context, auth *cliproxyauth.Au
 					break
 				}
 				commitReason = codexBootstrapCommitReason(eventType, data)
-				isHandshake = commitReason == ""
+				isHandshake = window.hold(ctx, commitReason, eventType, data)
 				switch eventType {
 				case "response.output_item.done":
 					collectCodexOutputItemDone(data, outputItemsByIndex, &outputItemsFallback)
@@ -502,7 +508,7 @@ func (e *CodexExecutor) ExecuteStream(ctx context.Context, auth *cliproxyauth.Au
 				timeoutReached := bootstrapTimeout > 0 && timeSinceStart >= bootstrapTimeout
 				totalFrames := bufferedFrames + scanner.HeldLines() + rawLineCount
 				totalBytes := bufferedBytes + scanner.HeldBytes() + frameBytes
-				if !timeoutReached && totalFrames <= codexBootstrapMaxBufferedFrames && totalBytes <= codexBootstrapMaxBufferedBytes {
+				if !timeoutReached && totalFrames <= window.maxFrames && totalBytes <= window.maxBytes {
 					bufferedFrames += rawLineCount
 					bufferedBytes += frameBytes
 					bufferedChunks = append(bufferedChunks, chunks...)
@@ -511,7 +517,7 @@ func (e *CodexExecutor) ExecuteStream(ctx context.Context, auth *cliproxyauth.Au
 				exhausted := "frame budget"
 				if timeoutReached {
 					exhausted = "time budget"
-				} else if totalFrames > codexBootstrapMaxBufferedFrames {
+				} else if totalFrames > window.maxFrames {
 					exhausted = "frame budget"
 				} else {
 					exhausted = "byte budget"
@@ -534,6 +540,17 @@ func (e *CodexExecutor) ExecuteStream(ctx context.Context, auth *cliproxyauth.Au
 			closeBootstrapBody()
 			if ctx.Err() != nil {
 				return nil, ctx.Err()
+			}
+			if window.held {
+				// EOF and HTTP/2 read failures after output are interruptions, not
+				// ordinary HTTP failures. Do not replay a local scanner size rejection.
+				failure := scanner.Err()
+				if !errors.Is(failure, bufio.ErrTooLong) && !errors.Is(failure, context.Canceled) && !errors.Is(failure, context.DeadlineExceeded) {
+					failure = window.disconnect()
+				}
+				helps.RecordAPIResponseError(ctx, e.cfg, failure)
+				reporter.PublishFailure(ctx, failure)
+				return nil, failure
 			}
 			// Match a pre-output transport loss as 502, but keep existing 408 rules
 			// for incomplete streams when a caller has explicitly configured them.

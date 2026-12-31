@@ -114,6 +114,7 @@ export interface RequestScopedErrorRule {
   matchRegexr?: string[];
   action?: string;
   retryCount?: number;
+  streamRetryCount?: number;
   retryIntervalSeconds?: number;
 }
 
