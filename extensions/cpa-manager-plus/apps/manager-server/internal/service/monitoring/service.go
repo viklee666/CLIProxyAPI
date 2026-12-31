@@ -638,6 +638,8 @@ type EventRow struct {
 	AuthIndex              string                        `json:"auth_index"`
 	UserAgent              string                        `json:"user_agent,omitempty"`
 	UpstreamUserAgent      string                        `json:"upstream_user_agent,omitempty"`
+	UpstreamOriginator     string                        `json:"upstream_originator,omitempty"`
+	UpstreamVersion        string                        `json:"upstream_version,omitempty"`
 	Source                 string                        `json:"source"`
 	SourceHash             string                        `json:"source_hash"`
 	APIKeyHash             string                        `json:"api_key_hash"`
@@ -2645,6 +2647,8 @@ func buildEvents(page store.EventsPage, totalCount int64) *EventsResponse {
 			AuthIndex:              item.AuthIndex,
 			UserAgent:              item.UserAgent,
 			UpstreamUserAgent:      item.UpstreamUserAgent,
+			UpstreamOriginator:     item.UpstreamOriginator,
+			UpstreamVersion:        item.UpstreamVersion,
 			Source:                 item.Source,
 			SourceHash:             item.SourceHash,
 			APIKeyHash:             item.APIKeyHash,

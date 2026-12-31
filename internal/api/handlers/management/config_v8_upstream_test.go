@@ -52,8 +52,8 @@ func TestConfigV8SharedUpstreamRoundTrip(t *testing.T) {
 	if loaded.Codex.StreamBootstrapBuffering || loaded.AuthAutoRefreshWorkers != 3 || loaded.ClaudeHeaderDefaults.Timezone != "Asia/Singapore" || loaded.ForAPIKey().ClaudeHeaderDefaults.Timezone != "Asia/Singapore" {
 		t.Fatal("management write lost shared upstream values")
 	}
-	if loaded.CodexHeaderDefaults.UserAgent != "oauth-agent" || loaded.ForAPIKey().CodexHeaderDefaults.UserAgent != "" {
-		t.Fatal("management write changed OAuth-only header scope")
+	if loaded.CodexHeaderDefaults.UserAgent != "oauth-agent" || loaded.ForAPIKey().CodexHeaderDefaults.UserAgent != "oauth-agent" {
+		t.Fatal("management write lost shared Codex headers")
 	}
 	before, errRead := os.ReadFile(file)
 	if errRead != nil {

@@ -121,7 +121,7 @@ func TestClientCodexOptimizeMultiAgentV2Migration(t *testing.T) {
 			cfg.CodexHeaderDefaults.UserAgent = "oauth-agent"
 			cfg.OAuthOnlyFields = map[string]bool{"codex.response-steering": true, "codex-header-defaults.user-agent": true}
 			api := cfg.ForAPIKey()
-			if !reflect.DeepEqual(api.Client, cfg.Client) || !api.Codex.ResponseSteering || !cfg.Codex.ResponseSteering || api.CodexHeaderDefaults.UserAgent != "" || cfg.CodexHeaderDefaults.UserAgent != "oauth-agent" {
+			if !reflect.DeepEqual(api.Client, cfg.Client) || !api.Codex.ResponseSteering || !cfg.Codex.ResponseSteering || api.CodexHeaderDefaults.UserAgent != "oauth-agent" || cfg.CodexHeaderDefaults.UserAgent != "oauth-agent" {
 				t.Fatal("API-key scope changed client configuration or shared state")
 			}
 			snapshot, errMarshal := yaml.Marshal(cfg)

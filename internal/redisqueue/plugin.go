@@ -160,6 +160,8 @@ func (p *usageQueuePlugin) HandleUsage(ctx context.Context, record coreusage.Rec
 		XForwardedFor:       clientRequestMetadata.XForwardedFor,
 		UserAgent:           clientRequestMetadata.UserAgent,
 		UpstreamUserAgent:   record.UpstreamUserAgent,
+		UpstreamOriginator:  record.UpstreamOriginator,
+		UpstreamVersion:     record.UpstreamVersion,
 		ClientReservationID: record.ClientReservationID,
 		Tokens:              tokens,
 		Failed:              failed,
@@ -282,6 +284,8 @@ type requestDetail struct {
 	XForwardedFor       string            `json:"x_forwarded_for"`
 	UserAgent           string            `json:"user_agent"`
 	UpstreamUserAgent   string            `json:"upstream_user_agent,omitempty"`
+	UpstreamOriginator  string            `json:"upstream_originator,omitempty"`
+	UpstreamVersion     string            `json:"upstream_version,omitempty"`
 	ClientReservationID string            `json:"client_reservation_id,omitempty"`
 	Tokens              tokenStats        `json:"tokens"`
 	Failed              bool              `json:"failed"`

@@ -24,19 +24,20 @@ func CodexCloakingPolicy(cfg *config.Config, auth *cliproxyauth.Auth, client htt
 		for _, key := range []string{"codex_cloaking", "codex-cloaking"} {
 			if value, exists := auth.ReadMetadata(key); exists {
 				if enabled, ok := cliproxyauth.ParseCredentialBool(value); ok {
-					return enabled, false
+					// Explicit opt-out must also bypass inherited OAuth header defaults.
+					return enabled, !enabled
 				}
 			}
 		}
 		if disabled, ok := cliproxyauth.ParseCredentialBool(auth.ReadAttribute(cliproxyauth.AttributeCodexDisableCloaking)); ok && auth.AuthKind() == cliproxyauth.AuthKindAPIKey {
-			return !disabled, false
+			return !disabled, disabled
 		}
 		if entry := resolveCodexKeyConfigForAuth(cfg, auth); entry != nil {
 			if entry.CodexCloaking != nil {
-				return *entry.CodexCloaking, false
+				return *entry.CodexCloaking, !*entry.CodexCloaking
 			}
 			if entry.DisableCodexCloaking != nil {
-				return !*entry.DisableCodexCloaking, false
+				return !*entry.DisableCodexCloaking, *entry.DisableCodexCloaking
 			}
 		}
 	}

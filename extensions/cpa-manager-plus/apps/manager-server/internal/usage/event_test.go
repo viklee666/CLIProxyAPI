@@ -95,7 +95,7 @@ func TestIsLongContextInputBoundary(t *testing.T) {
 }
 
 func TestNormalizeRawUsesUpstreamResponseModelAndUserAgent(t *testing.T) {
-	event, err := NormalizeRaw([]byte(`{"alias":"friendly-model","model":"provider-model","response_model":"served-model","user_agent":"client/1.0","upstream_user_agent":"provider/2.0","timestamp_ms":1700000000000}`))
+	event, err := NormalizeRaw([]byte(`{"alias":"friendly-model","model":"provider-model","response_model":"served-model","user_agent":"client/1.0","upstream_user_agent":"provider/2.0","upstream_originator":"provider","upstream_version":"2.0","timestamp_ms":1700000000000}`))
 	if err != nil {
 		t.Fatalf("NormalizeRaw() error = %v", err)
 	}
@@ -104,6 +104,9 @@ func TestNormalizeRawUsesUpstreamResponseModelAndUserAgent(t *testing.T) {
 	}
 	if event.ResolvedModel != "served-model" {
 		t.Fatalf("ResolvedModel = %q, want served-model", event.ResolvedModel)
+	}
+	if event.UpstreamOriginator != "provider" || event.UpstreamVersion != "2.0" {
+		t.Fatalf("originator/version = %q / %q", event.UpstreamOriginator, event.UpstreamVersion)
 	}
 	if event.UpstreamUserAgent != "provider/2.0" {
 		t.Fatalf("UpstreamUserAgent = %q", event.UpstreamUserAgent)

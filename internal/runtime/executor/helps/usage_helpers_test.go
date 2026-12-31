@@ -648,6 +648,8 @@ func TestUsageReporterOutboundUserAgent(t *testing.T) {
 			t.Fatal(err)
 		}
 		req.Header.Set("User-Agent", tc.value)
+		req.Header.Set("Originator", tc.value)
+		req.Header.Set("Version", tc.value)
 		resp, errDo := client.Do(req)
 		if errDo != nil {
 			t.Fatal(errDo)
@@ -655,8 +657,9 @@ func TestUsageReporterOutboundUserAgent(t *testing.T) {
 		if errClose := resp.Body.Close(); errClose != nil {
 			t.Fatal(errClose)
 		}
-		if got := reporter.buildRecord(usage.Detail{}, true).UpstreamUserAgent; got != tc.want {
-			t.Fatalf("outbound UA = %q, want %q", got, tc.want)
+		record := reporter.buildRecord(usage.Detail{}, true)
+		if record.UpstreamUserAgent != tc.want || record.UpstreamOriginator != tc.want || record.UpstreamVersion != tc.want {
+			t.Fatalf("outbound identity = %q / %q / %q, want %q", record.UpstreamUserAgent, record.UpstreamOriginator, record.UpstreamVersion, tc.want)
 		}
 	}
 }

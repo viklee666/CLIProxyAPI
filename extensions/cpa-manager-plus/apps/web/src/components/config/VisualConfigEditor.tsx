@@ -1291,7 +1291,7 @@ export function VisualConfigEditor({
                         onChange={(e) => onChange({ codexHeaderBetaFeatures: e.target.value })}
                         disabled={disabled}
                       />
-                      <Input label="Originator" placeholder="codex-tui" disabled={disabled}
+                      <Input label="Originator" placeholder="codex-tui" disabled={disabled} hint={t('codex_cloaking.originator_hint')}
                         value={values.codexOriginator} onChange={(e) => onChange({ codexOriginator: e.target.value })} />
                       <Input label="Version" disabled={disabled} hint={t('codex_cloaking.version_hint')}
                         value={values.codexVersion} onChange={(e) => onChange({ codexVersion: e.target.value })} />

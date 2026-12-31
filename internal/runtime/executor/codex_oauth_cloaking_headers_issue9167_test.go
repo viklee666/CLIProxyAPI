@@ -83,13 +83,7 @@ func TestCodexCloakingRespectsConfiguredOAuthUserAgent(t *testing.T) {
 			cfg: &config.Config{
 				CodexHeaderDefaults: config.CodexHeaderDefaults{UserAgent: "  codex_cli_rs/0.178.0  "},
 			},
-			auth: &cliproxyauth.Auth{
-				Provider: "codex",
-				Attributes: map[string]string{
-					"header:User-Agent": "custom-ua",
-					"header:Originator": "custom-origin",
-				},
-			},
+			auth:     &cliproxyauth.Auth{Provider: "codex"},
 			token:    "oauth-token",
 			wantUA:   "codex_cli_rs/0.178.0",
 			wantOrig: codexOriginator,
@@ -117,7 +111,7 @@ func TestCodexCloakingRespectsConfiguredOAuthUserAgent(t *testing.T) {
 			wantOrig: codexOriginator,
 		},
 		{
-			name: "api_key_ignores_oauth_default",
+			name: "api_key_custom_headers_override_shared_defaults",
 			cfg: &config.Config{
 				CodexHeaderDefaults: config.CodexHeaderDefaults{UserAgent: "codex_cli_rs/0.178.0"},
 			},
@@ -130,8 +124,8 @@ func TestCodexCloakingRespectsConfiguredOAuthUserAgent(t *testing.T) {
 				},
 			},
 			token:    "sk-test",
-			wantUA:   codexUserAgent,
-			wantOrig: codexOriginator,
+			wantUA:   "custom-ua",
+			wantOrig: "custom-origin",
 		},
 		{
 			name: "nil_auth_ignores_oauth_default",

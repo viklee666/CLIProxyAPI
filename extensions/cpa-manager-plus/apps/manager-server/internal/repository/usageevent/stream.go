@@ -97,6 +97,8 @@ func (r *repository) WriteCompatibleUsage(ctx context.Context, writer io.Writer,
 		coalesce(cache_input_mode, ''),
 		coalesce(user_agent, ''),
 		coalesce(upstream_user_agent, ''),
+		coalesce(upstream_originator, ''),
+		coalesce(upstream_version, ''),
 		coalesce(executor_type, ''),
 		input_tokens,
 		output_tokens,
@@ -336,7 +338,7 @@ func (r *repository) compatibleUsageTotals(ctx context.Context, snapshot usageSn
 func (r *repository) exportBatch(ctx context.Context, snapshot usageSnapshot, cursorTimestampMS, cursorID int64) ([]exportRow, error) {
 	rows, err := r.db.QueryContext(ctx, `select
 		id,
-		request_id, event_hash, timestamp_ms, timestamp, provider, executor_type, user_agent, upstream_user_agent, model, endpoint, method, path,
+		request_id, event_hash, timestamp_ms, timestamp, provider, executor_type, user_agent, upstream_user_agent, upstream_originator, upstream_version, model, endpoint, method, path,
 		auth_type, auth_index, source, source_hash, api_key_hash,
 		account_snapshot, auth_label_snapshot, auth_file_snapshot, auth_provider_snapshot, auth_project_id_snapshot, auth_snapshot_at_ms,
 		requested_model, resolved_model, reasoning_effort, service_tier,
@@ -414,6 +416,8 @@ func scanCompatibleDetail(rows *sql.Rows) (string, string, rawMetadataDetail, er
 		&detail.CacheInputMode,
 		&detail.UserAgent,
 		&detail.UpstreamUserAgent,
+		&detail.UpstreamOriginator,
+		&detail.UpstreamVersion,
 		&detail.ExecutorType,
 		&detail.Tokens.InputTokens,
 		&detail.Tokens.OutputTokens,
@@ -463,7 +467,7 @@ func scanCompatibleDetail(rows *sql.Rows) (string, string, rawMetadataDetail, er
 func scanExportRow(rows *sql.Rows) (exportRow, error) {
 	var row exportRow
 	event := &row.event
-	var requestID, provider, executorType, userAgent, upstreamUserAgent, endpoint, method, path, authType, authIndex, source, sourceHash, apiKeyHash, accountSnapshot, authLabelSnapshot, authFileSnapshot, authProviderSnapshot, authProjectIDSnapshot, requestedModel, resolvedModel, reasoningEffort, serviceTier, failSummary sql.NullString
+	var requestID, provider, executorType, userAgent, upstreamUserAgent, upstreamOriginator, upstreamVersion, endpoint, method, path, authType, authIndex, source, sourceHash, apiKeyHash, accountSnapshot, authLabelSnapshot, authFileSnapshot, authProviderSnapshot, authProjectIDSnapshot, requestedModel, resolvedModel, reasoningEffort, serviceTier, failSummary sql.NullString
 	var responseMetadataJSON, quotaPlanType, errorKind, errorCode, traceID string
 	var authSnapshotAt sql.NullInt64
 	var latency, ttft sql.NullInt64
@@ -481,6 +485,8 @@ func scanExportRow(rows *sql.Rows) (exportRow, error) {
 		&executorType,
 		&userAgent,
 		&upstreamUserAgent,
+		&upstreamOriginator,
+		&upstreamVersion,
 		&event.Model,
 		&endpoint,
 		&method,
@@ -529,6 +535,8 @@ func scanExportRow(rows *sql.Rows) (exportRow, error) {
 	event.ExecutorType = executorType.String
 	event.UserAgent = userAgent.String
 	event.UpstreamUserAgent = upstreamUserAgent.String
+	event.UpstreamOriginator = upstreamOriginator.String
+	event.UpstreamVersion = upstreamVersion.String
 	event.Endpoint = endpoint.String
 	event.Method = method.String
 	event.Path = path.String

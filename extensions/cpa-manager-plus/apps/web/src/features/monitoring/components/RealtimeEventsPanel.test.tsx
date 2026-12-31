@@ -262,6 +262,13 @@ describe('RealtimeEventsPanel', () => {
     expect(markup).not.toContain('>Executor: codex<');
   });
 
+  it('shows outbound application and version only when reported', () => {
+    const markup = renderPanel(baseRow({ upstreamOriginator: 'Codex Desktop', upstreamVersion: '0.180.0-alpha.5' }));
+    expect(markup).toContain('Codex Desktop');
+    expect(markup).toContain('0.180.0-alpha.5');
+    expect(renderPanel(baseRow({}))).not.toContain('upstream_originator');
+  });
+
   it('keeps long realtime model names constrained with a full title', () => {
     const longModel =
       'claude-opus-4-6-thinking-with-a-very-long-provider-routing-suffix-for-realtime-monitoring';

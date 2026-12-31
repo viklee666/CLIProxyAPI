@@ -775,9 +775,13 @@ export function useVisualConfig() {
       const claudeHeaderDefaults = asRecord(parsed['claude-header-defaults']);
       const v8 = Number(parsed['config-version']) === 8;
       const oauthCodex = asRecord(asRecord(asRecord(parsed.oauth)?.providers)?.codex);
-      const codexHeaderDefaults = asRecord(v8 ? oauthCodex?.['header-defaults'] : parsed['codex-header-defaults']);
       const codex = asRecord(parsed.codex);
       const upstreamCodex = v8 ? asRecord(asRecord(parsed.upstream)?.codex) : codex;
+      const codexHeaderDefaults = {
+        ...asRecord(parsed['codex-header-defaults']),
+        ...asRecord(oauthCodex?.['header-defaults']),
+        ...asRecord(asRecord(asRecord(parsed.upstream)?.codex)?.['header-defaults']),
+      };
 
       const newValues: VisualConfigValues = {
         host: typeof parsed.host === 'string' ? parsed.host : '',
@@ -1214,13 +1218,24 @@ export function useVisualConfig() {
         }
 
         const v8 = Number(doc.get('config-version')) === 8;
-        const headerPath = v8 ? ['oauth', 'providers', 'codex', 'header-defaults'] : ['codex-header-defaults'];
+        const oldHeaderPath = ['oauth', 'providers', 'codex', 'header-defaults'];
+        const sharedHeaderPath = ['upstream', 'codex', 'header-defaults'];
+        const useSharedPath = v8 || docHas(doc, sharedHeaderPath) || docHas(doc, oldHeaderPath);
+        const headerPath = useSharedPath ? sharedHeaderPath : ['codex-header-defaults'];
         const upstreamPath = v8 ? ['upstream', 'codex'] : ['codex'];
         for (const [field, key] of [
           ['codexHeaderUserAgent', 'user-agent'], ['codexHeaderBetaFeatures', 'beta-features'],
           ['codexOriginator', 'originator'], ['codexVersion', 'version'],
         ] as const) {
           if (!isDirty(field)) continue;
+          if (useSharedPath) {
+            for (const alias of [oldHeaderPath, ['codex-header-defaults']]) {
+              if (docHas(doc, [...alias, key])) {
+                doc.deleteIn([...alias, key]);
+                deleteIfMapEmpty(doc, alias);
+              }
+            }
+          }
           ensureMapInDoc(doc, headerPath);
           setStringInDoc(doc, [...headerPath, key], values[field]);
           deleteIfMapEmpty(doc, headerPath);

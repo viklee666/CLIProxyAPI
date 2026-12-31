@@ -36,6 +36,8 @@ func TestUsageQueuePluginPayloadIncludesStableFieldsAndSuccess(t *testing.T) {
 			ExecutorType:         "KimiExecutor",
 			Model:                "gpt-5.4",
 			UpstreamUserAgent:    "provider/2.0",
+			UpstreamOriginator:   "provider",
+			UpstreamVersion:      "2.0",
 			ResponseModel:        "gpt-5.6-luna",
 			EffectiveServiceTier: "priority",
 			Alias:                "client-gpt",
@@ -74,6 +76,8 @@ func TestUsageQueuePluginPayloadIncludesStableFieldsAndSuccess(t *testing.T) {
 		requireStringField(t, payload, "x_forwarded_for", "203.0.113.5, 198.51.100.8")
 		requireStringField(t, payload, "user_agent", "test-client/1.0")
 		requireStringField(t, payload, "upstream_user_agent", "provider/2.0")
+		requireStringField(t, payload, "upstream_originator", "provider")
+		requireStringField(t, payload, "upstream_version", "2.0")
 		requireStringField(t, payload, "reasoning_effort", "medium")
 		requireStringField(t, payload, "service_tier", "auto")
 		requireStringField(t, payload, "effective_service_tier", "priority")

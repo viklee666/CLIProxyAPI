@@ -6,8 +6,66 @@ import (
 	"testing"
 
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/config"
+	"github.com/router-for-me/CLIProxyAPI/v8/internal/runtime/executor/helps"
 	coreauth "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/auth"
 )
+
+func TestCodexWebsocketUsageKeepsHandshakeIdentity(t *testing.T) {
+	reporter := helps.NewUsageReporter(t.Context(), "codex", "test", nil)
+	headers := http.Header{"User-Agent": {"client/1"}, "Originator": {"client"}, "Version": {"1"}}
+	original := helps.CaptureUpstreamIdentity(headers)
+	closer := &websocketConnectionCloser{identity: original}
+	headers.Set("Originator", "new-client")
+	headers.Set("Version", "2")
+	recordWebsocketIdentity(reporter, closer, nil, headers)
+	if reporter.UpstreamIdentity() != original {
+		t.Fatal("reused connection reported new request headers")
+	}
+	recordWebsocketIdentity(reporter, nil, &http.Response{StatusCode: 429}, headers)
+	if reporter.UpstreamIdentity() != helps.CaptureUpstreamIdentity(headers) {
+		t.Fatal("rejected handshake did not report its own headers")
+	}
+}
+
+func TestCodexAPIKeyHeaderProfileAcrossTransports(t *testing.T) {
+	const desktop = "Codex Desktop/0.180.0-alpha.5 (Windows 10.0.26100; x86_64) unknown (Codex Desktop; 26.1218.42203)"
+	for _, path := range []string{"upstream", "oauth", "legacy"} {
+		t.Run(path, func(t *testing.T) {
+			profile := `{user-agent: "` + desktop + `", originator: "Codex Desktop", beta-features: multi_agent}`
+			raw := "codex-header-defaults: " + profile
+			switch path {
+			case "upstream":
+				raw = "config-version: 8\nupstream: {codex: {header-defaults: " + profile + "}}"
+			case "oauth":
+				raw = "config-version: 8\noauth: {providers: {codex: {header-defaults: " + profile + "}}}"
+			}
+			cfg, err := config.ParseConfigBytes([]byte(raw))
+			if err != nil {
+				t.Fatal(err)
+			}
+			cfg = cfg.ForAPIKey()
+			auth := &coreauth.Auth{Provider: "codex", Attributes: map[string]string{coreauth.AttributeAuthKind: coreauth.AuthKindAPIKey}}
+			client := http.Header{"User-Agent": {"client/1"}, "Originator": {"client"}, "Version": {"1"}}
+			for _, mode := range []string{"http", "sse", "ws"} {
+				r := httptest.NewRequest(http.MethodPost, "https://example.com", nil)
+				if mode == "ws" {
+					r.Header, err = applyCodexWebsocketHeaders(t.Context(), r.Header, auth, "token", cfg, true, client)
+				} else {
+					err = applyCodexHeadersFromSources(r, auth, "token", mode == "sse", cfg, client)
+				}
+				if err != nil {
+					t.Fatal(err)
+				}
+				applyModelHeaderOverrides(r.Header, "gpt-5.6-luna", cfg, auth, client)
+				for key, want := range map[string]string{"User-Agent": desktop, "Originator": "Codex Desktop", "Version": "0.180.0-alpha.5", "X-Codex-Beta-Features": "multi_agent"} {
+					if got := r.Header.Get(key); got != want {
+						t.Errorf("%s: %s = %q, want %q", mode, key, got, want)
+					}
+				}
+			}
+		})
+	}
+}
 
 func TestCodexHeaderProfileAcrossTransports(t *testing.T) {
 	cfg, errParse := config.ParseConfigBytes([]byte(`config-version: 8

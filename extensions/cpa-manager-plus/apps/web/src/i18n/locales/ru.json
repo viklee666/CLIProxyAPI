@@ -312,7 +312,8 @@
     "enabled": "Включена",
     "disabled": "Выключена",
     "hint": "Для HTTP, SSE и WebSocket. Явное включение отменяет глобальный фильтр. User-Agent провайдера с API-ключом приоритетен.",
-    "defaults_hint": "Только OAuth. При маскировке используются заданные значения. Если Beta Features пусто, сохраняется значение клиента."
+    "originator_hint": "Укажите только название приложения, например Codex Desktop или codex_cli_rs, без версии, ОС и полной строки User-Agent.",
+    "defaults_hint": "Общие настройки для OAuth и провайдеров с API-ключами. При маскировке приоритет имеют заголовки отдельных учётных данных. Если Beta Features пусто, сохраняется значение клиента."
   },
   "client_access": {
     "groups_title": "Группы клиентов",
@@ -2516,6 +2517,8 @@
     "realtime_api_key_label": "API-ключ",
     "client_user_agent": "User-Agent клиента",
     "upstream_user_agent": "User-Agent запроса к провайдеру",
+    "upstream_originator": "Originator запроса к провайдеру",
+    "upstream_version": "Version запроса к провайдеру",
     "realtime_api_key_hash": "Хэш API-ключа",
     "realtime_api_key_masked": "Маскированный ключ",
     "pagination_prev": "Назад",

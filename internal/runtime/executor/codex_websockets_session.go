@@ -28,10 +28,10 @@ var globalCodexWebsocketSessionStore = &codexWebsocketSessionStore{
 }
 
 type websocketConnectionCloser struct {
-	userAgent string // Immutable handshake UA, including when the connection is reused.
-	conn      *websocket.Conn
-	once      sync.Once
-	err       error
+	identity helps.UpstreamIdentity // Immutable handshake identity, including when the connection is reused.
+	conn     *websocket.Conn
+	once     sync.Once
+	err      error
 }
 
 func newWebsocketConnectionCloser(conn *websocket.Conn) *websocketConnectionCloser {

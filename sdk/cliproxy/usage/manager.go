@@ -38,9 +38,11 @@ type Record struct {
 	// ExecutorType stores the concrete executor type that handled the request.
 	ExecutorType string
 	// UpstreamUserAgent is the explicit User-Agent on the outbound request or WebSocket handshake.
-	UpstreamUserAgent string
-	Model             string
-	Alias             string
+	UpstreamUserAgent  string
+	UpstreamOriginator string
+	UpstreamVersion    string
+	Model              string
+	Alias              string
 	// ResponseModel stores the model reported by upstream, empty when unknown.
 	ResponseModel string
 	APIKey        string

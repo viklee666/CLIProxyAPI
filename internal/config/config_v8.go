@@ -33,6 +33,10 @@ var v8ClientPaths = []configPath{
 
 // Canonical upstream fields win by presence; historical OAuth fields precede globals.
 var v8SharedPaths = []configPath{
+	{"oauth.providers.codex.header-defaults.user-agent", "upstream.codex.header-defaults.user-agent"},
+	{"oauth.providers.codex.header-defaults.originator", "upstream.codex.header-defaults.originator"},
+	{"oauth.providers.codex.header-defaults.version", "upstream.codex.header-defaults.version"},
+	{"oauth.providers.codex.header-defaults.beta-features", "upstream.codex.header-defaults.beta-features"},
 	{"oauth.providers.codex.disable-codex-cloaking", "upstream.codex.disable-codex-cloaking"},
 	{"oauth.providers.codex.stream-bootstrap-buffering", "upstream.codex.stream-bootstrap-buffering"},
 	{"oauth.providers.codex.stream-bootstrap-timeout", "upstream.codex.stream-bootstrap-timeout"},
@@ -59,6 +63,7 @@ var v8SharedPaths = []configPath{
 var v8Aliases = append(append([]configPath(nil), v8ClientPaths...), v8SharedPaths...)
 
 var v8SharedStructPaths = []configPath{
+	{"oauth.providers.codex.header-defaults", "upstream.codex.header-defaults"},
 	{"oauth.providers.claude.header-defaults", "upstream.claude.header-defaults"},
 	{"oauth.providers.claude.claude-code", "upstream.claude"},
 	{"oauth.providers.claude", "upstream.claude"},
@@ -104,7 +109,7 @@ func CredentialConfigPaths() []CredentialConfigPath {
 		{"codex.upstream-request-compression", "upstream.codex.upstream-request-compression"},
 		{"codex.upstream-request-compression-min-bytes", "upstream.codex.upstream-request-compression-min-bytes"},
 		{"codex.websocket-compression", "upstream.codex.websocket-compression"},
-		{"codex", "oauth.providers.codex"}, {"codex-header-defaults", "oauth.providers.codex.header-defaults"},
+		{"codex", "oauth.providers.codex"}, {"codex-header-defaults", "upstream.codex.header-defaults"},
 		{"claude.oauth-include-create-api-key", "oauth.providers.claude.oauth-include-create-api-key"},
 		{"claude", "upstream.claude"}, {"claude-code", "upstream.claude"},
 		{"disable-claude-cloak-mode", "upstream.claude.disable-claude-cloak-mode"},

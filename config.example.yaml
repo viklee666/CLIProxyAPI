@@ -660,6 +660,13 @@ upstream:
     disable-codex-cloaking: false
     # Preserve native client identity headers when inheriting the global profile.
     cloak-non-codex-only: false
+    # Shared Codex OAuth and API-key profile for HTTP, SSE and WebSocket requests.
+    # Explicit credential headers win. Leave beta-features blank for passthrough.
+    # header-defaults:
+    #   user-agent: "codex_cli_rs/0.114.0 (Mac OS 14.2.0; x86_64) vscode/1.111.0"
+    #   originator: "codex_cli_rs" # application name, without version or OS
+    #   version: "0.114.0" # defaults to the product version from User-Agent
+    #   beta-features: "multi_agent"
     # Hold back the frames that carry nothing the client has seen - the handshake (response.created,
     # response.in_progress, the websocket metadata frames), keepalive heartbeats, and the *.added
     # announcements of an item or part that is still empty - until the upstream emits its first
@@ -1622,17 +1629,6 @@ oauth:
 
       # Identifier (agent_name_hint and User-Agent prefix) for Sign in with ChatGPT (SIWC) OAuth and API requests.
       signin-with-chatgpt-identifier: "CLIProxyAPI"
-
-      # Default headers for Codex OAuth model requests.
-      # These are used only for file-backed/OAuth Codex requests and do not apply to
-      # api-keys.codex entries. Cloaking forces configured identity headers on HTTP,
-      # SSE and WebSocket requests. Leave beta-features blank for passthrough.
-      # Without cloaking, user-agent retains precedence and beta-features is a WS fallback.
-      # header-defaults:
-      #   user-agent: "codex_cli_rs/0.114.0 (Mac OS 14.2.0; x86_64) vscode/1.111.0"
-      #   originator: "codex_cli_rs"
-      #   version: "0.114.0" # defaults to the product version from User-Agent
-      #   beta-features: "multi_agent"
 
     # Antigravity provider behavior.
     antigravity:

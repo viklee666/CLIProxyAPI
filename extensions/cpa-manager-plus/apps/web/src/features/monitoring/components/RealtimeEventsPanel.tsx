@@ -807,6 +807,12 @@ export function RealtimeEventsPanel({
             {pagination.pageItems.map((row) => {
               const sourceDisplay = buildRealtimeSourceDisplay(row, t, accountDisplayMode);
               const apiKeyDisplay = buildRealtimeApiKeyDisplay(row, t);
+              const identityLines = [
+                row.userAgent && `${t('monitoring.client_user_agent')}: ${row.userAgent}`,
+                row.upstreamUserAgent && `${t('monitoring.upstream_user_agent')}: ${row.upstreamUserAgent}`,
+                row.upstreamOriginator && `${t('monitoring.upstream_originator')}: ${row.upstreamOriginator}`,
+                row.upstreamVersion && `${t('monitoring.upstream_version')}: ${row.upstreamVersion}`,
+              ].filter((line): line is string => Boolean(line));
               const showResolvedModel =
                 row.resolvedModel &&
                 row.resolvedModel.trim() &&
@@ -843,8 +849,7 @@ export function RealtimeEventsPanel({
                       title={[
                         row.model,
                         showResolvedModel ? row.resolvedModel : '',
-                        row.userAgent ? `${t('monitoring.client_user_agent')}: ${row.userAgent}` : '',
-                        row.upstreamUserAgent ? `${t('monitoring.upstream_user_agent')}: ${row.upstreamUserAgent}` : '',
+                        ...identityLines,
                       ]
                         .filter(Boolean)
                         .join('\n')}
@@ -857,16 +862,11 @@ export function RealtimeEventsPanel({
                           {row.resolvedModel}
                         </small>
                       ) : null}
-                      {row.userAgent ? (
-                        <small className={styles.realtimeApiKeyLine} title={row.userAgent}>
-                          {`${t('monitoring.client_user_agent')}: ${row.userAgent}`}
+                      {identityLines.map((line) => (
+                        <small key={line} className={styles.realtimeApiKeyLine} title={line}>
+                          {line}
                         </small>
-                      ) : null}
-                      {row.upstreamUserAgent ? (
-                        <small className={styles.realtimeApiKeyLine} title={row.upstreamUserAgent}>
-                          {`${t('monitoring.upstream_user_agent')}: ${row.upstreamUserAgent}`}
-                        </small>
-                      ) : null}
+                      ))}
                     </div>
                   </td>
                   <td>

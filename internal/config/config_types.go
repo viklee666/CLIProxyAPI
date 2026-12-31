@@ -239,7 +239,7 @@ const (
 	ClaudeClientRequestIDPassthrough = "passthrough"
 )
 
-// CodexHeaderDefaults configures header values for Codex OAuth/file-backed auth.
+// CodexHeaderDefaults configures shared Codex OAuth and API-key headers.
 // Cloaking applies the configured identity to HTTP, SSE and WebSocket requests.
 type CodexHeaderDefaults struct {
 	UserAgent    string `yaml:"user-agent" json:"user-agent"`

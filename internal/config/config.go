@@ -191,10 +191,8 @@ type Config struct {
 	// Codex configures provider-wide Codex request behavior.
 	Codex CodexConfig `yaml:"codex" json:"codex"`
 
-	// CodexHeaderDefaults configures header values for Codex OAuth model requests.
-	// UserAgent overrides the built-in cloaking User-Agent while cloaking is enabled and takes
-	// precedence over client headers when disabled. Configured BetaFeatures is
-	// forced when cloaking and otherwise remains a WebSocket fallback.
+	// CodexHeaderDefaults configures shared Codex OAuth and API-key headers.
+	// Per-credential custom headers take precedence over the shared profile.
 	CodexHeaderDefaults CodexHeaderDefaults `yaml:"codex-header-defaults" json:"codex-header-defaults"`
 
 	// Claude configures provider-wide Claude request behavior.

@@ -160,6 +160,8 @@ export type MonitoringEventRow = {
   authIndexMasked: string;
   userAgent?: string;
   upstreamUserAgent?: string;
+  upstreamOriginator?: string;
+  upstreamVersion?: string;
   authLabel: string;
   projectId: string;
   apiKeyHash: string;

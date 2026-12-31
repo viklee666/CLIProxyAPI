@@ -146,6 +146,10 @@ export interface UsageDetail {
   userAgent?: string;
   upstream_user_agent?: string;
   upstreamUserAgent?: string;
+  upstream_originator?: string;
+  upstreamOriginator?: string;
+  upstream_version?: string;
+  upstreamVersion?: string;
   latency_ms?: number;
   ttft_ms?: number;
   tokens: UsageTokens;

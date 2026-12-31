@@ -589,11 +589,14 @@ func applyModelHeaderOverrides(headers http.Header, modelName string, configAndA
 					continue
 				}
 			case "user-agent":
-				if !cloak || hasCodexProviderUA(auth) || (headers.Get("User-Agent") != "" && headers.Get("User-Agent") != codexUserAgent && headers.Get("User-Agent") != codexSIWCUserAgent(cfg)) {
+				ua := headers.Get("User-Agent")
+				if !cloak || hasCodexProviderHeader(auth, key) ||
+					(cfg != nil && strings.TrimSpace(cfg.CodexHeaderDefaults.UserAgent) != "") ||
+					(ua != "" && ua != codexUserAgent && ua != codexSIWCUserAgent(cfg)) {
 					continue
 				}
 			case "originator":
-				if !cloak || (cfg != nil && auth != nil && !codexAuthUsesAPIKey(auth) && strings.TrimSpace(cfg.CodexHeaderDefaults.Originator) != "") {
+				if !cloak || hasCodexProviderHeader(auth, key) || (cfg != nil && strings.TrimSpace(cfg.CodexHeaderDefaults.Originator) != "") {
 					continue
 				}
 			}
@@ -908,10 +911,6 @@ func isCodexCloakingDisabled(cfg *config.Config, auth *cliproxyauth.Auth) bool {
 	return !helps.CodexCloakingEnabled(cfg, auth)
 }
 
-func hasCodexProviderUA(auth *cliproxyauth.Auth) bool {
-	return hasCodexProviderHeader(auth, "User-Agent")
-}
-
 func hasCodexProviderHeader(auth *cliproxyauth.Auth, name string) bool {
 	if auth == nil {
 		return false
@@ -924,10 +923,15 @@ func hasCodexProviderHeader(auth *cliproxyauth.Auth, name string) bool {
 	return false
 }
 
-func preserveCodexAPIKeyProviderHeader(auth *cliproxyauth.Auth, name string) bool {
-	return auth != nil && auth.AuthKind() == cliproxyauth.AuthKindAPIKey &&
-		strings.EqualFold(strings.TrimSpace(auth.Attributes[cliproxyauth.AttributeAuthKind]), cliproxyauth.AuthKindAPIKey) &&
-		hasCodexProviderHeader(auth, name)
+// Product names can contain spaces (for example, Codex Desktop/1.2.3).
+func codexProductVersion(ua string) string {
+	product, _, _ := strings.Cut(ua, "(")
+	_, rest, ok := strings.Cut(product, "/")
+	if !ok || len(rest) == 0 || rest[0] < '0' || rest[0] > '9' {
+		return ""
+	}
+	version, _, _ := strings.Cut(rest, " ")
+	return version
 }
 
 func applyCodexProviderHeaders(req *http.Request, cfg *config.Config, auth *cliproxyauth.Auth, clientHeaders http.Header, cloak, bypass bool) {
@@ -939,14 +943,14 @@ func applyCodexProviderHeaders(req *http.Request, cfg *config.Config, auth *clip
 			}
 		}
 	}
-	if auth != nil {
-		util.ApplyCustomHeadersFromAttrs(req, auth.Attributes, clientHeaders)
-	}
 	if !cloak {
+		if auth != nil {
+			util.ApplyCustomHeadersFromAttrs(req, auth.Attributes, clientHeaders)
+		}
 		return
 	}
 	profile := config.CodexHeaderDefaults{}
-	if cfg != nil && auth != nil && !codexAuthUsesAPIKey(auth) {
+	if cfg != nil && auth != nil {
 		profile = cfg.CodexHeaderDefaults
 	}
 	ua := strings.TrimSpace(profile.UserAgent)
@@ -958,7 +962,7 @@ func applyCodexProviderHeaders(req *http.Request, cfg *config.Config, auth *clip
 		origin = codexOriginator
 	}
 	set := func(key, value string) {
-		if value == "" || preserveCodexAPIKeyProviderHeader(auth, key) {
+		if value == "" {
 			return
 		}
 		deleteHeaderCaseInsensitive(req.Header, key)
@@ -968,13 +972,17 @@ func applyCodexProviderHeaders(req *http.Request, cfg *config.Config, auth *clip
 	set("Originator", origin)
 	set("X-Codex-Beta-Features", strings.TrimSpace(profile.BetaFeatures))
 	version := strings.TrimSpace(profile.Version)
-	if version == "" && (req.Header.Get("Version") == "" || clientHeaders.Get("User-Agent") != "" || profile.UserAgent != "") {
-		product, _, _ := strings.Cut(req.Header.Get("User-Agent"), " ")
-		if _, v, ok := strings.Cut(product, "/"); ok && len(v) > 0 && v[0] >= '0' && v[0] <= '9' {
-			version = v
-		}
-	}
 	set("Version", version)
+	// Resolve credential-specific values last, including dynamic header references.
+	if auth != nil {
+		util.ApplyCustomHeadersFromAttrs(req, auth.Attributes, clientHeaders)
+	}
+	if version != "" || hasCodexProviderHeader(auth, "Version") {
+		return
+	}
+	if req.Header.Get("Version") == "" || clientHeaders.Get("User-Agent") != "" || profile.UserAgent != "" || hasCodexProviderHeader(auth, "User-Agent") {
+		set("Version", codexProductVersion(req.Header.Get("User-Agent")))
+	}
 }
 
 func normalizeCodexInstructions(body []byte, nativeRequest ...bool) []byte {

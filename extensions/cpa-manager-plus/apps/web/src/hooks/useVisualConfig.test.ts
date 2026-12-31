@@ -340,6 +340,22 @@ describe('useVisualConfig', () => {
     harness.unmount();
   });
 
+  it('reads historical Codex headers and clears aliases when editing shared values', () => {
+    const harness = mountUseVisualConfig();
+    const yaml = `config-version: 8
+upstream: {codex: {header-defaults: {originator: shared}}}
+oauth: {providers: {codex: {header-defaults: {originator: old, user-agent: client/1}}}}
+`;
+    act(() => { harness.getCurrent().loadVisualValuesFromYaml(yaml); });
+    expect(harness.getCurrent().visualValues.codexOriginator).toBe('shared');
+    expect(harness.getCurrent().visualValues.codexHeaderUserAgent).toBe('client/1');
+    act(() => { harness.getCurrent().setVisualValues({ codexOriginator: '', codexHeaderUserAgent: 'client/2' }); });
+    const saved = harness.getCurrent().applyVisualChangesToYaml(yaml);
+    expect(parseYaml(saved).upstream.codex['header-defaults']).toEqual({ originator: '', 'user-agent': 'client/2' });
+    expect(saved).not.toContain('old');
+    harness.unmount();
+  });
+
   it('uses v8 paths for the Codex profile and downstream client filter', () => {
     const harness = mountUseVisualConfig();
     const yaml = 'config-version: 8\nupstream:\n  codex:\n    disable-codex-cloaking: true\n';
@@ -349,8 +365,10 @@ describe('useVisualConfig', () => {
       codexHeaderBetaFeatures: 'multi_agent', codexVersion: '2.0', codexOriginator: 'test' }); });
     const saved = harness.getCurrent().applyVisualChangesToYaml(yaml);
     const parsed = parseYaml(saved);
-    expect(parsed.upstream.codex).toEqual({ 'disable-codex-cloaking': false, 'cloak-non-codex-only': true });
-    expect(parsed.oauth.providers.codex['header-defaults']).toEqual({ originator: 'test', version: '2.0', 'beta-features': 'multi_agent' });
+    expect(parsed.upstream.codex).toEqual({
+      'disable-codex-cloaking': false, 'cloak-non-codex-only': true,
+      'header-defaults': { originator: 'test', version: '2.0', 'beta-features': 'multi_agent' },
+    });
     expect(parsed.codex).toBeUndefined();
     act(() => { harness.getCurrent().loadVisualValuesFromYaml(saved); });
     expect(harness.getCurrent().visualValues.codexNonCodexOnly).toBe(true);

@@ -16,7 +16,10 @@ func TestCodexCloakingPerCredential(t *testing.T) {
 		for _, policy := range []string{"inherit", "enabled", "disabled"} {
 			for _, kind := range []string{"apikey", "oauth"} {
 				t.Run(fmt.Sprintf("global=%t/%s/%s", globalEnabled, policy, kind), func(t *testing.T) {
-					cfg := &config.Config{Codex: config.CodexConfig{DisableCodexCloaking: !globalEnabled}}
+					cfg := &config.Config{
+						Codex:               config.CodexConfig{DisableCodexCloaking: !globalEnabled},
+						CodexHeaderDefaults: config.CodexHeaderDefaults{UserAgent: "shared-ua", Originator: "shared-origin", Version: "2.0", BetaFeatures: "shared-beta"},
+					}
 					auth := &cliproxyauth.Auth{Provider: "codex", Metadata: map[string]any{}}
 					wantCloaking := globalEnabled
 					if policy != "inherit" {
@@ -43,19 +46,20 @@ func TestCodexCloakingPerCredential(t *testing.T) {
 					auth.Attributes["header:User-Agent"] = "custom-ua"
 					auth.Attributes["header:Originator"] = "custom-origin"
 					auth.Attributes["header:X-Unrelated"] = "keep"
-					clientHeaders := http.Header{"User-Agent": {"client-ua"}, "Originator": {"client-origin"}}
+					clientHeaders := http.Header{"User-Agent": {"client-ua"}, "Originator": {"client-origin"}, "Version": {"1.0"}, "X-Codex-Beta-Features": {"client-beta"}}
 					check := func(headers http.Header) {
 						t.Helper()
-						wantUA, wantOrigin := "custom-ua", "custom-origin"
-						if wantCloaking {
-							wantOrigin = codexOriginator
-							if kind == "oauth" {
-								wantUA = codexUserAgent
-							}
-						}
+						const wantUA, wantOrigin = "custom-ua", "custom-origin"
 						applyModelHeaderOverrides(headers, "gpt-5.6-luna", cfg, auth)
 						if headers.Get("User-Agent") != wantUA || headers.Get("Originator") != wantOrigin {
 							t.Fatalf("identity headers = %q / %q, want %q / %q", headers.Get("User-Agent"), headers.Get("Originator"), wantUA, wantOrigin)
+						}
+						wantVersion, wantBeta := "1.0", "client-beta"
+						if wantCloaking {
+							wantVersion, wantBeta = "2.0", "shared-beta"
+						}
+						if headers.Get("Version") != wantVersion || headers.Get("X-Codex-Beta-Features") != wantBeta {
+							t.Fatalf("version/beta = %q / %q, want %q / %q", headers.Get("Version"), headers.Get("X-Codex-Beta-Features"), wantVersion, wantBeta)
 						}
 						if headers.Get("X-Unrelated") != "keep" || headers.Get("Authorization") != "Bearer test-token" {
 							t.Fatal("cloaking changed unrelated headers")

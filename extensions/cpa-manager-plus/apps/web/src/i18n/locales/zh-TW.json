@@ -312,7 +312,8 @@
     "enabled": "開啟",
     "disabled": "關閉",
     "hint": "適用於 HTTP、SSE 與 WebSocket。明確啟用不受全域用戶端篩選限制，API Key 提供商自訂的 User-Agent 優先。",
-    "defaults_hint": "僅用於 OAuth。偽裝時優先使用設定的身分標頭，Beta Features 留空則保留下游值。"
+    "originator_hint": "只填應用程式名稱，例如 Codex Desktop 或 codex_cli_rs。請勿填寫版本、作業系統或完整的 User-Agent。",
+    "defaults_hint": "OAuth 和 API Key 提供商共用這些預設值。啟用偽裝時，個別憑證自訂的標頭優先。Beta Features 留空則保留下游值。"
   },
   "client_access": {
     "groups_title": "客戶端分組",
@@ -2550,6 +2551,8 @@
     "realtime_api_key_label": "API Key",
     "client_user_agent": "下游 User-Agent",
     "upstream_user_agent": "上游 User-Agent",
+    "upstream_originator": "上游 Originator",
+    "upstream_version": "上游 Version",
     "realtime_api_key_hash": "API Key 雜湊",
     "realtime_api_key_masked": "脫敏金鑰",
     "pagination_prev": "上一頁",

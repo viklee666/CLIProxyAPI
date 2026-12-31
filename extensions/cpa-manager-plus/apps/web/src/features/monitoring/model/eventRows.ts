@@ -116,6 +116,8 @@ export const buildEventRows = (
       const executorType = readString(detail.executor_type ?? detail.executorType);
       const userAgent = readString(detail.user_agent ?? detail.userAgent);
       const upstreamUserAgent = readString(detail.upstream_user_agent ?? detail.upstreamUserAgent);
+      const upstreamOriginator = readString(detail.upstream_originator ?? detail.upstreamOriginator);
+      const upstreamVersion = readString(detail.upstream_version ?? detail.upstreamVersion);
       const failStatusCodeRaw = detail.fail_status_code ?? detail.failStatusCode;
       const failStatusCode =
         failStatusCodeRaw === null || failStatusCodeRaw === undefined
@@ -179,6 +181,8 @@ export const buildEventRows = (
         authIndexMasked: maskAuthIndex(authIndex),
         userAgent: userAgent || undefined,
         upstreamUserAgent: upstreamUserAgent || undefined,
+        upstreamOriginator: upstreamOriginator || undefined,
+        upstreamVersion: upstreamVersion || undefined,
         authLabel: authMeta?.label || snapshotLabel || sourceMasked,
         projectId,
         apiKeyHash,
@@ -237,6 +241,8 @@ export const buildEventRows = (
           executorType,
           userAgent,
           upstreamUserAgent,
+          upstreamOriginator,
+          upstreamVersion,
           normalizedFailStatusCode,
           failSummary,
           headerErrorKind,

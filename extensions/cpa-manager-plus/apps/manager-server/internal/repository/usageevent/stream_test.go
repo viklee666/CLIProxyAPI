@@ -32,6 +32,8 @@ func TestWriteCompatibleUsageMatchesBuildPayload(t *testing.T) {
 	events[1].ResolvedModel = "gpt-b-resolved"
 	events[1].UserAgent = "client/1.0"
 	events[1].UpstreamUserAgent = "provider/2.0"
+	events[1].UpstreamOriginator = "provider"
+	events[1].UpstreamVersion = "2.0"
 	events[2].LatencyMS = &latency
 	events[2].CachedTokens = 7
 	events[2].CacheTokens = 7
@@ -51,8 +53,8 @@ func TestWriteCompatibleUsageMatchesBuildPayload(t *testing.T) {
 	if err != nil {
 		t.Fatalf("list recent: %v", err)
 	}
-	if len(recent) != 3 || recent[2].UserAgent != "client/1.0" || recent[2].UpstreamUserAgent != "provider/2.0" {
-		t.Fatal("missing client or upstream user agent after database round trip")
+	if len(recent) != 3 || recent[2].UserAgent != "client/1.0" || recent[2].UpstreamUserAgent != "provider/2.0" || recent[2].UpstreamOriginator != "provider" || recent[2].UpstreamVersion != "2.0" {
+		t.Fatal("missing client or upstream identity after database round trip")
 	}
 	expected := usage.BuildPayload(recent)
 	var output bytes.Buffer

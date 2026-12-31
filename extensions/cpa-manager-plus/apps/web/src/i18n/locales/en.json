@@ -312,7 +312,8 @@
     "enabled": "Enabled",
     "disabled": "Disabled",
     "hint": "Applies to HTTP, SSE and WebSocket. Explicit enablement overrides the global client filter. A custom API key provider User-Agent wins.",
-    "defaults_hint": "OAuth only. Configured identity fields win when cloaking. Leave Beta Features empty to preserve the downstream value."
+    "originator_hint": "Enter the application name only, e.g. Codex Desktop or codex_cli_rs. Omit the version, OS and full User-Agent.",
+    "defaults_hint": "Shared by OAuth and API-key providers. Custom credential headers take precedence when cloaking. Leave Beta Features empty to preserve the downstream value."
   },
   "client_access": {
     "groups_title": "Client Groups",
@@ -2556,6 +2557,8 @@
     "realtime_api_key_label": "API Key",
     "client_user_agent": "Client User-Agent",
     "upstream_user_agent": "Upstream User-Agent",
+    "upstream_originator": "Upstream Originator",
+    "upstream_version": "Upstream Version",
     "realtime_api_key_hash": "API Key hash",
     "realtime_api_key_masked": "Masked key",
     "pagination_prev": "Previous",

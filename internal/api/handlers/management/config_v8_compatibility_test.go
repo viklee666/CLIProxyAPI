@@ -15,6 +15,7 @@ import (
 
 func TestConfigV8HistoricalFieldPaths(t *testing.T) {
 	for _, tc := range []struct{ historical, current, value string }{
+		{"oauth/providers/codex/header-defaults/user-agent", "upstream/codex/header-defaults/user-agent", `"test-agent"`},
 		{"oauth/providers/codex/disable-codex-cloaking", "upstream/codex/disable-codex-cloaking", "true"},
 		{"oauth/providers/codex/stream-bootstrap-buffering", "upstream/codex/stream-bootstrap-buffering", "true"},
 		{"oauth/providers/codex/stream-bootstrap-timeout", "upstream/codex/stream-bootstrap-timeout", `"10s"`},
@@ -92,7 +93,7 @@ func TestConfigV8HistoricalProviderSubtrees(t *testing.T) {
 		{"patch old provider", http.MethodPatch, "oauth/providers/codex", `{"response-steering":false,"header-defaults":{"user-agent":"updated"}}`, false, true, true, "updated"},
 		{"replace old provider", http.MethodPut, "oauth/providers/codex", `{"response-steering":true}`, true, false, false, ""},
 		{"delete old provider", http.MethodDelete, "oauth/providers/codex", "", false, false, false, ""},
-		{"replace shared provider", http.MethodPut, "upstream/codex", `{"response-steering":false}`, false, false, true, "oauth-agent"},
+		{"replace shared provider", http.MethodPut, "upstream/codex", `{"response-steering":false}`, false, false, true, ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			file := filepath.Join(t.TempDir(), "config.yaml")
@@ -129,7 +130,7 @@ func TestConfigV8HistoricalProviderSubtrees(t *testing.T) {
 			if loaded.Codex.ResponseSteering != tc.steering || loaded.Codex.StreamBootstrapBuffering != tc.buffering || loaded.Client.Codex.OptimizeMultiAgentV2 != tc.optimize || loaded.CodexHeaderDefaults.UserAgent != tc.agent {
 				t.Fatal("historical subtree mutation did not preserve replacement/merge semantics")
 			}
-			if !loaded.XAI.InjectXSearch || !loaded.Client.Codex.EnableApplyPatch || loaded.ForAPIKey().CodexHeaderDefaults.UserAgent != "" {
+			if !loaded.XAI.InjectXSearch || !loaded.Client.Codex.EnableApplyPatch || loaded.ForAPIKey().CodexHeaderDefaults.UserAgent != tc.agent {
 				t.Fatal("historical subtree mutation changed unrelated settings or OAuth scope")
 			}
 			data, err := os.ReadFile(file)

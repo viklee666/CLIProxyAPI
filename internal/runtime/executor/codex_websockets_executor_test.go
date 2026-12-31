@@ -1181,28 +1181,15 @@ func TestApplyCodexWebsocketHeadersDefaultsToCodexCloaking(t *testing.T) {
 		wantUA string
 	}{
 		{
-			name: "OAuth",
-			auth: &cliproxyauth.Auth{
-				Provider: "codex",
-				Attributes: map[string]string{
-					"header:User-Agent": "custom-ua",
-					"header:Originator": "custom-origin",
-				},
-			},
+			name:   "OAuth",
+			auth:   &cliproxyauth.Auth{Provider: "codex"},
 			wantUA: "config-ua",
 		},
 		{
-			name: "API key",
-			auth: &cliproxyauth.Auth{
-				Provider: "codex",
-				Attributes: map[string]string{
-					"api_key":           "sk-test",
-					"header:User-Agent": "custom-ua",
-					"header:Originator": "custom-origin",
-				},
-			},
+			name:   "API key",
+			auth:   &cliproxyauth.Auth{Provider: "codex", Attributes: map[string]string{"api_key": "sk-test"}},
 			token:  "sk-test",
-			wantUA: codexUserAgent,
+			wantUA: "config-ua",
 		},
 	}
 
@@ -1782,7 +1769,7 @@ func TestApplyCodexHeadersUsesConfigUserAgentForOAuth(t *testing.T) {
 	}
 }
 
-func TestApplyCodexHeadersDefaultsToCodexCloaking(t *testing.T) {
+func TestApplyCodexHeadersExplicitAPIKeyHeadersOverrideDefaults(t *testing.T) {
 	req, err := http.NewRequest(http.MethodPost, "https://example.com/responses", nil)
 	if err != nil {
 		t.Fatalf("NewRequest() error = %v", err)
@@ -1809,11 +1796,11 @@ func TestApplyCodexHeadersDefaultsToCodexCloaking(t *testing.T) {
 
 	applyCodexHeadersFromSources(req, auth, "api-key", false, cfg, ginHeaders)
 
-	if got := req.Header.Get("User-Agent"); got != codexUserAgent {
-		t.Fatalf("User-Agent = %q, want %q", got, codexUserAgent)
+	if got := req.Header.Get("User-Agent"); got != "custom-ua" {
+		t.Fatalf("User-Agent = %q, want custom-ua", got)
 	}
-	if got := req.Header.Get("Originator"); got != codexOriginator {
-		t.Fatalf("Originator = %q, want %q", got, codexOriginator)
+	if got := req.Header.Get("Originator"); got != "custom-origin" {
+		t.Fatalf("Originator = %q, want custom-origin", got)
 	}
 }
 

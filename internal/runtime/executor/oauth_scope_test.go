@@ -105,13 +105,13 @@ func TestV8ScopedExecutorsPreserveWebsocketStores(t *testing.T) {
 	}
 	codex := NewCodexAutoExecutor(cfg)
 	boundCodex := codex.ForAPIKey().(*CodexAutoExecutor)
-	if boundCodex.wsExec.store != codex.wsExec.store || !boundCodex.httpExec.cfg.Codex.ResponseSteering || !boundCodex.wsExec.cfg.Codex.ResponseSteering || boundCodex.httpExec.cfg.CodexHeaderDefaults.UserAgent != "" {
-		t.Fatal("scoped Codex executor lost sessions or inherited OAuth settings")
+	if boundCodex.wsExec.store != codex.wsExec.store || !boundCodex.httpExec.cfg.Codex.ResponseSteering || !boundCodex.wsExec.cfg.Codex.ResponseSteering || boundCodex.httpExec.cfg.CodexHeaderDefaults.UserAgent != "oauth-agent" || boundCodex.wsExec.cfg.CodexHeaderDefaults.UserAgent != "oauth-agent" {
+		t.Fatal("scoped Codex executor lost sessions or shared settings")
 	}
 	xai := NewXAIAutoExecutor(cfg)
 	boundXAI := xai.ForAPIKey().(*XAIAutoExecutor)
-	if boundXAI.wsExec.store != xai.wsExec.store || boundXAI.wsExec.idStore != xai.wsExec.idStore || !boundXAI.httpExec.cfg.XAI.InjectXSearch || !boundXAI.wsExec.cfg.XAI.InjectXSearch || boundXAI.httpExec.cfg.CodexHeaderDefaults.UserAgent != "" {
-		t.Fatal("scoped xAI executor lost sessions or inherited OAuth settings")
+	if boundXAI.wsExec.store != xai.wsExec.store || boundXAI.wsExec.idStore != xai.wsExec.idStore || !boundXAI.httpExec.cfg.XAI.InjectXSearch || !boundXAI.wsExec.cfg.XAI.InjectXSearch || boundXAI.httpExec.cfg.CodexHeaderDefaults.UserAgent != "oauth-agent" {
+		t.Fatal("scoped xAI executor lost sessions or shared settings")
 	}
 	if codex.httpExec.cfg != cfg || codex.wsExec.cfg != cfg || xai.httpExec.cfg != cfg || xai.wsExec.cfg != cfg || !cfg.Codex.ResponseSteering || !cfg.XAI.InjectXSearch {
 		t.Fatal("scoping changed the registered executors")

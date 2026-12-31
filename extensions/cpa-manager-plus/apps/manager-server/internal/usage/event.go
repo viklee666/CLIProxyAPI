@@ -21,6 +21,8 @@ type Event struct {
 	ExecutorType          string `json:"executor_type,omitempty"`
 	UserAgent             string `json:"user_agent,omitempty"`
 	UpstreamUserAgent     string `json:"upstream_user_agent,omitempty"`
+	UpstreamOriginator    string `json:"upstream_originator,omitempty"`
+	UpstreamVersion       string `json:"upstream_version,omitempty"`
 	Model                 string `json:"model"`
 	RequestedModel        string `json:"requested_model,omitempty"`
 	ResolvedModel         string `json:"resolved_model,omitempty"`
@@ -118,6 +120,8 @@ type Detail struct {
 	AuthIndex             string                  `json:"auth_index,omitempty"`
 	UserAgent             string                  `json:"user_agent,omitempty"`
 	UpstreamUserAgent     string                  `json:"upstream_user_agent,omitempty"`
+	UpstreamOriginator    string                  `json:"upstream_originator,omitempty"`
+	UpstreamVersion       string                  `json:"upstream_version,omitempty"`
 	APIKeyHash            string                  `json:"api_key_hash,omitempty"`
 	AccountSnapshot       string                  `json:"account_snapshot,omitempty"`
 	AuthLabelSnapshot     string                  `json:"auth_label_snapshot,omitempty"`
@@ -360,6 +364,8 @@ func NormalizeRaw(raw []byte) (Event, error) {
 		ExecutorType:                  executorType,
 		UserAgent:                     readString(record, "user_agent", "userAgent"),
 		UpstreamUserAgent:             readString(record, "upstream_user_agent", "upstreamUserAgent"),
+		UpstreamOriginator:            readString(record, "upstream_originator", "upstreamOriginator"),
+		UpstreamVersion:               readString(record, "upstream_version", "upstreamVersion"),
 		Model:                         model,
 		RequestedModel:                requestedModel,
 		ResolvedModel:                 resolvedModel,
@@ -452,6 +458,8 @@ func BuildPayload(events []Event) Payload {
 			AuthIndex:             event.AuthIndex,
 			UserAgent:             event.UserAgent,
 			UpstreamUserAgent:     event.UpstreamUserAgent,
+			UpstreamOriginator:    event.UpstreamOriginator,
+			UpstreamVersion:       event.UpstreamVersion,
 			APIKeyHash:            event.APIKeyHash,
 			AccountSnapshot:       event.AccountSnapshot,
 			AuthLabelSnapshot:     event.AuthLabelSnapshot,

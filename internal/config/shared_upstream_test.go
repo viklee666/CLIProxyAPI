@@ -68,8 +68,8 @@ api-keys: {codex: [{base-url: https://example.invalid, keys: [{api-key: test-key
 			if errDecode := yaml.Unmarshal(migrated, &doc); errDecode != nil {
 				t.Fatal(errDecode)
 			}
-			if yamlPath(doc.Content[0], "oauth.auth-dir") == nil || yamlPath(doc.Content[0], "upstream.claude.header-defaults.timezone") == nil || yamlPath(doc.Content[0], "oauth.providers.codex.header-defaults.user-agent") == nil {
-				t.Fatal("migration did not separate shared upstream fields from OAuth headers")
+			if yamlPath(doc.Content[0], "oauth.auth-dir") == nil || yamlPath(doc.Content[0], "upstream.claude.header-defaults.timezone") == nil || yamlPath(doc.Content[0], "upstream.codex.header-defaults.user-agent") == nil {
+				t.Fatal("migration did not preserve shared upstream header defaults")
 			}
 			for _, alias := range v8Aliases {
 				if yamlPath(doc.Content[0], alias.old) != nil {
@@ -112,8 +112,8 @@ api-keys: {codex: [{base-url: https://example.invalid, keys: [{api-key: test-key
 							t.Fatalf("%s changed shared configuration: got %#v, want %#v", name, actual, expected)
 						}
 					}
-					if view.ForAPIKey().CodexHeaderDefaults.UserAgent != "" || view.CodexHeaderDefaults.UserAgent != "oauth-agent" || len(view.CodexKey) != 1 || view.CodexKey[0].DisableCodexCloaking == nil || *view.CodexKey[0].DisableCodexCloaking {
-						t.Fatal("OAuth-only headers or explicit key override lost their scope")
+					if view.ForAPIKey().CodexHeaderDefaults != view.CodexHeaderDefaults || view.CodexHeaderDefaults.UserAgent != "oauth-agent" || len(view.CodexKey) != 1 || view.CodexKey[0].DisableCodexCloaking == nil || *view.CodexKey[0].DisableCodexCloaking {
+						t.Fatal("shared Codex headers or explicit key override lost their scope")
 					}
 				}
 			}
@@ -149,6 +149,7 @@ func TestSharedUpstreamPresenceWinsOverHistoricalAliases(t *testing.T) {
 
 func TestSharedUpstreamEmptyHistoricalContainers(t *testing.T) {
 	for _, tc := range []struct{ historical, current string }{
+		{"oauth.providers.codex.header-defaults", "upstream.codex.header-defaults"},
 		{"oauth.providers.claude.header-defaults", "upstream.claude.header-defaults"},
 		{"oauth.providers.claude.claude-code", "upstream.claude"},
 		{"oauth.providers.claude", "upstream.claude"},

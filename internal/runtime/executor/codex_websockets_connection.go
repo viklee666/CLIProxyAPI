@@ -59,7 +59,7 @@ func (e *CodexWebsocketsExecutor) dialCodexWebsocket(ctx context.Context, auth *
 	}
 	closer := newWebsocketConnectionCloser(conn)
 	if closer != nil {
-		closer.userAgent = dialHeaders.Get("User-Agent")
+		closer.identity = helps.CaptureUpstreamIdentity(dialHeaders)
 	}
 	if conn != nil {
 		enabled := e.cfg == nil || e.cfg.Codex.WebsocketCompressionEnabled()
@@ -74,12 +74,12 @@ func (e *CodexWebsocketsExecutor) dialCodexWebsocket(ctx context.Context, auth *
 	return conn, closer, resp, err
 }
 
-func recordWebsocketUserAgent(reporter *helps.UsageReporter, closer *websocketConnectionCloser, resp *http.Response, headers http.Header) {
+func recordWebsocketIdentity(reporter *helps.UsageReporter, closer *websocketConnectionCloser, resp *http.Response, headers http.Header) {
 	if closer != nil {
-		reporter.SetUpstreamUserAgent(closer.userAgent)
+		reporter.SetUpstreamIdentity(closer.identity)
 	} else if resp != nil {
 		// A rejected handshake has an HTTP response but no live connection.
-		reporter.SetUpstreamUserAgent(headers.Get("User-Agent"))
+		reporter.SetUpstreamIdentity(helps.CaptureUpstreamIdentity(headers))
 	}
 }
 

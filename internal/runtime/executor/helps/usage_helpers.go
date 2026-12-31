@@ -60,7 +60,7 @@ type UsageReporter struct {
 	serviceTier          string
 	reservationID        string
 	effectiveServiceTier string
-	upstreamUserAgent    string
+	upstreamIdentity     UpstreamIdentity
 	generate             bool
 	stream               bool
 	requestedAt          time.Time
@@ -324,11 +324,42 @@ func (r *UsageReporter) ObserveResponseModel(payload []byte) {
 	}
 }
 
-func (r *UsageReporter) SetUpstreamUserAgent(userAgent string) {
-	if r == nil {
-		return
+// UpstreamIdentity retains only the three diagnostic fields, never the request headers.
+type UpstreamIdentity struct {
+	userAgent, originator, version string
+}
+
+func diagnosticHeader(value string, limit int) string {
+	value = strings.TrimSpace(value)
+	if len(value) > limit || strings.ContainsAny(value, "\r\n\x00") {
+		return ""
 	}
-	r.upstreamUserAgent = strings.TrimSpace(userAgent)
+	lower := strings.ToLower(value)
+	if strings.HasPrefix(lower, "bearer ") || strings.HasPrefix(lower, "basic ") || strings.HasPrefix(lower, "sk-") {
+		return ""
+	}
+	return value
+}
+
+func CaptureUpstreamIdentity(headers http.Header) UpstreamIdentity {
+	return UpstreamIdentity{
+		userAgent:  diagnosticHeader(headers.Get("User-Agent"), 1024),
+		originator: diagnosticHeader(headers.Get("Originator"), 256),
+		version:    diagnosticHeader(headers.Get("Version"), 128),
+	}
+}
+
+func (r *UsageReporter) SetUpstreamIdentity(identity UpstreamIdentity) {
+	if r != nil {
+		r.upstreamIdentity = identity
+	}
+}
+
+func (r *UsageReporter) UpstreamIdentity() UpstreamIdentity {
+	if r == nil {
+		return UpstreamIdentity{}
+	}
+	return r.upstreamIdentity
 }
 
 func (r *UsageReporter) SetResponseModel(model string) {
@@ -878,7 +909,9 @@ func (r *UsageReporter) buildRecordForModel(model string, detail usage.Detail, f
 		AccessTokenSHA256:    r.accessTokenFingerprint(),
 		AuthType:             r.authType,
 		ClientReservationID:  r.reservationID,
-		UpstreamUserAgent:    r.upstreamUserAgent,
+		UpstreamUserAgent:    r.upstreamIdentity.userAgent,
+		UpstreamOriginator:   r.upstreamIdentity.originator,
+		UpstreamVersion:      r.upstreamIdentity.version,
 		ReasoningEffort:      r.reasoning,
 		ServiceTier:          r.serviceTier,
 		EffectiveServiceTier: r.effectiveServiceTier,
@@ -986,12 +1019,7 @@ type usageTTFTRoundTripper struct {
 
 func (t usageTTFTRoundTripper) RoundTrip(req *http.Request) (*http.Response, error) {
 	if t.reporter != nil && req != nil {
-		ua := strings.TrimSpace(req.Header.Get("User-Agent"))
-		if ua != "" && len(ua) <= 1024 && !strings.ContainsAny(ua, "\r\n") && !strings.HasPrefix(strings.ToLower(ua), "bearer ") {
-			t.reporter.upstreamUserAgent = ua
-		} else {
-			t.reporter.upstreamUserAgent = ""
-		}
+		t.reporter.SetUpstreamIdentity(CaptureUpstreamIdentity(req.Header))
 	}
 	cliproxyexecutor.MarkUpstreamAttempt(req.Context())
 	t.reporter.StartResponseTTFT()

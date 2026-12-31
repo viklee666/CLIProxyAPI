@@ -356,6 +356,8 @@ type EventPageItem struct {
 	ExecutorType           string
 	UserAgent              string
 	UpstreamUserAgent      string
+	UpstreamOriginator     string
+	UpstreamVersion        string
 	InputTokens            int64
 	OutputTokens           int64
 	CachedTokens           int64
@@ -1986,6 +1988,8 @@ func (r *repository) EventsPageWithFilter(ctx context.Context, filter AnalyticsF
 	coalesce(executor_type, ''),
 	coalesce(user_agent, ''),
 	coalesce(upstream_user_agent, ''),
+	coalesce(upstream_originator, ''),
+	coalesce(upstream_version, ''),
 	input_tokens,
 	output_tokens,
 	`+compatCachedExpr+`,
@@ -2043,6 +2047,8 @@ limit ?`, args...)
 			&item.ExecutorType,
 			&item.UserAgent,
 			&item.UpstreamUserAgent,
+			&item.UpstreamOriginator,
+			&item.UpstreamVersion,
 			&item.InputTokens,
 			&item.OutputTokens,
 			&item.CachedTokens,

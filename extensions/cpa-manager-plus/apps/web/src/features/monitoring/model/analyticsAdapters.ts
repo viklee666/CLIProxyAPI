@@ -911,6 +911,8 @@ export const buildUsageDetailsFromAnalyticsEvents = (
     executor_type: readString(item.executor_type),
     user_agent: readString(item.user_agent),
     upstream_user_agent: readString(item.upstream_user_agent),
+    upstream_originator: readString(item.upstream_originator),
+    upstream_version: readString(item.upstream_version),
     latency_ms: item.latency_ms ?? undefined,
     ttft_ms: item.ttft_ms ?? undefined,
     tokens: {

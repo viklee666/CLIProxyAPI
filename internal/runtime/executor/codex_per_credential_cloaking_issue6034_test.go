@@ -102,8 +102,6 @@ func TestCodexPerCredentialDisableCloaking_HTTP_ExplicitFalseOverridesGlobalTrue
 		Attributes: map[string]string{
 			"api_key":                "cloaked-key",
 			"base_url":               "https://example.com/v1",
-			"header:User-Agent":      "CustomAgent/1.0",
-			"header:Originator":      "CustomOriginator",
 			"codex_disable_cloaking": "false",
 		},
 	}
@@ -174,6 +172,7 @@ func TestCodexPerCredentialDisableCloaking_HTTP_FallbackToGlobal(t *testing.T) {
 	if err != nil {
 		t.Fatalf("http.NewRequest failed: %v", err)
 	}
+	delete(authNil.Attributes, "header:User-Agent")
 	applyCodexHeadersFromSources(req2, authNil, "test-token", false, cfgGlobalFalse, nil)
 	if got := req2.Header.Get("User-Agent"); got != codexUserAgent {
 		t.Errorf("Global false fallback User-Agent = %q, want %q", got, codexUserAgent)
@@ -223,8 +222,6 @@ func TestCodexPerCredentialDisableCloaking_WebSocket_ExplicitFalseOverridesGloba
 		Attributes: map[string]string{
 			"api_key":                "custom-key",
 			"base_url":               "https://example.com/v1",
-			"header:User-Agent":      "CustomWSAgent/1.0",
-			"header:Originator":      "CustomWSOriginator",
 			"codex_disable_cloaking": "false",
 		},
 	}
