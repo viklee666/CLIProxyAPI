@@ -28,6 +28,7 @@ import styles from '@/features/aiProviders/AiProvidersPage.module.scss';
 interface VertexEditDrawerProps {
   open: boolean;
   editIndex: number | null;
+  template?: ProviderKeyConfig;
   disabled: boolean;
   onClose: () => void;
   onSaved: () => void;
@@ -82,6 +83,7 @@ const getErrorMessage = (err: unknown) => {
 export function VertexEditDrawer({
   open,
   editIndex,
+  template,
   disabled,
   onClose,
   onSaved,
@@ -101,10 +103,7 @@ export function VertexEditDrawer({
   );
   const [loaded, setLoaded] = useState(false);
 
-  const initialData = useMemo(() => {
-    if (editIndex === null) return undefined;
-    return configs[editIndex];
-  }, [configs, editIndex]);
+  const initialData = editIndex === null ? template : configs[editIndex];
   const invalidIndex = editIndex !== null && !initialData;
 
   const title =

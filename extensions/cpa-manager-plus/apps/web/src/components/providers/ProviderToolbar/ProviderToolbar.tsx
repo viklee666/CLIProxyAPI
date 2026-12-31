@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/Button';
+import { ToggleSwitch } from '@/components/ui/ToggleSwitch';
 import { DropdownMenu } from '@/components/ui/DropdownMenu';
 import { SelectionCheckbox } from '@/components/ui/SelectionCheckbox';
 import {
@@ -35,6 +36,8 @@ interface ProviderToolbarProps {
   onSortOptionChange: (option: ProviderSortOption) => void;
   sortDirection: ProviderSortDirection;
   onSortDirectionChange: (direction: ProviderSortDirection) => void;
+  groupByEndpoint: boolean;
+  onGroupByEndpointChange: (value: boolean) => void;
   disabled: boolean;
   resolvedTheme: string;
   onAdd: (kind: ProviderKind) => void;
@@ -68,6 +71,8 @@ export function ProviderToolbar({
   onSortOptionChange,
   sortDirection,
   onSortDirectionChange,
+  groupByEndpoint,
+  onGroupByEndpointChange,
   disabled,
   resolvedTheme,
   onAdd,
@@ -557,6 +562,13 @@ export function ProviderToolbar({
           )}
         </div>
 
+        {kind !== 'openai' && (
+          <ToggleSwitch
+            label={t('ai_providers.group_by_endpoint')}
+            checked={groupByEndpoint}
+            onChange={onGroupByEndpointChange}
+          />
+        )}
         <Button
           variant="secondary"
           size="sm"

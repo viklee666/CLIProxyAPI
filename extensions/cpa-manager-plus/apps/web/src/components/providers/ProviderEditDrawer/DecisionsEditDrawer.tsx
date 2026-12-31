@@ -23,6 +23,7 @@ import { buildHeaderObject, headersToEntries, type HeaderEntry } from '@/utils/h
 interface Props {
   open: boolean;
   editIndex: number | null;
+  template?: DecisionsKeyConfig;
   disabled: boolean;
   onClose: () => void;
   onSaved: () => void;
@@ -39,7 +40,7 @@ const placeholders: Record<DecisionsProtocol, string> = {
   gemini: 'https://generativelanguage.googleapis.com/v1beta',
 };
 
-export function DecisionsEditDrawer({ open, editIndex, disabled, onClose, onSaved }: Props) {
+export function DecisionsEditDrawer({ open, editIndex, template, disabled, onClose, onSaved }: Props) {
   const { t } = useTranslation();
   const { showNotification, showConfirmation } = useNotificationStore();
   const clearCache = useConfigStore((state) => state.clearCache);
@@ -66,7 +67,7 @@ export function DecisionsEditDrawer({ open, editIndex, disabled, onClose, onSave
         if (cancelled) return;
         const current = editIndex === null ? null : configs[editIndex];
         if (editIndex !== null && !current) throw new Error('Decisions provider no longer exists');
-        const next = current ?? emptyConfig();
+        const next = current ?? template ?? emptyConfig();
         const nextHeaders = headersToEntries(next.headers);
         const nextModels = modelsToEntries(next.models);
         const nextExcluded = excludedModelsToText(next.excludedModels);
@@ -93,7 +94,7 @@ export function DecisionsEditDrawer({ open, editIndex, disabled, onClose, onSave
     return () => {
       cancelled = true;
     };
-  }, [open, editIndex]);
+  }, [open, editIndex, template]);
 
   const locked = disabled || loading || saving;
   const canSave =

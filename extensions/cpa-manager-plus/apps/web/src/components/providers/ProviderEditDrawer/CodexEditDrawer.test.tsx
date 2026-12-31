@@ -9,12 +9,15 @@ import { CodexCloakingSelect } from '@/components/providers/CodexCloakingSelect'
 import { Input } from '@/components/ui/Input';
 import { ModelInputList } from '@/components/ui/ModelInputList';
 import { CodexEditDrawer } from './CodexEditDrawer';
+import { buildProviderRows } from '../ProviderTable/rowData';
+import { createProviderTemplate } from './providerTemplate';
 import { RequestScopedErrorsEditor } from '@/features/aiProviders/RequestScopedErrorsEditor';
 
 const mocks = vi.hoisted(() => ({
   t: (key: string) => key,
   getCodexConfigs: vi.fn(),
   updateCodexConfig: vi.fn(),
+  createCodexConfig: vi.fn(),
   updateConfigValue: vi.fn(),
   clearCache: vi.fn(),
   showNotification: vi.fn(),
@@ -38,6 +41,7 @@ vi.mock('@/services/api', () => ({
   providersApi: {
     getCodexConfigs: mocks.getCodexConfigs,
     updateCodexConfig: mocks.updateCodexConfig,
+    createCodexConfig: mocks.createCodexConfig,
   },
 }));
 
@@ -53,6 +57,58 @@ vi.mock('@/stores', () => ({
 describe('CodexEditDrawer', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+  });
+
+  it('creates a separate config from a snapshot after entering only a new API key', async () => {
+    const settings = {
+      name: 'Route A',
+      baseUrl: 'https://example.com/v1',
+      priority: 9,
+      models: [{ name: 'model', alias: 'alias' }],
+      excludedModels: ['other'],
+      errorPolicy: { 'cooldown-status-codes': [503] },
+      concurrencyLimit: 3,
+      websockets: true,
+    };
+    const original = {
+      ...settings,
+      apiKey: 'old-key',
+      authIndex: 'old-auth',
+      credentialStatus: { id: 'old-id', disabled: true },
+      headers: { Authorization: 'Bearer old-key', 'X-Route': 'test' },
+    };
+    const [row] = buildProviderRows({
+      codex: [original], gemini: [], claude: [], vertex: [], openai: [], usageByProvider: new Map(),
+    });
+    const template = createProviderTemplate(row);
+    if (template.kind !== 'codex') throw new Error('Unexpected template kind');
+    expect(template.config.authIndex).toBeUndefined();
+    expect(template.config.credentialStatus).toBeUndefined();
+    expect(template.config.models).not.toBe(original.models);
+    mocks.getCodexConfigs.mockResolvedValue([{ apiKey: 'different-row' }, original]);
+    let renderer!: ReactTestRenderer;
+    await act(async () => {
+      renderer = create(
+        <CodexEditDrawer open editIndex={null} template={template.config} disabled={false}
+          onClose={vi.fn()} onSaved={vi.fn()} />
+      );
+    });
+    const input = renderer.root.findAllByType(Input).find(
+      (item) => item.props.label === 'ai_providers.codex_add_modal_key_label'
+    )!;
+    const save = () => renderer.root.findAllByType(Button).find((item) => item.props.children === 'common.save')!;
+    expect(input.props.value).toBe('');
+    await act(async () => { await save().props.onClick(); });
+    expect(mocks.createCodexConfig).not.toHaveBeenCalled();
+    act(() => input.props.onChange({ target: { value: 'new-key' } }));
+    await act(async () => { await save().props.onClick(); });
+    expect(mocks.createCodexConfig).toHaveBeenCalledWith(expect.objectContaining({
+      ...settings, apiKey: 'new-key', authIndex: undefined, headers: { 'X-Route': 'test' },
+    }));
+    expect(mocks.updateCodexConfig).not.toHaveBeenCalled();
+    expect(original.headers.Authorization).toBe('Bearer old-key');
+    expect(original.apiKey).toBe('old-key');
+    act(() => renderer.unmount());
   });
 
   it('keeps turn guard off by default and saves only the edited provider settings', async () => {

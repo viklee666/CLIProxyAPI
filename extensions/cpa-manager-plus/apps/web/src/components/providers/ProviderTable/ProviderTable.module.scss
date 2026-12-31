@@ -2,7 +2,7 @@
 @use '@/styles/mixins.scss' as *;
 
 // Type / identity / endpoint / models / priority / recent requests / enabled / actions.
-$table-columns: 92px minmax(132px, 0.72fr) minmax(180px, 1fr) 96px 72px minmax(220px, 0.82fr) 68px 144px;
+$table-columns: 92px minmax(132px, 0.72fr) minmax(180px, 1fr) 96px 72px minmax(220px, 0.82fr) 60px 172px;
 
 @mixin provider-card-layout {
   @include narrow-laptop {
@@ -70,6 +70,60 @@ $table-columns: 92px minmax(132px, 0.72fr) minmax(180px, 1fr) 96px 72px minmax(2
     margin-bottom: $spacing-sm;
     background: var(--bg-primary);
   }
+}
+
+.groupRow {
+  background: var(--surface-subtle);
+
+  &:hover,
+  &:focus-within {
+    background: var(--app-accent-soft);
+  }
+
+  .identityMain {
+    @include provider-card-layout {
+      grid-area: identity;
+      flex-wrap: nowrap;
+    }
+  }
+
+  .cellToggle {
+    align-items: center;
+    cursor: pointer;
+    gap: 5px;
+    font-size: 13px;
+  }
+}
+
+.groupCount {
+  flex-shrink: 0;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 3px 7px;
+  border-radius: 8px;
+  color: var(--primary-color);
+  background: var(--app-accent-soft);
+}
+
+.groupAction {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 10px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--primary-color);
+  font-weight: 600;
+  cursor: pointer;
+
+  &:focus-visible {
+    outline: 2px solid var(--primary-color);
+  }
+}
+
+.groupMember {
+  box-shadow: inset 3px 0 var(--primary-color);
 }
 
 // Dim information cells only; disabled rows retain interactive controls.

@@ -48,6 +48,7 @@ import styles from '@/features/aiProviders/AiProvidersPage.module.scss';
 interface OpenAIEditDrawerProps {
   open: boolean;
   editIndex: number | null;
+  template?: OpenAIProviderConfig;
   disabled: boolean;
   onClose: () => void;
   onSaved: () => void;
@@ -168,6 +169,7 @@ const hasHeader = (headers: Record<string, string>, name: string) => {
 export function OpenAIEditDrawer({
   open,
   editIndex,
+  template,
   disabled,
   onClose,
   onSaved,
@@ -203,10 +205,7 @@ export function OpenAIEditDrawer({
   const [modelDiscoverySearch, setModelDiscoverySearch] = useState('');
   const [modelDiscoverySelected, setModelDiscoverySelected] = useState<Set<string>>(new Set());
 
-  const initialData = useMemo(() => {
-    if (editIndex === null) return undefined;
-    return providers[editIndex];
-  }, [editIndex, providers]);
+  const initialData = editIndex === null ? template : providers[editIndex];
   const invalidIndex = editIndex !== null && !initialData;
 
   const title =

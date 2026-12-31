@@ -9,6 +9,7 @@ import { ProviderStatusBar } from '../ProviderStatusBar';
 import type { ProviderRecentUsageMap } from '../utils';
 import { buildProviderRows, type ProviderRow } from './rowData';
 import { filterAndSortProviderRows } from './sort';
+import { groupProviderRows, type ProviderTableItem } from './group';
 import { ProviderTable } from './ProviderTable';
 
 vi.mock('react-i18next', () => ({
@@ -154,8 +155,9 @@ describe('ProviderTable', () => {
   ];
 
   const renderTable = (
-    rows: ProviderRow[],
+    rows: ProviderTableItem[],
     handlers: {
+      onDuplicate?: (row: ProviderRow) => void;
       onShowDetail?: (row: ProviderRow) => void;
       onEdit?: (row: ProviderRow) => void;
       onDelete?: (row: ProviderRow) => void;
@@ -179,6 +181,7 @@ describe('ProviderTable', () => {
           emptyState={<div>empty</div>}
           onShowDetail={handlers.onShowDetail ?? (() => {})}
           onEdit={handlers.onEdit ?? (() => {})}
+          onDuplicate={handlers.onDuplicate}
           onDelete={handlers.onDelete ?? (() => {})}
           onToggle={handlers.onToggle ?? (() => {})}
           onPriorityChange={handlers.onPriorityChange ?? (() => {})}
@@ -187,6 +190,60 @@ describe('ProviderTable', () => {
     });
     return renderer;
   };
+
+  it('collapses non-adjacent matches without combining their actions or settings', () => {
+    const baseUrl = 'https://same.test/v1';
+    const rows = buildProviderRows({
+      ...emptyInput,
+      codex: [
+        { name: 'A', apiKey: 'first-secret-key', baseUrl, priority: 1, excludedModels: ['*'] },
+        { name: 'B', apiKey: 'other', baseUrl: 'https://other.test', priority: 5 },
+        { name: 'C', apiKey: 'third-secret-key', baseUrl: 'https://SAME.test/v1/', priority: 9 },
+      ],
+    });
+    const sorted = filterAndSortProviderRows(rows);
+    const items = groupProviderRows(sorted);
+    expect(items).toEqual([{ key: expect.any(String), members: [rows[2], rows[0]] }, rows[1]]);
+    const onDuplicate = vi.fn();
+    const onToggle = vi.fn();
+    const renderer = renderTable(items, { onDuplicate, onToggle });
+    const groupButton = (expanded: boolean) => renderer.root.findByProps({ 'aria-expanded': expanded });
+    expect(getRows(renderer)).toHaveLength(1);
+    expect(getText(renderer.root)).toContain('1/2');
+    expect(getText(renderer.root)).toContain('1–9');
+    clickButton(groupButton(false));
+    const children = getRows(renderer);
+    expect(children).toHaveLength(3);
+    expect(getText(renderer.root)).not.toContain('secret-key');
+    clickButton(children[0].findByProps({ 'aria-label': 'ai_providers.duplicate' }));
+    expect(onDuplicate).toHaveBeenCalledWith(rows[2]);
+    toggleSwitch(children[1].findByType(ToggleSwitch), true);
+    expect(onToggle).toHaveBeenCalledWith(rows[0], true);
+    clickButton(groupButton(true));
+    expect(getRows(renderer)).toHaveLength(1);
+  });
+
+  it('keeps endpoints, protocols and OpenAI providers separate and groups only filtered rows', () => {
+    const baseUrl = 'https://same.test/Path';
+    const rows = buildProviderRows({
+      ...emptyInput,
+      gemini: [{ apiKey: 'a' }, { apiKey: 'b' }],
+      interactions: [{ apiKey: 'i' }],
+      decisions: [
+        { apiKey: 'd1', baseUrl, protocol: 'openai' },
+        { apiKey: 'd2', baseUrl, protocol: 'gemini' },
+      ],
+      codex: [{ apiKey: 'c1', baseUrl }, { apiKey: 'c2', baseUrl: baseUrl.toLowerCase() }],
+      claude: [{ apiKey: 'cl', baseUrl }],
+      openai: ['first', 'second'].map((name) => ({ name, baseUrl, apiKeyEntries: [] })),
+    });
+    expect(groupProviderRows(rows)).toEqual([
+      { key: expect.any(String), members: rows.slice(0, 2) },
+      ...rows.slice(2),
+    ]);
+    const filtered = filterAndSortProviderRows(rows, { kind: 'gemini', searchText: 'a' });
+    expect(groupProviderRows(filtered)).toEqual([rows[0]]);
+  });
 
   it('keeps sorted row actions mapped to original config indexes', () => {
     const rows = filterAndSortProviderRows(
@@ -201,7 +258,7 @@ describe('ProviderTable', () => {
     const renderedRows = getRows(renderer);
     expect(renderedRows).toHaveLength(4);
 
-    // 默认按优先级降序：high-key(9) 在最前，停用行排最后
+    // Descending priority by default, with disabled rows last.
     expect(getText(renderedRows[0])).toContain('https://high.example.com/v1');
     expect(getText(renderedRows[renderedRows.length - 1])).toContain(
       'https://disabled.example.com/v1'
@@ -222,7 +279,7 @@ describe('ProviderTable', () => {
       false
     );
 
-    // 行点击打开详情
+    // Clicking a row opens its details.
     act(() => {
       renderedRows[0].props.onClick();
     });
@@ -387,12 +444,12 @@ describe('ProviderTable', () => {
     const renderer = renderTable(rows);
 
     const renderedRows = getRows(renderer);
-    // high-key 行有流量：渲染统计与状态条
+    // The active row renders counts and a status bar.
     expect(getText(renderedRows[0])).toContain('82');
     expect(renderedRows[0].findAllByType(ProviderStatusBar)).toHaveLength(1);
     expect(getText(renderedRows[0])).not.toContain('status_bar.no_requests');
 
-    // 其余零流量行：仅占位文本，不渲染状态条
+    // Idle rows render only the placeholder.
     expect(getText(renderedRows[1])).toContain('status_bar.no_requests');
     expect(renderedRows[1].findAllByType(ProviderStatusBar)).toHaveLength(0);
   });

@@ -50,6 +50,7 @@ import styles from '@/features/aiProviders/AiProvidersPage.module.scss';
 interface CodexEditDrawerProps {
   open: boolean;
   editIndex: number | null;
+  template?: ProviderKeyConfig;
   disabled: boolean;
   onClose: () => void;
   onSaved: () => void;
@@ -114,6 +115,7 @@ const getErrorMessage = (err: unknown) => {
 export function CodexEditDrawer({
   open,
   editIndex,
+  template,
   disabled,
   onClose,
   onSaved,
@@ -142,10 +144,7 @@ export function CodexEditDrawer({
   const [testMessage, setTestMessage] = useState('');
   const [isTesting, setIsTesting] = useState(false);
 
-  const initialData = useMemo(() => {
-    if (editIndex === null) return undefined;
-    return configs[editIndex];
-  }, [configs, editIndex]);
+  const initialData = editIndex === null ? template : configs[editIndex];
   const invalidIndex = editIndex !== null && !initialData;
 
   const title =

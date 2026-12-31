@@ -40,6 +40,7 @@ import styles from '@/features/aiProviders/AiProvidersPage.module.scss';
 interface ClaudeEditDrawerProps {
   open: boolean;
   editIndex: number | null;
+  template?: ProviderKeyConfig;
   disabled: boolean;
   onClose: () => void;
   onSaved: () => void;
@@ -143,6 +144,7 @@ const resolveBearerTokenFromAuthorization = (headers: Record<string, string>): s
 export function ClaudeEditDrawer({
   open,
   editIndex,
+  template,
   disabled,
   onClose,
   onSaved,
@@ -172,10 +174,7 @@ export function ClaudeEditDrawer({
   const [modelDiscoverySelected, setModelDiscoverySelected] = useState<Set<string>>(new Set());
   const lastCloakConfigRef = useRef<typeof form.cloak>(null);
 
-  const initialData = useMemo(() => {
-    if (editIndex === null) return undefined;
-    return configs[editIndex];
-  }, [configs, editIndex]);
+  const initialData = editIndex === null ? template : configs[editIndex];
   const invalidIndex = editIndex !== null && !initialData;
 
   const title =
@@ -591,6 +590,7 @@ export function ClaudeEditDrawer({
           .filter(Boolean) as ProviderKeyConfig['models'],
         excludedModels: parseExcludedModels(form.excludedText),
         cloak: form.cloak,
+        websockets: form.websockets,
         authIndex: normalizeAuthIndex(form.authIndex) ?? undefined,
         disableCooling: form.disableCooling,
         experimentalCchSigning: form.experimentalCchSigning,

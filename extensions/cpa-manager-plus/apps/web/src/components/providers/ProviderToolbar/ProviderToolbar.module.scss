@@ -145,9 +145,13 @@ $toolbar-control-height: 36px;
   align-items: center;
   flex-wrap: wrap;
   gap: 10px;
+
+  > label {
+    font-size: 13px;
+  }
 }
 
-// 关键字搜索
+// Keyword search
 .searchBox {
   position: relative;
   display: flex;
@@ -219,7 +223,7 @@ $toolbar-control-height: 36px;
   padding-left: 2px;
 }
 
-// 模型多选筛选
+// Multi-select model filter
 .modelMultiSelectWrapper {
   position: relative;
 }
@@ -401,7 +405,7 @@ $toolbar-control-height: 36px;
   font-size: 13px;
 }
 
-// 排序控件
+// Sorting controls
 .sortControls {
   position: relative;
   display: flex;
@@ -564,7 +568,7 @@ $toolbar-control-height: 36px;
   }
 }
 
-// 双类名提升优先级，覆盖 DropdownMenu 默认触发器样式
+// Increase specificity to override the default DropdownMenu trigger styles.
 .addButton.addButton {
   height: $toolbar-control-height;
   padding: 0 14px;

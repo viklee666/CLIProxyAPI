@@ -2,6 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useCoolingCredentials } from '@/components/providers/useCoolingCredentials';
 import { DecisionsEditDrawer } from '@/components/providers/ProviderEditDrawer/DecisionsEditDrawer';
+import { createProviderTemplate } from '@/components/providers/ProviderEditDrawer/providerTemplate';
+import { groupProviderRows } from '@/components/providers/ProviderTable/group';
 import { NativeProviderLimits } from './NativeProviderLimits';
 import {
   buildProviderRows,
@@ -109,8 +111,15 @@ export function AiProvidersPage() {
   const [pelicanTargets, setPelicanTargets] = useState<PelicanTestTarget[] | null>(null);
   const [nativePelicanTargets, setNativePelicanTargets] = useState<PelicanTestTarget[] | null>(null);
   const closePelican = useCallback(() => setPelicanTargets(null), []);
-  const [editDrawerKind, setEditDrawerKind] = useState<ProviderKind | null>(null);
-  const [editDrawerIndex, setEditDrawerIndex] = useState<number | null>(null);
+  const [groupByEndpoint, setGroupByEndpoint] = useState(true);
+  const [editor, setEditor] = useState<{
+    kind: ProviderKind;
+    index: number | null;
+    template?: ReturnType<typeof createProviderTemplate>;
+  } | null>(null);
+  const editDrawerKind = editor?.kind;
+  const editDrawerIndex = editor?.index ?? null;
+  const template = editor?.template;
   const [page, setPage] = useState(1);
   const [credentialPolicyRefresh, setCredentialPolicyRefresh] = useState(0);
   const [pageSize, setPageSize] = useState(PROVIDER_TABLE_DEFAULT_PAGE_SIZE);
@@ -218,16 +227,7 @@ export function AiProvidersPage() {
 
   useHeaderRefresh(handleHeaderRefresh, isCurrentLayer);
 
-  const openEditorDrawer = useCallback((kind: ProviderKind, editIndex: number | null) => {
-    setDetailRowKey(null);
-    setEditDrawerKind(kind);
-    setEditDrawerIndex(editIndex);
-  }, []);
-
-  const closeEditorDrawer = useCallback(() => {
-    setEditDrawerKind(null);
-    setEditDrawerIndex(null);
-  }, []);
+  const closeEditorDrawer = useCallback(() => setEditor(null), []);
 
   const handleDrawerSaved = useCallback(() => {
     void loadConfigs();
@@ -289,16 +289,20 @@ export function AiProvidersPage() {
     [kindFilter, rows, searchText, selectedModels, sortDirection, sortOption]
   );
 
-  const totalPages = Math.max(1, Math.ceil(visibleRows.length / pageSize));
+  const tableItems = useMemo(
+    () => (groupByEndpoint ? groupProviderRows(visibleRows) : visibleRows),
+    [groupByEndpoint, visibleRows]
+  );
+  const totalPages = Math.max(1, Math.ceil(tableItems.length / pageSize));
   const currentPage = Math.min(page, totalPages);
   const pageStart = (currentPage - 1) * pageSize;
-  const pagedRows = visibleRows.slice(pageStart, pageStart + pageSize);
-  const pageStartItem = visibleRows.length === 0 ? 0 : pageStart + 1;
-  const pageEndItem = Math.min(visibleRows.length, pageStart + pageSize);
+  const pagedRows = tableItems.slice(pageStart, pageStart + pageSize);
+  const pageStartItem = tableItems.length === 0 ? 0 : pageStart + 1;
+  const pageEndItem = Math.min(tableItems.length, pageStart + pageSize);
 
   useEffect(() => {
     setPage(1);
-  }, [kindFilter, searchText, selectedModels, sortDirection, sortOption]);
+  }, [groupByEndpoint, kindFilter, searchText, selectedModels, sortDirection, sortOption]);
 
   useEffect(() => {
     if (page === currentPage) return;
@@ -1391,7 +1395,12 @@ export function AiProvidersPage() {
 
   const handleRowEdit = (row: ProviderRow) => {
     setDetailRowKey(null);
-    openEditorDrawer(row.kind, row.originalIndex);
+    setEditor({ kind: row.kind, index: row.originalIndex });
+  };
+
+  const handleRowDuplicate = (row: ProviderRow) => {
+    setDetailRowKey(null);
+    setEditor({ kind: row.kind, index: null, template: createProviderTemplate(row) });
   };
 
   const handleRowDelete = (row: ProviderRow) => {
@@ -1424,7 +1433,8 @@ export function AiProvidersPage() {
   };
 
   const handleAdd = (kind: ProviderKind) => {
-    openEditorDrawer(kind, null);
+    setDetailRowKey(null);
+    setEditor({ kind, index: null });
   };
 
   const handlePageSizeChange = (value: string) => {
@@ -1482,6 +1492,8 @@ export function AiProvidersPage() {
             onSortOptionChange={setSortOption}
             sortDirection={sortDirection}
             onSortDirectionChange={setSortDirection}
+            groupByEndpoint={groupByEndpoint}
+            onGroupByEndpointChange={setGroupByEndpoint}
             disabled={actionsDisabled}
             resolvedTheme={resolvedTheme}
             onAdd={handleAdd}
@@ -1505,13 +1517,14 @@ export function AiProvidersPage() {
               emptyState={emptyState}
               onShowDetail={(row) => setDetailRowKey(row.key)}
               onEdit={handleRowEdit}
+              onDuplicate={handleRowDuplicate}
               onDelete={handleRowDelete}
               onToggle={handleRowToggle}
               onPriorityChange={handleRowPriorityChange}
               onPelicanTest={(row) => setPelicanTargets(buildPelicanTestTargets([row]))}
             />
-            {visibleRows.length > 0 &&
-              (visibleRows.length > PROVIDER_TABLE_DEFAULT_PAGE_SIZE ||
+            {tableItems.length > 0 &&
+              (tableItems.length > PROVIDER_TABLE_DEFAULT_PAGE_SIZE ||
                 pageSize !== PROVIDER_TABLE_DEFAULT_PAGE_SIZE) && (
                 <div className={styles.paginationBar}>
                   <div className={styles.paginationInfo}>
@@ -1520,7 +1533,7 @@ export function AiProvidersPage() {
                       total: totalPages,
                       start: pageStartItem,
                       end: pageEndItem,
-                      count: visibleRows.length,
+                      count: tableItems.length,
                     })}
                   </div>
                   <div className={styles.paginationControls}>
@@ -1603,6 +1616,7 @@ export function AiProvidersPage() {
       />
       <GeminiEditDrawer
         open={editDrawerKind === 'gemini'}
+        template={template?.kind === 'gemini' ? template.config : undefined}
         editIndex={editDrawerIndex}
         disabled={actionsDisabled}
         onClose={closeEditorDrawer}
@@ -1610,15 +1624,24 @@ export function AiProvidersPage() {
       />
       <GeminiEditDrawer
         open={editDrawerKind === 'interactions'}
+        template={template?.kind === 'interactions' ? template.config : undefined}
         editIndex={editDrawerIndex}
         disabled={actionsDisabled}
         onClose={closeEditorDrawer}
         onSaved={handleDrawerSaved}
         providerKind="interactions"
       />
-      <DecisionsEditDrawer open={editDrawerKind === 'decisions'} editIndex={editDrawerIndex} disabled={actionsDisabled} onClose={closeEditorDrawer} onSaved={handleDrawerSaved} />
+      <DecisionsEditDrawer
+        open={editDrawerKind === 'decisions'}
+        template={template?.kind === 'decisions' ? template.config : undefined}
+        editIndex={editDrawerIndex}
+        disabled={actionsDisabled}
+        onClose={closeEditorDrawer}
+        onSaved={handleDrawerSaved}
+      />
       <CodexEditDrawer
         open={editDrawerKind === 'codex'}
+        template={template?.kind === 'codex' ? template.config : undefined}
         editIndex={editDrawerIndex}
         disabled={actionsDisabled}
         onClose={closeEditorDrawer}
@@ -1626,6 +1649,7 @@ export function AiProvidersPage() {
       />
       <VertexEditDrawer
         open={editDrawerKind === 'vertex'}
+        template={template?.kind === 'vertex' ? template.config : undefined}
         editIndex={editDrawerIndex}
         disabled={actionsDisabled}
         onClose={closeEditorDrawer}
@@ -1633,6 +1657,7 @@ export function AiProvidersPage() {
       />
       <ClaudeEditDrawer
         open={editDrawerKind === 'claude'}
+        template={template?.kind === 'claude' ? template.config : undefined}
         editIndex={editDrawerIndex}
         disabled={actionsDisabled}
         onClose={closeEditorDrawer}
@@ -1640,6 +1665,7 @@ export function AiProvidersPage() {
       />
       <OpenAIEditDrawer
         open={editDrawerKind === 'openai'}
+        template={template?.kind === 'openai' ? template.config : undefined}
         editIndex={editDrawerIndex}
         disabled={actionsDisabled}
         onClose={closeEditorDrawer}

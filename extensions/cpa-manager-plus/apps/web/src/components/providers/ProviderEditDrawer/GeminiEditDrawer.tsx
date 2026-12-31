@@ -38,6 +38,7 @@ import styles from '@/features/aiProviders/AiProvidersPage.module.scss';
 interface GeminiEditDrawerProps {
   open: boolean;
   editIndex: number | null;
+  template?: GeminiKeyConfig;
   disabled: boolean;
   onClose: () => void;
   onSaved: () => void;
@@ -101,6 +102,7 @@ const getErrorMessage = (err: unknown) => {
 export function GeminiEditDrawer({
   open,
   editIndex,
+  template,
   disabled,
   onClose,
   onSaved,
@@ -128,10 +130,7 @@ export function GeminiEditDrawer({
   const [modelDiscoverySearch, setModelDiscoverySearch] = useState('');
   const [modelDiscoverySelected, setModelDiscoverySelected] = useState<Set<string>>(new Set());
 
-  const initialData = useMemo(() => {
-    if (editIndex === null) return undefined;
-    return configs[editIndex];
-  }, [configs, editIndex]);
+  const initialData = editIndex === null ? template : configs[editIndex];
   const invalidIndex = editIndex !== null && !initialData;
 
   const isInteractions = providerKind === 'interactions';
