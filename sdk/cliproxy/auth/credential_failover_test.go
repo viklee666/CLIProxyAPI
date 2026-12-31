@@ -157,6 +157,118 @@ func TestCredentialFailoverSweepsByPriority(t *testing.T) {
 	}
 }
 
+type sweepPlanQuotaError struct{ customStatusError }
+
+func (sweepPlanQuotaError) IsCredentialScoped() bool { return true }
+func (sweepPlanQuotaError) ErrorCode() string        { return ErrorCodeCodexUsageQuota }
+
+func TestCredentialFailoverPlanQuotaIncludesAuthorizedProviders(t *testing.T) {
+	for _, mode := range []string{"execute", "count", "stream", "bootstrap"} {
+		for _, affinity := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s/affinity=%t", mode, affinity), func(t *testing.T) {
+				var selector Selector = &RoundRobinSelector{}
+				if affinity {
+					sticky := NewSessionAffinitySelector(NewAdaptiveSelector(internalconfig.AdaptiveRoutingConfig{}))
+					t.Cleanup(sticky.Stop)
+					selector = sticky
+				}
+				manager, exec, auths := newCredentialSweepManager(t, selector, 5)
+				groups := make(map[string]map[int64]int)
+				for i, auth := range auths {
+					auth.Metadata = map[string]any{"disable_cooling": true}
+					auth.Attributes[AttributeAuthKind] = AuthKindOAuth
+					if i != 0 && i != 3 {
+						auth.FileName = ""
+						auth.Attributes[AttributeSource] = "config:codex-api-key"
+						auth.Attributes[AttributeAuthKind] = AuthKindAPIKey
+					}
+					group := int64(1)
+					if i == 1 {
+						group = 2
+					}
+					if i == 2 {
+						registry.GetGlobalRegistry().UnregisterClient(auth.ID)
+						registry.GetGlobalRegistry().RegisterClient(auth.ID, "codex", []*registry.ModelInfo{{ID: "other-model"}})
+					}
+					groups[auth.Index] = map[int64]int{group: 100 - i}
+					if _, err := manager.Update(WithSkipPersist(context.Background()), auth); err != nil {
+						t.Fatal(err)
+					}
+				}
+				manager.SetCredentialGroupResolver(testCredentialGroupResolver{memberships: groups})
+				run := func() error {
+					opts := clientGroupOptions("1", false)
+					opts.Headers = http.Header{"Session-Id": {"quota-session"}}
+					return runCredentialSweep(t, mode, manager, context.Background(), opts)
+				}
+				exec.bootstrap = mode == "bootstrap"
+				exec.fail = func(context.Context, *Auth) error { return nil }
+				if err := run(); err != nil {
+					t.Fatal(err)
+				}
+				delay := 13357 * time.Second
+				exec.fail = func(_ context.Context, auth *Auth) error {
+					if auth.ID == auths[4].ID {
+						return nil
+					}
+					return sweepPlanQuotaError{customStatusError{code: 429, msg: `{"error":{"type":"usage_limit_reached","limit_window_minutes":300,"resets_in_seconds":13357}}`, retryAfter: &delay}}
+				}
+				if err := run(); err != nil {
+					t.Fatalf("quota returned to client: %v; attempts=%v", err, exec.attempts)
+				}
+				want := []string{auths[0].ID, auths[0].ID, auths[3].ID, auths[4].ID}
+				if !reflect.DeepEqual(exec.attempts, want) {
+					t.Fatalf("attempts=%v want=%v", exec.attempts, want)
+				}
+			})
+		}
+	}
+}
+
+func TestCredentialFailoverProviderBoundaries(t *testing.T) {
+	for _, mode := range []string{"execute", "count", "stream", "bootstrap"} {
+		for _, scenario := range []string{"quota", "transient", "provider-stop"} {
+			t.Run(mode+"/"+scenario, func(t *testing.T) {
+				manager, exec, auths := newCredentialSweepManager(t, &RoundRobinSelector{}, 3)
+				manager.SetRetryConfig(3, 0, 0)
+				for _, provider := range auths[1:] {
+					provider.FileName = ""
+					provider.Attributes[AttributeSource] = "config:codex-api-key"
+					provider.Attributes[AttributeAuthKind] = AuthKindAPIKey
+					provider.Attributes["priority"] = "99"
+					if _, err := manager.Update(WithSkipPersist(context.Background()), provider); err != nil {
+						t.Fatal(err)
+					}
+				}
+				exec.bootstrap = mode == "bootstrap"
+				exec.fail = func(_ context.Context, auth *Auth) error {
+					if auth.ID == auths[0].ID {
+						if scenario == "transient" {
+							return codexQuotaRejectionErr{status: 429, msg: `{"error":{"code":"turn_rate_limit_exceeded"}}`, transient: true}
+						}
+						return customStatusError{code: 429, msg: `{"error":{"type":"usage_limit_reached"}}`}
+					}
+					if scenario == "provider-stop" {
+						return customStatusError{code: 503, msg: "provider unavailable"}
+					}
+					return nil
+				}
+				err := runCredentialSweep(t, mode, manager, context.Background(), cliproxyexecutor.Options{})
+				wantCalls, wantStatus := 2, 0
+				switch scenario {
+				case "transient":
+					wantCalls, wantStatus = 1, 429
+				case "provider-stop":
+					wantStatus = 503
+				}
+				if statusCodeFromError(err) != wantStatus || len(exec.attempts) != wantCalls || exec.attempts[0] != auths[0].ID {
+					t.Fatalf("error=%v attempts=%v, want status=%d calls=%d", err, exec.attempts, wantStatus, wantCalls)
+				}
+			})
+		}
+	}
+}
+
 func TestCredentialFailoverAuthorizationAndExhaustion(t *testing.T) {
 	for _, mode := range []string{"execute", "count", "bootstrap"} {
 		for _, admin := range []bool{false, true} {

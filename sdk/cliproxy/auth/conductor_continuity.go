@@ -467,7 +467,7 @@ func isPositiveQuotaRejectionError(err error) bool {
 
 func isPositiveQuotaClassificationCode(code string) bool {
 	switch strings.ToLower(strings.TrimSpace(code)) {
-	case credentialQuotaErrorCode, "model_cooldown", "usage_limit_reached", "quota_exceeded":
+	case credentialQuotaErrorCode, ErrorCodeCodexUsageQuota, "model_cooldown", "usage_limit_reached", "quota_exceeded":
 		return true
 	default:
 		return false

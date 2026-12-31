@@ -474,7 +474,7 @@ func (s *authScheduler) highestReadyPriorityForRequestLocked(ctx context.Context
 	now := s.priorityHealth.now()
 	scope := priorityHealthScope(opts.Metadata)
 	model = canonicalModelKey(model)
-	exhausted := credentialFailoverExhausted(ctx)
+	sweep := credentialSweepFromContext(ctx)
 	ruleExhausted := requestScopedFailoverExhausted(ctx)
 	concurrencyLimited := false
 	for _, entry := range shard.entries {
@@ -482,13 +482,7 @@ func (s *authScheduler) highestReadyPriorityForRequestLocked(ctx context.Context
 			s.priorityHealth.unhealthyInScope(entry.auth, model, scope, now) {
 			continue
 		}
-		if _, exhaustedHere := ruleExhausted[entry.auth.ID]; exhaustedHere {
-			continue
-		}
-		if _, exhaustedHere := exhausted[entry.auth.ID]; exhaustedHere {
-			continue
-		}
-		if credentialFailoverActive(ctx) && !isStoredCredential(entry.auth) {
+		if _, exhaustedHere := ruleExhausted[entry.auth.ID]; exhaustedHere || sweep.excludes(entry.auth) {
 			continue
 		}
 		if entry.state != scheduledStateReady && credentialBlockUnlocksTier(entry.auth, shard.modelKey, now) {
@@ -514,13 +508,7 @@ func (s *authScheduler) highestReadyPriorityForRequestLocked(ctx context.Context
 			s.priorityHealth.unhealthyInScope(entry.auth, model, scope, now) {
 			continue
 		}
-		if _, exhaustedHere := ruleExhausted[entry.auth.ID]; exhaustedHere {
-			continue
-		}
-		if _, exhaustedHere := exhausted[entry.auth.ID]; exhaustedHere {
-			continue
-		}
-		if credentialFailoverActive(ctx) && !isStoredCredential(entry.auth) {
+		if _, exhaustedHere := ruleExhausted[entry.auth.ID]; exhaustedHere || sweep.excludes(entry.auth) {
 			continue
 		}
 		if entry.state != scheduledStateReady && credentialBlockUnlocksTier(entry.auth, shard.modelKey, now) {

@@ -3503,14 +3503,11 @@ func (m *Manager) executeStreamMixedOnce(ctx context.Context, providers []string
 				if allowScopedFailover(ctx, opts, errStream, action, okAction) {
 					ctx = withRequestScopedFailover(ctx, auth, opts)
 				}
-				failoverErr := errStream
-				if statusCodeFromError(errStream) == http.StatusTooManyRequests {
-					if resultErr := resultErrorFromError(errStream); resultErr != nil && isTransientRateLimitResultError(resultErr) {
-						failoverErr = WithCause(&Error{Code: ErrorCodeCredentialQuota, HTTPStatus: http.StatusTooManyRequests, Message: errStream.Error()}, errStream)
-					}
-				}
-				failoverCtx := withCredentialFailover(ctx, auth, opts, failoverErr)
-				if credentialFailoverActive(failoverCtx) || len(requestScopedFailoverExhausted(failoverCtx)) > 0 {
+				// Preserve the original 429 classification: transient capacity can
+				// rotate stored credentials without admitting configured providers.
+				failoverCtx := withCredentialFailover(ctx, auth, opts, errStream)
+				_, scoped := requestScopedFailoverExhausted(failoverCtx)[auth.ID]
+				if scoped || (credentialFailoverActive(failoverCtx) && !cliproxyexecutor.RequestRetriesDisabled(execCtx)) {
 					ctx = failoverCtx
 					lastErr = keepPreferredCandidateError(lastErr, errStream)
 					continue

@@ -31,14 +31,36 @@ func isStoredCredential(auth *Auth) bool {
 	}
 }
 
-// A non-nil set marks a stored-credential sweep. Only exhausted credentials
-// are removed before tier selection; the normal tried set handles peer retries.
-func credentialFailoverExhausted(ctx context.Context) map[string]struct{} {
+// A stored credential starts the sweep. A confirmed quota rejection also
+// admits configured providers, subject to the same routing and access checks.
+type credentialSweep struct {
+	exhausted     map[string]struct{}
+	includeConfig bool
+}
+
+func credentialSweepFromContext(ctx context.Context) *credentialSweep {
 	if ctx == nil {
 		return nil
 	}
-	exhausted, _ := ctx.Value(credentialFailoverContextKey{}).(map[string]struct{})
-	return exhausted
+	sweep, _ := ctx.Value(credentialFailoverContextKey{}).(*credentialSweep)
+	return sweep
+}
+
+func credentialFailoverExhausted(ctx context.Context) map[string]struct{} {
+	if sweep := credentialSweepFromContext(ctx); sweep != nil {
+		return sweep.exhausted
+	}
+	return nil
+}
+
+func (s *credentialSweep) excludes(auth *Auth) bool {
+	if s == nil {
+		return false
+	}
+	if _, exhausted := s.exhausted[auth.ID]; exhausted {
+		return true
+	}
+	return !isStoredCredential(auth) && !(s.includeConfig && auth.AuthSourceKind() == AuthSourceConfig)
 }
 
 // A rule may switch credentials without enabling model fallback or retry rounds.
@@ -74,7 +96,7 @@ func withRequestScopedFailover(ctx context.Context, auth *Auth, opts cliproxyexe
 }
 
 func credentialFailoverActive(ctx context.Context) bool {
-	return credentialFailoverExhausted(ctx) != nil
+	return credentialSweepFromContext(ctx) != nil
 }
 
 func isDevinTransientFailover(auth *Auth, err error) bool {
@@ -115,13 +137,14 @@ func withCredentialFailover(ctx context.Context, auth *Auth, opts cliproxyexecut
 	if ctx == nil {
 		ctx = context.Background()
 	}
-	exhaustedIDs := credentialFailoverExhausted(ctx)
-	if exhaustedIDs == nil {
-		exhaustedIDs = make(map[string]struct{})
-		ctx = context.WithValue(ctx, credentialFailoverContextKey{}, exhaustedIDs)
+	sweep := credentialSweepFromContext(ctx)
+	if sweep == nil {
+		sweep = &credentialSweep{exhausted: make(map[string]struct{})}
+		ctx = context.WithValue(ctx, credentialFailoverContextKey{}, sweep)
 	}
 	if exhausted {
-		exhaustedIDs[auth.ID] = struct{}{}
+		sweep.exhausted[auth.ID] = struct{}{}
+		sweep.includeConfig = sweep.includeConfig || isPositiveQuotaRejectionError(err)
 	}
 	return ctx
 }
@@ -171,13 +194,10 @@ func (m *Manager) credentialCandidatesForSelection(ctx context.Context, auths []
 		return auths
 	}
 	var filtered []*Auth
-	exhausted := credentialFailoverExhausted(ctx)
+	sweep := credentialSweepFromContext(ctx)
 	ruleExhausted := requestScopedFailoverExhausted(ctx)
 	for i, candidate := range auths {
-		_, skip := exhausted[candidate.ID]
-		if credentialFailoverActive(ctx) && !isStoredCredential(candidate) {
-			skip = true
-		}
+		skip := sweep.excludes(candidate)
 		if _, excluded := ruleExhausted[candidate.ID]; excluded {
 			skip = true
 		}
@@ -193,7 +213,7 @@ func (m *Manager) credentialCandidatesForSelection(ctx context.Context, auths []
 			filtered = append(filtered, candidate)
 		}
 	}
-	if len(filtered) > 0 || (filtered != nil && (credentialFailoverActive(ctx) || len(ruleExhausted) > 0)) {
+	if len(filtered) > 0 || (filtered != nil && (sweep != nil || len(ruleExhausted) > 0)) {
 		return filtered
 	}
 	return auths
