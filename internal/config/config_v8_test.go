@@ -168,6 +168,36 @@ func TestV8PresencePrecedenceAndCleanup(t *testing.T) {
 	}
 }
 
+func TestCodexEncryptedHistoryRecoveryConfig(t *testing.T) {
+	for _, raw := range []string{
+		`codex-api-key:
+  - api-key: first
+    base-url: https://example.invalid
+    encrypted-history-recovery: true
+  - api-key: second
+    base-url: https://example.invalid
+`,
+		`api-keys:
+  codex:
+    - name: relay
+      base-url: https://example.invalid
+      encrypted-history-recovery: true
+      keys:
+        - api-key: first
+        - api-key: second
+          encrypted-history-recovery: false
+`,
+	} {
+		cfg, err := ParseConfigBytes([]byte(raw))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(cfg.CodexKey) != 2 || !cfg.CodexKey[0].EncryptedHistoryRecovery || cfg.CodexKey[1].EncryptedHistoryRecovery {
+			t.Fatal("expected only the first key to enable history recovery")
+		}
+	}
+}
+
 func TestV8KeyInheritance(t *testing.T) {
 	for _, provider := range []string{"gemini", "interactions", "vertex", "codex", "claude", "xai", "meta"} {
 		t.Run(provider, func(t *testing.T) {

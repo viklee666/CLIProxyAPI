@@ -1285,6 +1285,9 @@ type CodexKey struct {
 	// HTTPToWebsockets routes non-websocket (HTTP) downstream requests through the Codex upstream websocket transport.
 	HTTPToWebsockets bool `yaml:"http-to-websockets,omitempty" json:"http-to-websockets,omitempty"`
 
+	// EncryptedHistoryRecovery retries rejected Responses history once without stale reasoning and item IDs.
+	EncryptedHistoryRecovery bool `yaml:"encrypted-history-recovery,omitempty" json:"encrypted-history-recovery,omitempty"`
+
 	// AlphaSearch allows this Codex API key to serve the Alpha Search endpoint.
 	AlphaSearch bool `yaml:"alpha-search,omitempty" json:"alpha-search,omitempty"`
 

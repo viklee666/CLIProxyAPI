@@ -338,6 +338,9 @@ func (e *CodexExecutor) prepareCodexHTTPRequestDocWithInputItems(ctx context.Con
 	} else {
 		helps.SanitizeCodexInputItemIDsDoc(doc)
 	}
+	if errRecover := helps.RecoverCodexHistoryDoc(ctx, doc); errRecover != nil {
+		return nil, errRecover
+	}
 	helps.FinalizePayloadDoc(ctx, doc)
 	helps.ApplyCodexForcedServiceTierDoc(ctx, doc, auth)
 	if errMarker := helps.ValidateCodexSessionInstructionMarkerDoc(doc, from); errMarker != nil {

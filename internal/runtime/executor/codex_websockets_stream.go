@@ -19,7 +19,13 @@ import (
 	log "github.com/sirupsen/logrus"
 )
 
-func (e *CodexWebsocketsExecutor) ExecuteStream(ctx context.Context, auth *cliproxyauth.Auth, req cliproxyexecutor.Request, opts cliproxyexecutor.Options) (_ *cliproxyexecutor.StreamResult, err error) {
+func (e *CodexWebsocketsExecutor) ExecuteStream(ctx context.Context, auth *cliproxyauth.Auth, req cliproxyexecutor.Request, opts cliproxyexecutor.Options) (*cliproxyexecutor.StreamResult, error) {
+	return helps.RunCodexHistoryRetry(ctx, func(attemptCtx context.Context) (*cliproxyexecutor.StreamResult, error) {
+		return e.executeWebsocketStreamAttempt(attemptCtx, auth, req, opts)
+	})
+}
+
+func (e *CodexWebsocketsExecutor) executeWebsocketStreamAttempt(ctx context.Context, auth *cliproxyauth.Auth, req cliproxyexecutor.Request, opts cliproxyexecutor.Options) (_ *cliproxyexecutor.StreamResult, err error) {
 	authID := ""
 	if auth != nil {
 		authID = auth.ID
@@ -62,7 +68,7 @@ func (e *CodexWebsocketsExecutor) ExecuteStream(ctx context.Context, auth *clipr
 	reporter := helps.NewExecutorUsageReporter(ctx, e, baseModel, auth)
 	fellBackToHTTP := false
 	defer func() {
-		if !fellBackToHTTP {
+		if !fellBackToHTTP && err != helps.ErrRetryCodexHistory {
 			reporter.TrackFailure(ctx, &err)
 		}
 	}()
@@ -342,7 +348,8 @@ func (e *CodexWebsocketsExecutor) ExecuteStream(ctx context.Context, auth *clipr
 
 	probeOverload, credentialFile := e.streamBootstrapPolicy(auth)
 	retryMatches, window := e.streamRetryPolicy(ctx, auth)
-	buffering := probeOverload || retryMatches != nil
+	recoverHistory := !prepared.sessionInstructions.ConnectionBound() && e.canRecoverHistory(ctx, auth, req, ojson.NewDoc(clientBody))
+	buffering := probeOverload || retryMatches != nil || recoverHistory
 	protectCommit := credentialFile || retryMatches != nil
 	var bootstrapTimeout time.Duration
 	var bootstrapStart time.Time
@@ -468,6 +475,15 @@ func (e *CodexWebsocketsExecutor) ExecuteStream(ctx context.Context, auth *clipr
 			}
 			observeCodexTokenEvent(reporter, payload)
 			helps.AppendCodexAPIWebsocketResponse(ctx, e.cfg, payload)
+			if recoverHistory && windowOpen && !window.held && codexHistoryRejectionEvent(payload) {
+				e.invalidateUpstreamConnWithoutDisconnectNotify(sess, conn, "history_recovery", nil)
+				sess.clearActive(conn, readCh)
+				unlockStreamSession()
+				if isEphemeralSession {
+					closeCodexWebsocketSession(sess, "history_recovery")
+				}
+				return nil, helps.ErrRetryCodexHistory
+			}
 			helps.EmitWebSocketResponseEvent(ctx, opts, auth, e.Identifier(), req.Model, payload)
 			payload = helps.RestoreCodexMultiAgentV2Response(payload, restoreMultiAgentV2)
 
@@ -1160,6 +1176,9 @@ func (e *CodexWebsocketsExecutor) prepareCodexWebsocketStream(ctx context.Contex
 	}
 	if err = persistent.Apply(ctx, doc, req, opts, false); err != nil {
 		return nil, err
+	}
+	if errRecover := helps.RecoverCodexHistoryDoc(ctx, doc); errRecover != nil {
+		return nil, errRecover
 	}
 	helps.FinalizePayloadDoc(ctx, doc)
 	helps.ApplyCodexForcedServiceTierDoc(ctx, doc, auth)

@@ -202,6 +202,11 @@ func codexStreamTerminalFailureErrWithCooling(eventData []byte, modelLevelCoolin
 	return streamErr, body, true
 }
 
+func codexHistoryRejectionEvent(data []byte) bool {
+	body, ok := codexTerminalFailureBody(data)
+	return ok && helps.CodexHistoryRejected(codexTerminalFailureStatus(body), body)
+}
+
 func codexTerminalFailureStatus(body []byte) int {
 	for _, path := range []string{"error.status_code", "error.status", "status_code", "status"} {
 		if status := int(ojson.GetBytesNoCopy(body, path).Int()); status >= 400 && status <= 599 {

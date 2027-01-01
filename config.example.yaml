@@ -453,6 +453,7 @@ requests:
 #           - "context_window_exceeded"
 #         action: "stop-and-cooldown"
 #     base-url: "https://www.example.com" # use the custom codex API endpoint
+#     encrypted-history-recovery: false # optional: retry rejected encrypted Responses history once on this key
 #     alpha-search: false # optional: allow this key to serve /v1/alpha/search via base-url + /alpha/search
 #     codex-cloaking: true # optional: force official identity headers; false disables; omit to inherit global
 #     force-fast: false # force service_tier=priority for all requests using this credential
@@ -1038,6 +1039,11 @@ upstream:
 #             - "context_window_exceeded"
 #           action: "stop-and-cooldown"
 #       base-url: "https://www.example.com" # use the custom codex API endpoint
+#       # Opt in only for relays that reject encrypted history across resources. A matching
+#       # rejection (including invalid_request_unclassified with trace code 30000) before
+#       # output retries once on the same key without historical reasoning and message/tool IDs.
+#       # This can reduce cache hits and lose prior reasoning. Individual keys may override it.
+#       encrypted-history-recovery: false
 #       headers:
 #         X-Custom-Header: "custom-value"
 #         # Values starting with "$" dynamically copy the header value from downstream client requests.

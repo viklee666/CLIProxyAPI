@@ -120,7 +120,9 @@ func (e *CodexExecutor) shouldCompactCompatResponsesTrigger(isCompat bool, req c
 func (e *CodexExecutor) Execute(ctx context.Context, auth *cliproxyauth.Auth, req cliproxyexecutor.Request, opts cliproxyexecutor.Options) (resp cliproxyexecutor.Response, err error) {
 	ctx = e.withCodexExtraUserAgents(ctx)
 	if codexvideo.File(ctx) == nil {
-		return e.executeTurn(ctx, auth, req, opts, nil)
+		return helps.RunCodexHistoryRetry(ctx, func(attemptCtx context.Context) (cliproxyexecutor.Response, error) {
+			return e.executeTurn(attemptCtx, auth, req, opts, nil)
+		})
 	}
 	// Bind upload, viewing and inference to this exact OAuth selection. In
 	// particular, never forward a video to a configured OpenAI-compatible URL.
@@ -179,7 +181,11 @@ func (e *CodexExecutor) executeTurn(ctx context.Context, auth *cliproxyauth.Auth
 	}
 
 	reporter := helps.NewExecutorUsageReporter(ctx, e, baseModel, auth)
-	defer reporter.TrackFailure(ctx, &err)
+	defer func() {
+		if err != helps.ErrRetryCodexHistory {
+			reporter.TrackFailure(ctx, &err)
+		}
+	}()
 
 	from := opts.SourceFormat
 	responseFormat := cliproxyexecutor.ResponseFormatOrSource(opts)
@@ -288,7 +294,7 @@ func (e *CodexExecutor) executeTurn(ctx context.Context, auth *cliproxyauth.Auth
 	if errFinal := sessionInstructions.CheckFinalDoc(doc); errFinal != nil {
 		return resp, errFinal
 	}
-	if helps.PayloadFinalizerMutated(ctx) {
+	if helps.PayloadFinalizerMutated(ctx) || helps.IsCodexHistoryRetry(ctx) {
 		inputItems = nil
 	}
 	upstreamModel := strings.Clone(strings.TrimSpace(doc.Get("model").String()))
@@ -353,6 +359,7 @@ func (e *CodexExecutor) executeTurn(ctx context.Context, auth *cliproxyauth.Auth
 	}
 	helps.RecordAPIRequest(ctx, e.cfg, logReq)
 
+	recoverHistory := video == nil && e.canRecoverHistory(ctx, auth, req, doc)
 	var modelOnlyNonStream sdktranslator.ResponseNonStreamTransform
 	if from == sdktranslator.FormatOpenAIResponse && responseFormat == from {
 		modelOnlyNonStream = sdktranslator.Default().ModelOnlyNonStream(to, responseFormat)
@@ -390,6 +397,9 @@ func (e *CodexExecutor) executeTurn(ctx context.Context, auth *cliproxyauth.Auth
 		if errRead != nil {
 			helps.RecordAPIResponseError(ctx, e.cfg, errRead)
 		}
+		if recoverHistory && errRead == nil && helps.CodexHistoryRejected(httpResp.StatusCode, b) {
+			return resp, helps.ErrRetryCodexHistory
+		}
 		if errClearReplay := clearCodexReasoningReplayOnInvalidSignature(ctx, replayScope, httpResp.StatusCode, b); errClearReplay != nil {
 			return resp, errClearReplay
 		}
@@ -420,6 +430,9 @@ func (e *CodexExecutor) executeTurn(ctx context.Context, auth *cliproxyauth.Auth
 		}
 
 		if streamErr, terminalBody, ok := codexTerminalFailureErrWithCooling(eventData, e.modelLevelCooling()); ok {
+			if recoverHistory && helps.CodexHistoryRejected(streamErr.StatusCode(), terminalBody) {
+				return resp, helps.ErrRetryCodexHistory
+			}
 			if errClearReplay := clearCodexReasoningReplayOnInvalidSignature(ctx, replayScope, streamErr.StatusCode(), terminalBody); errClearReplay != nil {
 				if detail, hasDetail := helps.ParseCodexUsageWithOutputItems(eventData, outputItemsByIndex, outputItemsFallback); hasDetail {
 					reporter.PublishFailureWithDetail(ctx, detail, errClearReplay)
@@ -433,6 +446,9 @@ func (e *CodexExecutor) executeTurn(ctx context.Context, auth *cliproxyauth.Auth
 			return resp, err
 		}
 
+		if recoverHistory && codexBootstrapCommitReason(eventType, eventData) != "" {
+			recoverHistory = false
+		}
 		if eventType == "response.output_item.done" {
 			itemResult := ojson.GetBytesNoCopy(eventData, "item")
 			if !itemResult.Exists() || itemResult.Type != ojson.JSON {

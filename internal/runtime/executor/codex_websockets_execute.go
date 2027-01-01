@@ -17,7 +17,13 @@ import (
 	sdktranslator "github.com/router-for-me/CLIProxyAPI/v8/sdk/translator"
 )
 
-func (e *CodexWebsocketsExecutor) Execute(ctx context.Context, auth *cliproxyauth.Auth, req cliproxyexecutor.Request, opts cliproxyexecutor.Options) (resp cliproxyexecutor.Response, err error) {
+func (e *CodexWebsocketsExecutor) Execute(ctx context.Context, auth *cliproxyauth.Auth, req cliproxyexecutor.Request, opts cliproxyexecutor.Options) (cliproxyexecutor.Response, error) {
+	return helps.RunCodexHistoryRetry(ctx, func(attemptCtx context.Context) (cliproxyexecutor.Response, error) {
+		return e.executeWebsocketAttempt(attemptCtx, auth, req, opts)
+	})
+}
+
+func (e *CodexWebsocketsExecutor) executeWebsocketAttempt(ctx context.Context, auth *cliproxyauth.Auth, req cliproxyexecutor.Request, opts cliproxyexecutor.Options) (resp cliproxyexecutor.Response, err error) {
 	ctx = e.withCodexExtraUserAgents(ctx)
 	ctx = helps.EnsureSessionContext(ctx, opts, req.Payload)
 	ctx = helps.WithCodexCommentaryPolicy(ctx, e.cfg)
@@ -52,7 +58,7 @@ func (e *CodexWebsocketsExecutor) Execute(ctx context.Context, auth *cliproxyaut
 	reporter := helps.NewExecutorUsageReporter(ctx, e, baseModel, auth)
 	fellBackToHTTP := false
 	defer func() {
-		if !fellBackToHTTP {
+		if !fellBackToHTTP && err != helps.ErrRetryCodexHistory {
 			reporter.TrackFailure(ctx, &err)
 		}
 	}()
@@ -189,6 +195,9 @@ func (e *CodexWebsocketsExecutor) Execute(ctx context.Context, auth *cliproxyaut
 	}
 	if err = persistent.Apply(ctx, doc, req, opts, false); err != nil {
 		return resp, err
+	}
+	if errRecover := helps.RecoverCodexHistoryDoc(ctx, doc); errRecover != nil {
+		return resp, errRecover
 	}
 	helps.FinalizePayloadDoc(ctx, doc)
 	helps.ApplyCodexForcedServiceTierDoc(ctx, doc, auth)
@@ -403,6 +412,7 @@ func (e *CodexWebsocketsExecutor) Execute(ctx context.Context, auth *cliproxyaut
 
 	outputItemsByIndex := make(map[int64][]byte)
 	var outputItemsFallback [][]byte
+	recoverHistory := !sessionInstructions.ConnectionBound() && e.canRecoverHistory(ctx, auth, req, doc)
 	sawOutputDelta := false
 	for {
 		if ctx != nil && ctx.Err() != nil {
@@ -432,6 +442,10 @@ func (e *CodexWebsocketsExecutor) Execute(ctx context.Context, auth *cliproxyaut
 		}
 		observeCodexTokenEvent(reporter, payload)
 		helps.AppendCodexAPIWebsocketResponse(ctx, e.cfg, payload)
+		if recoverHistory && codexHistoryRejectionEvent(payload) {
+			e.invalidateUpstreamConnWithoutDisconnectNotify(sess, conn, "history_recovery", nil)
+			return resp, helps.ErrRetryCodexHistory
+		}
 		helps.EmitWebSocketResponseEvent(ctx, opts, auth, e.Identifier(), req.Model, payload)
 		payload = helps.RestoreCodexMultiAgentV2Response(payload, restoreMultiAgentV2)
 
@@ -459,6 +473,9 @@ func (e *CodexWebsocketsExecutor) Execute(ctx context.Context, auth *cliproxyaut
 		sessionReceipt.Observe(payload)
 		payload = normalizeCodexWebsocketCompletion(payload)
 		eventType := ojson.GetBytesNoCopy(payload, "type").String()
+		if recoverHistory && codexBootstrapCommitReason(eventType, payload) != "" {
+			recoverHistory = false
+		}
 		if helps.HasMeaningfulCodexOutputDelta(payload) {
 			sawOutputDelta = true
 		}

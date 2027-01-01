@@ -23,7 +23,13 @@ import (
 	log "github.com/sirupsen/logrus"
 )
 
-func (e *CodexExecutor) ExecuteStream(ctx context.Context, auth *cliproxyauth.Auth, req cliproxyexecutor.Request, opts cliproxyexecutor.Options) (_ *cliproxyexecutor.StreamResult, err error) {
+func (e *CodexExecutor) ExecuteStream(ctx context.Context, auth *cliproxyauth.Auth, req cliproxyexecutor.Request, opts cliproxyexecutor.Options) (*cliproxyexecutor.StreamResult, error) {
+	return helps.RunCodexHistoryRetry(ctx, func(attemptCtx context.Context) (*cliproxyexecutor.StreamResult, error) {
+		return e.executeStreamAttempt(attemptCtx, auth, req, opts)
+	})
+}
+
+func (e *CodexExecutor) executeStreamAttempt(ctx context.Context, auth *cliproxyauth.Auth, req cliproxyexecutor.Request, opts cliproxyexecutor.Options) (_ *cliproxyexecutor.StreamResult, err error) {
 	ctx = e.withCodexExtraUserAgents(ctx)
 	ctx = helps.EnsureSessionContext(ctx, opts, req.Payload)
 	ctx = helps.WithCodexCommentaryPolicy(ctx, e.cfg)
@@ -57,7 +63,11 @@ func (e *CodexExecutor) ExecuteStream(ctx context.Context, auth *cliproxyauth.Au
 	}
 
 	reporter := helps.NewExecutorUsageReporter(ctx, e, baseModel, auth)
-	defer reporter.TrackFailure(ctx, &err)
+	defer func() {
+		if err != helps.ErrRetryCodexHistory {
+			reporter.TrackFailure(ctx, &err)
+		}
+	}()
 
 	from := opts.SourceFormat
 	responseFormat := cliproxyexecutor.ResponseFormatOrSource(opts)
@@ -163,7 +173,7 @@ func (e *CodexExecutor) ExecuteStream(ctx context.Context, auth *cliproxyauth.Au
 	if errFinal := sessionInstructions.CheckFinalDoc(doc); errFinal != nil {
 		return nil, errFinal
 	}
-	if helps.PayloadFinalizerMutated(requestCtx) {
+	if helps.PayloadFinalizerMutated(requestCtx) || helps.IsCodexHistoryRetry(ctx) {
 		inputItems = nil
 	}
 	// The finalizer and its rule snapshot are only needed during preparation.
@@ -240,7 +250,8 @@ func (e *CodexExecutor) ExecuteStream(ctx context.Context, auth *cliproxyauth.Au
 	httpClient = reporter.TrackHTTPClientRoundTripOnly(httpClient)
 	probeOverload, credentialFile := e.streamBootstrapPolicy(auth)
 	retryMatches, window := e.streamRetryPolicy(ctx, auth)
-	buffering := probeOverload || retryMatches != nil
+	recoverHistory := e.canRecoverHistory(ctx, auth, req, doc)
+	buffering := probeOverload || retryMatches != nil || recoverHistory
 	protectCommit := credentialFile || retryMatches != nil
 	var bootstrapTimeout time.Duration
 	var bootstrapStart time.Time
@@ -268,6 +279,9 @@ func (e *CodexExecutor) ExecuteStream(ctx context.Context, auth *cliproxyauth.Au
 		if readErr != nil {
 			helps.RecordAPIResponseError(ctx, e.cfg, readErr)
 			return nil, readErr
+		}
+		if recoverHistory && helps.CodexHistoryRejected(httpResp.StatusCode, data) {
+			return nil, helps.ErrRetryCodexHistory
 		}
 		if errClearReplay := clearCodexReasoningReplayOnInvalidSignature(ctx, replayScope, httpResp.StatusCode, data); errClearReplay != nil {
 			return nil, errClearReplay
@@ -407,6 +421,9 @@ func (e *CodexExecutor) ExecuteStream(ctx context.Context, auth *cliproxyauth.Au
 				eventType := ojson.GetBytesNoCopy(data, "type").String()
 				if streamErr, terminalBody, ok := codexStreamTerminalFailureErrWithCooling(data, e.modelLevelCooling(), credentialFile); ok {
 					closeBootstrapBody()
+					if recoverHistory && !window.held && helps.CodexHistoryRejected(streamErr.StatusCode(), terminalBody) {
+						return nil, helps.ErrRetryCodexHistory
+					}
 					if errClearReplay := clearCodexReasoningReplayOnInvalidSignature(ctx, replayScope, streamErr.StatusCode(), terminalBody); errClearReplay != nil {
 						helps.RecordAPIResponseError(ctx, e.cfg, errClearReplay)
 						reporter.PublishFailure(ctx, errClearReplay)
