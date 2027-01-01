@@ -97,6 +97,7 @@ export interface ProviderKeyConfig extends RequestLimits {
   baseUrl?: string;
   websockets?: boolean;
   codexCloaking?: boolean;
+  encryptedHistoryRecovery?: boolean;
   proxyUrl?: string;
   headers?: Record<string, string>;
   models?: ModelAlias[];

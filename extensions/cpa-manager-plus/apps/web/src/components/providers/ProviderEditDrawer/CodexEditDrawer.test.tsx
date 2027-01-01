@@ -160,6 +160,27 @@ describe('CodexEditDrawer', () => {
     act(() => renderer.unmount());
   });
 
+  it.each([undefined, true])('edits encrypted history recovery from %s', async (initial) => {
+    const original = { apiKey: 'key', baseUrl: 'https://example.com', encryptedHistoryRecovery: initial };
+    mocks.getCodexConfigs.mockResolvedValue([original]);
+    mocks.updateCodexConfig.mockResolvedValue({});
+    let renderer!: ReactTestRenderer;
+    await act(async () => {
+      renderer = create(<CodexEditDrawer open editIndex={0} disabled={false} onClose={vi.fn()} onSaved={vi.fn()} />);
+    });
+    const toggle = () => renderer.root.findAllByType(ToggleSwitch).find(
+      (item) => item.props.label === 'ai_providers.codex_history_recovery_label'
+    )!;
+    expect(toggle().props.checked).toBe(Boolean(initial));
+    act(() => toggle().props.onChange(!initial));
+    expect(toggle().props.checked).toBe(!initial);
+    await act(async () => {
+      await renderer.root.findAllByType(Button).find((button) => button.props.children === 'common.save')!.props.onClick();
+    });
+    expect(mocks.updateCodexConfig).toHaveBeenCalledWith(original, expect.objectContaining({ encryptedHistoryRecovery: !initial }), 0);
+    act(() => renderer.unmount());
+  });
+
   it('loads and saves forced service tiers and error policy', async () => {
     const original = { apiKey: 'key', baseUrl: 'https://example.com', forceFast: true, forceUltrafast: false, errorPolicy: {} };
     mocks.getCodexConfigs.mockResolvedValue([original]);

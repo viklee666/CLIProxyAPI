@@ -545,6 +545,9 @@ const serializeProviderKey = (config: ProviderKeyConfig) => {
   if (config.baseUrl) payload['base-url'] = config.baseUrl;
   if (config.websockets !== undefined) payload.websockets = config.websockets;
   if (config.codexCloaking !== undefined) payload['codex-cloaking'] = config.codexCloaking;
+  if (config.encryptedHistoryRecovery !== undefined) {
+    payload['encrypted-history-recovery'] = config.encryptedHistoryRecovery;
+  }
   if (config.disableCooling !== undefined) payload['disable-cooling'] = config.disableCooling;
   if (config.experimentalCchSigning !== undefined) {
     payload['experimental-cch-signing'] = config.experimentalCchSigning;
@@ -837,14 +840,41 @@ export const providersApi = {
   createCodexConfig: (config: ProviderKeyConfig) =>
     apiClient.post('/codex-api-key', serializeProviderKey(config)),
 
-  updateCodexConfig: (original: ProviderKeyConfig, value: ProviderKeyConfig, index?: number) =>
-    apiClient.patch('/codex-api-key', {
+  updateCodexConfig: async (original: ProviderKeyConfig, value: ProviderKeyConfig, index?: number) => {
+    // The legacy single-key PATCH ignores encrypted-history-recovery. Only use the
+    // collection write when this toggle changes, and preserve the latest raw records.
+    if (
+      value.encryptedHistoryRecovery !== undefined &&
+      value.encryptedHistoryRecovery !== Boolean(original.encryptedHistoryRecovery)
+    ) {
+      const latest = await fetchAllProviderRecords('/codex-api-key', 'codex-api-key');
+      const identity = providerKeyIdentity(serializeProviderKey(original));
+      if (
+        !identity ||
+        latest.some((row) => !isRecord(row) || !row['api-key'] || !row['base-url'])
+      ) {
+        throw new Error('Incomplete Codex configuration. Refresh and try again.');
+      }
+      const updated = replaceLatestProviderRecord(
+        latest,
+        (row, i) => (index === undefined || i === index) && providerKeyIdentity(row) === identity,
+        serializeProviderKey(value),
+        (raw, payload) => mergeProviderKeyPayload(raw, payload, CODEX_KEY_FIELDS)
+      );
+      const readOnly = [...CREDENTIAL_STATUS_FIELDS, ...AUTH_INDEX_FIELDS];
+      return apiClient.put(
+        '/codex-api-key',
+        updated.map((row) => cloneWithoutKnownFields(row, readOnly))
+      );
+    }
+    return apiClient.patch('/codex-api-key', {
       ...(index !== undefined ? { index } : {}),
       match: original.apiKey,
       'match-base-url': original.baseUrl ?? '',
       'match-auth-index': original.authIndex,
       value: { ...serializeProviderKeyPatch(value), 'codex-cloaking': value.codexCloaking ?? null },
-    }),
+    });
+  },
 
   deleteCodexConfig: (apiKey: string, baseUrl?: string) =>
     apiClient.delete(`/codex-api-key${buildProviderDeleteQuery(apiKey, baseUrl)}`),

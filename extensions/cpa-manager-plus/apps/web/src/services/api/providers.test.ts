@@ -154,6 +154,42 @@ describe('providersApi request limits', () => {
   });
 });
 
+describe('Codex encrypted history recovery', () => {
+  const route = { 'api-key': 'first', 'base-url': 'https://relay.example', 'alpha-search': true };
+  const other = { ...route, 'api-key': 'second', 'encrypted-history-recovery': true };
+
+  it('includes the opt-in setting on create', async () => {
+    await providersApi.createCodexConfig({ apiKey: 'test', encryptedHistoryRecovery: true });
+    expect(mocks.post).toHaveBeenCalledWith('/codex-api-key', expect.objectContaining({
+      'encrypted-history-recovery': true,
+    }));
+  });
+
+  it.each([false, true])('persists the toggle from %s and reloads the selected key', async (initial) => {
+    const raw = { ...route, 'auth-index': 'id-1', 'encrypted-history-recovery': initial };
+    mocks.get.mockResolvedValueOnce({ 'codex-api-key': [raw, other] });
+    const [original] = await providersApi.getCodexConfigs();
+    expect(original.encryptedHistoryRecovery).toBe(initial);
+    const changedOther = { ...other, priority: 9 };
+    mocks.get.mockResolvedValueOnce({ 'codex-api-key': [raw, changedOther] });
+    await providersApi.updateCodexConfig(original, { ...original, encryptedHistoryRecovery: !initial, name: 'updated' }, 0);
+    expect(mocks.patch).not.toHaveBeenCalled();
+    expect(mocks.put).toHaveBeenCalledWith('/codex-api-key', [
+      { ...route, name: 'updated', 'encrypted-history-recovery': !initial }, changedOther,
+    ]);
+    mocks.get.mockResolvedValueOnce({ 'codex-api-key': mocks.put.mock.calls[0][1] });
+    const [reloaded] = await providersApi.getCodexConfigs();
+    expect(reloaded.encryptedHistoryRecovery).toBe(!initial);
+  });
+
+  it('refuses to overwrite a replaced provider', async () => {
+    mocks.get.mockResolvedValueOnce({ 'codex-api-key': [other] });
+    const original = { apiKey: 'first', baseUrl: route['base-url'] };
+    await expect(providersApi.updateCodexConfig(original, { ...original, encryptedHistoryRecovery: true }, 0)).rejects.toThrow('refresh');
+    expect(mocks.put).not.toHaveBeenCalled();
+  });
+});
+
 describe('providersApi auth-index preservation', () => {
   it('sends the original record index when updating a duplicate identity', async () => {
     const original: ProviderKeyConfig = {

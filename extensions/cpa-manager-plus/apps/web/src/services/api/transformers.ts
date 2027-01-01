@@ -230,6 +230,8 @@ const normalizeProviderKeyConfig = (item: unknown): ProviderKeyConfig | null => 
     record?.['codex-cloaking'] ?? record?.codexCloaking ?? record?.codex_cloaking
   );
   if (codexCloaking !== undefined) config.codexCloaking = codexCloaking;
+  const encryptedHistoryRecovery = normalizeBoolean(record?.['encrypted-history-recovery']);
+  if (encryptedHistoryRecovery !== undefined) config.encryptedHistoryRecovery = encryptedHistoryRecovery;
   const disableCooling = normalizeBoolean(
     record?.['disable-cooling'] ?? record?.disableCooling ?? record?.disable_cooling
   );

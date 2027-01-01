@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { CodexServiceTierInput } from '@/components/providers/CodexServiceTierInput';
 import { CodexCloakingSelect } from '@/components/providers/CodexCloakingSelect';
+import { CodexHistoryRecoveryToggle } from '@/components/providers/CodexHistoryRecoveryToggle';
 import { ProviderEditor, ProviderSection } from '@/components/providers/ProviderEditor';
 import { RequestLimitsInput } from '@/components/providers/RequestLimitsInput';
 import {
@@ -101,6 +102,7 @@ type CodexFormBaseline = {
   baseUrl: string;
   websockets: boolean;
   codexCloaking?: boolean;
+  encryptedHistoryRecovery: boolean;
   disableCooling: boolean;
   proxyUrl: string;
   headers: ReturnType<typeof normalizeHeaderEntries>;
@@ -121,6 +123,7 @@ const buildCodexBaseline = (form: ProviderFormState): CodexFormBaseline => ({
   baseUrl: String(form.baseUrl ?? '').trim(),
   websockets: Boolean(form.websockets),
   codexCloaking: form.codexCloaking,
+  encryptedHistoryRecovery: Boolean(form.encryptedHistoryRecovery),
   disableCooling: Boolean(form.disableCooling),
   proxyUrl: String(form.proxyUrl ?? '').trim(),
   headers: normalizeHeaderEntries(form.headers),
@@ -299,6 +302,7 @@ export function AiProvidersCodexEditPage() {
     baseline.baseUrl !== String(form.baseUrl ?? '').trim() ||
     baseline.websockets !== Boolean(form.websockets) ||
     baseline.codexCloaking !== form.codexCloaking ||
+    baseline.encryptedHistoryRecovery !== Boolean(form.encryptedHistoryRecovery) ||
     baseline.disableCooling !== Boolean(form.disableCooling) ||
     baseline.proxyUrl !== String(form.proxyUrl ?? '').trim() ||
     isHeadersDirty ||
@@ -659,6 +663,7 @@ export function AiProvidersCodexEditPage() {
         baseUrl,
         websockets: Boolean(form.websockets),
         codexCloaking: form.codexCloaking,
+        encryptedHistoryRecovery: form.encryptedHistoryRecovery,
         proxyUrl: form.proxyUrl?.trim() || undefined,
         headers: buildHeaderObject(form.headers),
         models: entriesToModels(form.modelEntries),
@@ -795,6 +800,13 @@ export function AiProvidersCodexEditPage() {
               />
             </ProviderSection>
             <ProviderSection tab="policies">
+              <CodexHistoryRecoveryToggle
+                checked={form.encryptedHistoryRecovery}
+                onChange={(encryptedHistoryRecovery) =>
+                  setForm((prev) => ({ ...prev, encryptedHistoryRecovery }))
+                }
+                disabled={disableControls || saving}
+              />
               <RequestLimitsInput
                 showStreamRetry
                 value={form}

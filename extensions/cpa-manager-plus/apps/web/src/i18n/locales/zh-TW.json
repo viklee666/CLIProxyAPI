@@ -773,6 +773,8 @@
     "codex_add_modal_url_placeholder": "例如: https://api.example.com",
     "codex_add_modal_proxy_label": "代理 URL（選填）:",
     "codex_add_modal_proxy_placeholder": "例如: socks5://proxy.example.com:1080",
+    "codex_history_recovery_label": "加密歷史自動復原",
+    "codex_history_recovery_hint": "上游拒絕加密歷史時（含 AgentRouter 錯誤碼 30000），移除歷史推理與訊息、工具項目的 ID，使用同一金鑰重試一次。保留對話與工具結果，可能降低快取命中率。",
     "codex_websockets_label": "Websockets",
     "codex_websockets_hint": "開啟 Responses API 的 websocket 傳輸。",
     "codex_models_label": "自訂模型（選填）:",
